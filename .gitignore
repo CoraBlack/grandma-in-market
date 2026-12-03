@@ -1,0 +1,10 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# addons
+addons/.godot_ai_update
+
+# pack
+bin/
+output/
