@@ -3,10 +3,10 @@ extends Node2D
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Player := preload("res://scripts/characters/player.gd")
 
-## 将 ShopItemData 资源拖入此列表。每按一次空格按顺序生成一种商品，跳过空项，到末尾后从头循环。
+## 将 ShopItemData 资源拖入此列表。每按一次 G 按顺序生成一种商品，跳过空项，到末尾后从头循环。
 @export var samples: Array[ItemData]
 
-## 接收拖拽弹射操作的角色。短点世界位置时通知交互组件尝试拾取。
+## 接收驾驶、弹射和鼠标拾取操作的玩家角色。
 @export var player: Player
 
 ## 本测试场景中用于存放地面商品和飞行商品的节点。
@@ -20,7 +20,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G:
 		spawn_next_sample()
 		get_viewport().set_input_as_handled()
 

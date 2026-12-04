@@ -78,7 +78,7 @@ func _ready() -> void:
 		if player and index == floori(seats * 0.5):
 			shopper = player
 			player.freeze = true
-			player.allow_ready_pull = true
+			player.allow_ready_charge = true
 		else:
 			var npc: Npc = NPC_SCENE.instantiate()
 			npc.preference = profiles[contestants.size()]
@@ -165,7 +165,7 @@ func _physics_process(delta: float) -> void:
 			for npc in contestants:
 				npc.active = true
 			if player:
-				player.allow_ready_pull = false
+				player.allow_ready_charge = false
 				player.freeze = false
 		else:
 			finish_round()
@@ -204,10 +204,10 @@ func finish_round() -> void:
 		npc.active = false
 		npc.set_action(Npc.Action.DONE)
 	if player:
-		player.allow_ready_pull = false
+		player.allow_ready_charge = false
 		player.freeze = true
 		player.linear_velocity = Vector2.ZERO
-		player.end_gesture()
+		player.cancel_charge()
 		player.cart.cancel_use()
 	for item: Item in items.get_children():
 		item.freeze = true

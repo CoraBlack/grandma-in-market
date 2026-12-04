@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Keyboard := preload("res://tests/keyboard_input.gd")
+
 const ARENA := preload("npc_market.tscn")
 const Arena := preload("npc_market.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
@@ -135,7 +137,36 @@ func test_pickup_approach(start_near: bool) -> void:
 		check(peak_speed <= fine_speed + 1.0 and npc.position.x > start.x + 10.0,
 			"Start nearby in fine approach and steer toward a displaced product")
 	else:
-		check(peak_speed >= npc.sprint_speed * 0.8, "Sprint toward a distant product before slowing to pick it up")
+		check(peak_speed >= npc.cruise_speed * 0.8, "Sprint toward a distant product before slowing to pick it up")
+	arena.free()
+
+
+func test_long_straight_drive() -> void:
+	var arena := make_arena(19, Vector2i(1800, 542), 0)
+	arena.set_physics_process(false)
+	var npc := arena.contestants[0]
+	npc.position = Vector2(100, 270)
+	npc.cart.spawn_item(arena.products[0], npc.position + Vector2.RIGHT * 1550)
+	npc.active = true
+	var force_step := npc.drive_force / npc.mass / Engine.physics_ticks_per_second
+	var charge_ticks := ceili(npc.charge_seconds * Engine.physics_ticks_per_second)
+	var previous_speed := 0.0
+	var driving_ticks := 0
+	var launches := 0
+	for tick in 600:
+		await physics_frame
+		if not npc.cart.held_items.is_empty():
+			break
+		var speed := npc.linear_velocity.x
+		var gain := speed - previous_speed
+		if gain > force_step + 1.0:
+			launches += 1
+			check(tick >= charge_ticks and speed > npc.cruise_speed, "The travel boost charges while driving and can exceed cruise")
+		elif tick < 16 and gain > 1.0:
+			driving_ticks += 1
+		previous_speed = speed
+	check(driving_ticks >= 12, "Ordinary driving applies bounded force on successive physics ticks from rest")
+	check(launches == 1 and npc.cart.held_items.size() == 1, "Use one deliberate boost on the long run, brake and collect the item")
 	arena.free()
 
 
@@ -248,19 +279,11 @@ func test_cart_contacts(with_player: bool) -> void:
 	await approach(a, b, Vector2(32, radius_sum - 1.0), 330, 0, 12)
 	check(b.position.y > 300 + radius_sum - 1.0 and a.stun_left == 0, "Fast grazing contact transfers momentum without a high normal speed")
 	if with_player:
-		# Hold a real pull through a rear-end collision.
-		var pointer := InputEventMouseButton.new()
-		pointer.button_index = MOUSE_BUTTON_LEFT
-		pointer.pressed = true
-		pointer.position = a.get_global_transform_with_canvas().origin
-		root.push_input(pointer, true)
-		var drag := InputEventMouseMotion.new()
-		drag.position = pointer.position + Vector2(100, 0)
-		root.push_input(drag, true)
+		Keyboard.send_key(KEY_SPACE, true)
 		a.set_physics_process(true)
 		for tick in 25:
 			await physics_frame
-		check(a.pull_indicator.visible, "Player is pulling before impact")
+		check(a.pull_indicator.visible, "Player is charging before impact")
 		a.set_physics_process(false)
 	await approach(a, b, Vector2(40, 0), 400, 65, 12)
 	check(a.stun_left > 0 and b.stun_left == 0 and a.cart.held_items.is_empty() and b.cart.held_items.size() == 2,
@@ -268,7 +291,8 @@ func test_cart_contacts(with_player: bool) -> void:
 	if with_player:
 		for tick in 12:
 			await physics_frame
-		check(not a.pull_indicator.visible and a.camera.zoom.is_equal_approx(Vector2.ONE), "Player stun cancels the pull and restores zoom")
+		Keyboard.send_key(KEY_SPACE, false)
+		check(not a.pull_indicator.visible and a.camera.zoom.is_equal_approx(a.normal_zoom), "Player stun cancels the charge and restores zoom")
 	# Repeat the physical impact during the lighter character's recovery window.
 	a.stun_left = 0
 	a.recovery_left = 1.0
@@ -446,6 +470,7 @@ func run_tests() -> void:
 	test_arena_configuration()
 	await test_pickup_approach(false)
 	await test_pickup_approach(true)
+	await test_long_straight_drive()
 	await test_cart_contacts(false)
 	await test_cart_contacts(true)
 	test_attack_preferences()

@@ -7,7 +7,6 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 enum Action { WAIT, PICK, CHASE, DASH, THROW, STUN, DONE, RETREAT, PATROL }
 const DECISION_INTERVAL := 0.2
 const REFERENCE_SPEED := 140.0
-const FINE_STEER_INTERVAL := 0.1
 const WAYPOINT_RADIUS := 8.0
 const DASH_SECONDS := 0.31
 const DASH_DISTANCE := 124.0
@@ -26,17 +25,18 @@ const MIN_ATTACK_SCORE := 0.4
 ## 每次主动冲撞或投掷后，到下次可以攻击的间隔（秒）。两种攻击共享冷却，期间仍可抢货。
 @export_range(0.1, 20.0, 0.1, "or_greater", "suffix:s") var attack_cooldown := 4.0
 
-@export_group("弹射移动")
-## 远距离移动时两次弹射的间隔。进入微调区后最多每 0.1 秒修正一次方向和速度。
-@export_range(0.1, 1.5, 0.01, "suffix:s") var launch_interval := 0.4
-## 空车向商品、对手或撤离点冲刺时的参考速度。负重越大，同样的弹射获得的速度越低。
-@export_range(10.0, 1000.0, 5.0, "or_greater", "suffix:px/s") var sprint_speed := 480.0
+@export_group("AI 驾驶")
 ## 距到达范围的边缘还剩多少像素时进入慢速微调。寻货时从商品的拾取范围边缘算起。
 @export_range(1.0, 300.0, 1.0, "or_greater", "suffix:px") var approach_distance := 80.0
 ## 空车在微调区内修正方向时的目标速度。越低越平稳，抵达目标所需的时间也越长。
 @export_range(5.0, 200.0, 1.0, "or_greater", "suffix:px/s") var approach_speed := 70.0
-## 空车巡场时的参考平均速度，单位为像素/秒。巡场中仍会定期重新决策。
+## 空车巡场时的目标速度，单位为像素/秒。实际速度受角色的巡航上限约束。
 @export_range(10.0, 200.0, 1.0, "or_greater", "suffix:px/s") var patrol_speed := 84.0
+
+# 旧场景保存的远距离速度覆盖值迁移到共享的巡航参数。
+var sprint_speed: float:
+	get: return cruise_speed
+	set(value): cruise_speed = value
 
 var rivals: Array[MarketCharacter]
 var active := false:
@@ -50,7 +50,8 @@ var target: Node2D
 var decision_left := 0.0
 var lock_left := 0.0
 var cooldown := 0.0
-var time_since_launch := INF
+var travel_charge := 0.0
+var travel_boost_used := false
 var retreat_point: Vector2
 var patrol_leg := 0
 var patrol_point: Vector2
@@ -74,6 +75,9 @@ func _ready() -> void:
 
 
 func set_action(next: Action, next_target: Node2D = null) -> void:
+	if next != action or next_target != target:
+		travel_charge = 0.0
+		travel_boost_used = false
 	action = next
 	target = next_target
 	refresh_caption()
@@ -117,7 +121,6 @@ func _physics_process(delta: float) -> void:
 		return
 	super(delta)
 	cooldown = maxf(0, cooldown - delta)
-	time_since_launch += delta
 	if action == Action.STUN:
 		return
 	if action == Action.THROW or action == Action.DASH:
@@ -128,7 +131,7 @@ func _physics_process(delta: float) -> void:
 		decision_left = 0
 	if action == Action.RETREAT:
 		lock_left -= delta
-		launch_towards(retreat_point, sprint_speed, WAYPOINT_RADIUS)
+		drive_towards(retreat_point, cruise_speed, WAYPOINT_RADIUS, delta)
 		if global_position.distance_to(retreat_point) < WAYPOINT_RADIUS or lock_left <= 0:
 			set_action(Action.WAIT)
 			decision_left = 0
@@ -144,39 +147,46 @@ func _physics_process(delta: float) -> void:
 			set_action(Action.WAIT)
 			decision_left = 0
 		else:
-			launch_towards(target.global_position, sprint_speed, cart.pickup_radius)
+			drive_towards(target.global_position, cruise_speed, cart.pickup_radius, delta)
 	elif action == Action.CHASE and is_instance_valid(target):
-		launch_towards(target.global_position, sprint_speed, 0.0)
+		drive_towards(target.global_position, cruise_speed, 0.0, delta)
 	elif action == Action.PATROL:
 		patrol_time_left -= delta
 		if patrol_time_left <= 0 or global_position.distance_to(patrol_point) < WAYPOINT_RADIUS:
 			next_patrol_point()
-		launch_towards(patrol_point, patrol_speed, WAYPOINT_RADIUS)
+		drive_towards(patrol_point, patrol_speed, WAYPOINT_RADIUS, delta)
 
 
-func launch_towards(point: Vector2, cruise_speed: float, arrival_radius: float) -> void:
+func drive_towards(point: Vector2, travel_speed: float, arrival_radius: float, delta: float) -> void:
 	var offset := point - global_position
-	var distance := offset.length()
-	var sprint_distance := distance - arrival_radius - approach_distance
-	var interval := launch_interval if sprint_distance > 0.0 else minf(launch_interval, FINE_STEER_INTERVAL)
-	if time_since_launch < interval:
-		return
-	var fine_speed := speed_at_current_load(minf(approach_speed, cruise_speed))
-	var speed := minf(fine_speed, distance / interval)
-	if sprint_distance > 0.0:
-		var cruise := speed_at_current_load(cruise_speed) + 0.5 * deceleration * interval
-		# Leave room for the next steering impulse before crossing the fine approach zone.
-		speed = minf(cruise, fine_speed + sprint_distance / interval)
-	var desired := offset.normalized() * speed
-	var change := desired - linear_velocity
-	launch(change, change.length() / speed_at_current_load(launch_speed))
-	time_since_launch = 0.0
+	var braking_distance := maxf(0.0, offset.length() - arrival_radius - approach_distance)
+	var acceleration := drive_force / mass
+	var fine_speed := speed_at_current_load(approach_speed)
+	# 按当前车重提前刹车，进入微调区时已经降到接近速度。
+	var safe_speed := sqrt(fine_speed * fine_speed + 2.0 * acceleration * braking_distance)
+	var speed_limit := minf(cruise_speed, speed_at_current_load(travel_speed))
+	var heading := offset.normalized()
+	if action == Action.PICK and not travel_boost_used:
+		var boosted_velocity := linear_velocity + heading * speed_at_current_load(launch_speed)
+		var aligned := linear_velocity.dot(heading) > 0.9 * linear_velocity.length()
+		if aligned and braking_distance > 0.0 and boosted_velocity.length() <= safe_speed:
+			travel_charge += delta
+			if travel_charge >= charge_seconds:
+				launch(heading, 1.0)
+				travel_boost_used = true
+				return
+		else:
+			travel_charge = 0.0
+	# 路够长时允许弹射的余速自然消退，进入制动距离后再反向施力。
+	var desired_speed := minf(safe_speed, maxf(speed_limit, linear_velocity.dot(heading)))
+	var desired_velocity := heading * desired_speed
+	var coasting_velocity := linear_velocity.move_toward(Vector2.ZERO, deceleration * delta)
+	drive((desired_velocity - coasting_velocity) / (acceleration * delta), delta, minf(speed_limit, safe_speed))
 
 
 func _resume_after_stun() -> void:
 	set_action(Action.WAIT)
 	decision_left = 0.0
-	time_since_launch = INF
 	make_space()
 
 
@@ -329,5 +339,4 @@ func begin_dash(direction: Vector2) -> void:
 	set_action(Action.DASH)
 	launch(direction, 1.0)
 	lock_left = DASH_SECONDS
-	time_since_launch = 0.0
 	cooldown = attack_cooldown

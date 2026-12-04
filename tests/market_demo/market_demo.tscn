@@ -17,12 +17,11 @@ theme_override_font_sizes/font_size = 20
 [node name="Controls" type="Label" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="4" unique_id=226525327]
 offset_left = 24.0
 offset_top = 48.0
-text = "准备时可按住「你」向后拖，开抢后松手弹射　·　左键点附近商品拾取　·　右键轻点放下，长按瞄准后松手投掷"
+text = "WASD 驾驶　·　按住空格蓄力，松开沿最后输入方向弹射（准备时可蓄力）　·　左键拾取　·　右键轻点放下，长按瞄准投掷"
 
 [node name="Player" parent="." index="4" unique_id=1350364533 instance=ExtResource("2_player")]
 freeze = true
 freeze_mode = 1
-drag_threshold = 6.0
 max_pull_length = 120.0
 pull_zoom = 0.9
 zoom_seconds = 0.15

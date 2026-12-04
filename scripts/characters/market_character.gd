@@ -7,12 +7,19 @@ signal recovery_ended
 
 const Interaction := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
+const CRUISE_RESPONSE_SECONDS := 0.12
 
-## 角色图标。玩家用它判断拖拽命中，NPC 用它显示识别色。
+## 角色图标。NPC 通过图标颜色显示自己的识别色。
 @export var icon: Sprite2D
 ## 角色自带的物品交互组件。空车和车内商品的总重就是这个角色的物理质量。
 @export var cart: Interaction
 @export_group("角色物理")
+## 持续驾驶时沿输入方向施加的最大力（kg·px/s²）。相同推力下，购物车越重，加速和制动越慢。
+@export_range(1.0, 20000.0, 50.0, "or_greater") var drive_force := 6000.0
+## 持续驱动的巡航速度上限。接近上限会逐渐收力，弹射和碰撞仍可使车短时超速。
+@export_range(1.0, 2000.0, 5.0, "or_greater", "suffix:px/s") var cruise_speed := 480.0
+## 玩家按住空格或 NPC 向远处商品直线行驶时，蓄满一次弹射所需的秒数。
+@export_range(0.01, 3.0, 0.01, "or_greater", "suffix:s") var charge_seconds := 0.6
 ## 空车满力弹射一次增加的速度。相同拉力下，总重翻倍，获得的速度增量减半。
 @export_range(1.0, 2000.0, 1.0, "or_greater", "suffix:px/s") var launch_speed := 600.0
 ## 每秒自然滑行减少的速度，越小滑得越远。
@@ -36,6 +43,21 @@ func _update_mass() -> void:
 
 func speed_at_current_load(empty_cart_speed: float) -> float:
 	return empty_cart_speed * cart.empty_cart_weight / mass
+
+
+## 输入向量指定这一帧唯一的推力方向和油门大小，较低的速度目标用于巡场和接近商品。
+func drive(input: Vector2, delta: float, target_speed := INF) -> void:
+	if freeze or stun_left > 0.0 or input.is_zero_approx():
+		return
+	var force := input.limit_length(1.0) * drive_force
+	var speed := linear_velocity.length()
+	var speed_gain := (linear_velocity + force * (delta / mass)).length() - speed
+	# 巡航时只补偿滑行阻力；反向制动仍可用满推力。
+	var limit := minf(cruise_speed, target_speed)
+	var allowed_gain := maxf(0.0, deceleration + (limit - speed) / CRUISE_RESPONSE_SECONDS) * delta
+	if speed_gain > allowed_gain:
+		force *= allowed_gain / speed_gain
+	apply_central_force(force)
 
 
 func launch(direction: Vector2, strength: float) -> void:

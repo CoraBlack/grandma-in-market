@@ -1,8 +1,8 @@
 extends SceneTree
 
 const FIXTURE := preload("shop_interactive.tscn")
+const Keyboard := preload("res://tests/keyboard_input.gd")
 const ShopTest := preload("shop_interactive.gd")
-const Player := preload("res://scripts/characters/player.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 
@@ -47,104 +47,119 @@ func ticks(count: int) -> void:
 		await physics_frame
 
 
-func hold_pull(player: Player, offset: Vector2) -> void:
-	var center := screen(player.global_position)
-	mouse(MOUSE_BUTTON_LEFT, true, center)
-	motion(center + offset)
-	await ticks(ceili(player.hold_seconds * Engine.physics_ticks_per_second) + 2)
-
-
-func indicator_vector(player: Player) -> Vector2:
-	var line := player.pull_indicator
-	if line.get_point_count() != 2:
-		return Vector2.ZERO
-	return screen(line.to_global(line.get_point_position(1))) - screen(player.global_position)
-
-
-func space(echo := false) -> void:
-	var event := InputEventKey.new()
-	event.keycode = KEY_SPACE
-	event.pressed = true
-	event.echo = echo
-	root.push_input(event, true)
-
-
-func test_movement(scene: ShopTest) -> void:
+func test_movement() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	root.add_child(scene)
 	var player := scene.player
-	var center := screen(player.global_position)
-	var initial_zoom := player.camera.zoom
-	var zoom_ticks := ceili(player.zoom_seconds * Engine.physics_ticks_per_second) + 2
-	var frame_drag := player.deceleration / Engine.physics_ticks_per_second
-	var half_pull := Vector2.RIGHT * player.max_pull_length * 0.5
-	var long_pull := Vector2.RIGHT * player.max_pull_length * 2
-	mouse(MOUSE_BUTTON_LEFT, true, center + long_pull)
-	motion(center)
-	await ticks(15)
-	mouse(MOUSE_BUTTON_LEFT, false, center + half_pull)
-	check(player.linear_velocity.is_zero_approx() and not player.pull_indicator.visible, "Dragging must start on the character")
-	mouse(MOUSE_BUTTON_LEFT, true, center)
-	motion(center + half_pull)
-	mouse(MOUSE_BUTTON_LEFT, false, center + half_pull)
-	check(player.linear_velocity.is_zero_approx(), "A quick swipe cannot launch")
-
-	await hold_pull(player, half_pull)
-	await ticks(zoom_ticks)
-	var tip_on_screen := screen(player.global_position) + indicator_vector(player)
-	check(player.pull_indicator.visible and tip_on_screen.distance_to(player.pointer_screen) < 0.001,
-		"Half pull stays under the cursor as the camera zooms")
-	var full_zoom := initial_zoom * player.pull_zoom
-	check(player.camera.zoom.is_equal_approx(initial_zoom.lerp(full_zoom, 0.5)), "Half pull reaches half of the zoom change")
-	motion(center + long_pull)
-	await ticks(zoom_ticks)
-	check(indicator_vector(player).is_equal_approx(Vector2.RIGHT * player.max_pull_length), "Cap the indicator at full strength")
-	check(player.camera.zoom.is_equal_approx(full_zoom), "Overpull stops at the configured full-strength zoom")
-	motion(center + long_pull.rotated(PI / 2))
 	await ticks(2)
-	check(indicator_vector(player).is_equal_approx(Vector2.DOWN * player.max_pull_length), "Turn the capped indicator toward the cursor")
-	motion(center + half_pull * 0.5)
-	await ticks(zoom_ticks)
-	check(player.camera.zoom.is_equal_approx(initial_zoom.lerp(full_zoom, 0.25)), "Easing back to quarter strength also brings the camera closer")
-	motion(center)
-	await ticks(zoom_ticks)
-	check(player.pull_indicator.visible and player.camera.zoom.is_equal_approx(initial_zoom), "Zero pull restores the normal zoom while the button is still held")
-	mouse(MOUSE_BUTTON_LEFT, false, center + half_pull)
-	await ticks(1)
-	check(player.linear_velocity.distance_to(Vector2.LEFT * player.launch_speed * 0.5) <= frame_drag + 0.01 and not player.pull_indicator.visible, "Release uses the final direction and proportional strength")
 
-	var stationary_pointer := center + long_pull
-	motion(stationary_pointer)
+	Keyboard.send_key(KEY_SPACE, true)
+	await ticks(roundi(player.charge_seconds * Engine.physics_ticks_per_second * 0.5))
+	var partial := player.charge_progress
+	check(absf(partial - 0.5) < 0.04 and player.pull_indicator.visible, "Space charges proportionally to hold time")
+	check(player.camera.zoom.y < player.normal_zoom.y and player.cart.items_parent.get_child_count() == 0,
+		"Charging zooms the camera and does not spawn a sample")
+	Keyboard.send_key(KEY_SPACE, false)
+	await ticks(1)
+	var frame_drag := player.deceleration / Engine.physics_ticks_per_second
+	check(absf(player.linear_velocity.y + partial * player.launch_speed) <= frame_drag + 0.01
+		and not player.pull_indicator.visible, "A partial charge launches upward at the proportional speed")
+
+	player.linear_velocity = Vector2.ZERO
+	Keyboard.send_key(KEY_D, true)
+	await ticks(12)
+	var empty_speed := player.linear_velocity.length()
+	check(empty_speed > 0 and empty_speed < player.cruise_speed and is_zero_approx(player.linear_velocity.y),
+		"Holding D accelerates the cart to the right")
+	Keyboard.send_key(KEY_A, true)
+	await ticks(2)
+	var coasting := player.linear_velocity.length()
+	await ticks(6)
+	check(absf(coasting - player.linear_velocity.length() - 6 * frame_drag) < 0.1, "Opposite keys cancel and leave only rolling resistance")
+	Keyboard.send_key(KEY_A, false)
+	Keyboard.send_key(KEY_D, false)
+	player.linear_velocity = Vector2.ZERO
+	Keyboard.send_key(KEY_W, true)
+	Keyboard.send_key(KEY_D, true)
+	await ticks(12)
+	check(is_equal_approx(player.linear_velocity.length(), empty_speed)
+		and player.linear_velocity.normalized().is_equal_approx(Vector2(1, -1).normalized()),
+		"Diagonal and cardinal drive apply the same thrust")
+	Keyboard.send_key(KEY_W, false)
+	Keyboard.send_key(KEY_D, false)
+	player.linear_velocity = Vector2.ZERO
+
+	var ballast: ItemData = scene.samples[0].duplicate()
+	ballast.weight = player.cart.empty_cart_weight
+	player.cart.try_pick_up(player.cart.spawn_item(ballast, player.position))
+	Keyboard.send_key(KEY_D, true)
+	await ticks(12)
+	check(player.linear_velocity.x > 0 and player.linear_velocity.x < empty_speed * 0.65, "Loaded carts gain speed more slowly")
+	player.cart.throw_last(Vector2.LEFT)
+	await ticks(150)
+	check(absf(player.linear_velocity.length() - player.cruise_speed) <= frame_drag + 0.1, "Long straight drive settles at cruise")
+
+	Keyboard.send_key(KEY_SPACE, true)
+	Keyboard.send_key(KEY_D, false)
+	Keyboard.send_key(KEY_W, true)
+	await ticks(5)
+	check(player.linear_velocity.x > 0.7 * player.cruise_speed and player.linear_velocity.y < 0,
+		"Driving upward while charging retains the old rightward velocity")
+	await ticks(130)
+	var aim := Vector2.DOWN * 72
+	motion(screen(player.position) + aim)
+	check(player.launch_direction == Vector2.UP and player.charge_progress == 1.0, "Moving the mouse does not steer or reset the full charge")
+	var tip := player.pull_indicator.get_point_position(1)
+	var screen_tip := player.pull_indicator.get_global_transform_with_canvas().basis_xform(tip)
+	check(screen_tip.distance_to(Vector2.UP * player.max_pull_length) < 0.01
+		and player.camera.zoom.is_equal_approx(player.normal_zoom * player.pull_zoom), "Full charge caps the indicator and zoom")
+
 	var previous_world := player.pointer_world_position()
 	await ticks(5)
-	space()
-	var probe: Item = scene.player.cart.items_parent.get_child(0)
-	check(probe.global_position.is_equal_approx(root.canvas_transform.affine_inverse() * stationary_pointer)
-		and not previous_world.is_equal_approx(probe.global_position), "Spawn under a stationary cursor while the camera follows the sliding player")
-	probe.queue_free()
-	var before_hold := player.global_position
-	await hold_pull(player, long_pull)
-	check(player.global_position.x < before_hold.x and player.linear_velocity.x < 0, "Keep sliding while charging again")
-	var before_release := player.linear_velocity
-	mouse(MOUSE_BUTTON_LEFT, false, screen(player.global_position) + long_pull)
-	await ticks(1)
-	check(player.linear_velocity.distance_to(before_release + Vector2.LEFT * player.launch_speed) <= frame_drag + 0.01
-		and player.linear_velocity.length() > player.launch_speed, "Stack capped launches without a total speed limit")
-	await hold_pull(player, -long_pull)
-	before_release = player.linear_velocity
-	mouse(MOUSE_BUTTON_LEFT, false, screen(player.global_position) - long_pull)
-	await ticks(1)
-	check(player.linear_velocity.distance_to(before_release + Vector2.RIGHT * player.launch_speed) <= frame_drag + 0.01
-		and player.linear_velocity.length() < before_release.length(), "An opposite launch brakes the player")
-	var speed := player.linear_velocity.length()
+	Keyboard.send_key(KEY_G, true)
+	Keyboard.send_key(KEY_G, false)
+	var probe := player.cart.items_parent.get_child(-1) as Item
+	check(probe.global_position.is_equal_approx(player.pointer_world_position())
+		and not previous_world.is_equal_approx(probe.global_position), "G spawns under a stationary cursor while driving")
+	tap(probe.global_position)
+	check(player.cart.held_items == [probe.data] and player.charging, "Click to pick up while driving and charging")
+	var throw_pointer := screen(player.position) + Vector2.RIGHT * 120
+	mouse(MOUSE_BUTTON_RIGHT, true, throw_pointer)
+	var ready_at := Time.get_ticks_msec() + player.cart.AIM_DELAY_MS + 10
+	while Time.get_ticks_msec() < ready_at:
+		await process_frame
+	mouse(MOUSE_BUTTON_RIGHT, false, screen(player.position) + Vector2.RIGHT * 120)
+	var thrown := player.cart.items_parent.get_child(-1) as Item
+	check(thrown.in_flight and thrown.flight_direction.distance_to(Vector2.RIGHT) < 0.001
+		and player.launch_direction == Vector2.UP and player.charging, "Throw sideways while driving and charging upward")
+	Keyboard.send_key(KEY_W, false)
 	await ticks(2)
-	check(player.linear_velocity.length() < speed, "Gliding loses speed each physics tick")
-	await hold_pull(player, half_pull)
-	before_release = player.linear_velocity
+	var before_launch := player.linear_velocity
+	Keyboard.send_key(KEY_SPACE, false)
+	await ticks(1)
+	check(player.linear_velocity.distance_to(before_launch + Vector2.UP * player.launch_speed) <= frame_drag + 0.1
+		and player.linear_velocity.length() > player.cruise_speed, "Release in the remembered direction and exceed cruise")
+	var boosted := player.linear_velocity.length()
+	Keyboard.send_key(KEY_W, true)
+	await ticks(4)
+	check(player.linear_velocity.length() < boosted and player.linear_velocity.length() > player.cruise_speed,
+		"Overspeed decays gradually even while holding forward")
+	Keyboard.send_key(KEY_W, false)
+	Keyboard.send_key(KEY_S, true)
+	await ticks(6)
+	check(boosted - player.linear_velocity.length() > 10 * frame_drag, "Opposite thrust actively brakes an overspeed cart")
+	await ticks(85)
+	check(player.linear_velocity.y > 0, "Continued reverse input changes travel direction")
+	Keyboard.send_key(KEY_S, false)
+	Keyboard.send_key(KEY_SPACE, true)
+	await ticks(8)
 	player.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	mouse(MOUSE_BUTTON_LEFT, false, screen(player.global_position) + half_pull)
-	check(not player.pull_indicator.visible and player.linear_velocity.is_equal_approx(before_release), "Focus loss cancels the gesture without an impulse")
-	await ticks(90)
-	check(player.linear_velocity == Vector2.ZERO and player.camera.zoom.is_equal_approx(initial_zoom), "Coast to rest and restore the camera")
-	check(screen(player.global_position).distance_to(root.get_visible_rect().get_center()) < 1.0, "Camera follows the player")
+	var before_release := player.linear_velocity
+	Keyboard.send_key(KEY_SPACE, false)
+	check(not player.charging and player.linear_velocity == before_release, "Focus loss cancels the pending launch")
+	await ticks(ceili(player.cruise_speed / frame_drag) + 5)
+	check(player.linear_velocity.is_zero_approx() and player.camera.zoom.is_equal_approx(player.normal_zoom), "Coast to a stop and restore the camera")
+	scene.free()
 
 
 # Start every impact at the same speed and sample after the same number of
@@ -246,10 +261,10 @@ func test_player_capacity() -> void:
 func run_tests() -> void:
 	test_player_capacity()
 	await test_cart_mass_and_impacts()
+	await test_movement()
 	var scene: ShopTest = FIXTURE.instantiate()
 	root.add_child(scene)
 	await ticks(2)
-	await test_movement(scene)
 	var player := scene.player
 	var origin := player.global_position
 	var interaction := scene.player.cart
@@ -259,7 +274,8 @@ func run_tests() -> void:
 	mouse(MOUSE_BUTTON_RIGHT, false, screen(origin))
 	check(items.get_child_count() == 0, "Empty hands must not drop an item")
 	scene.samples.clear()
-	space()
+	Keyboard.send_key(KEY_G, true)
+	Keyboard.send_key(KEY_G, false)
 	check(items.get_child_count() == 0, "An empty sample list must not spawn an item")
 	# Keep push distances reproducible when the sample list or product weights are edited.
 	var light: ItemData = preload("res://resources/items/apple.res").duplicate()
@@ -275,10 +291,12 @@ func run_tests() -> void:
 	scene.next_sample = 0
 	var spawn_point := origin + Vector2(50, 0)
 	motion(screen(spawn_point))
-	space()
-	space(true)
-	space()
-	check(items.get_child_count() == 2, "Space must spawn once per key press")
+	Keyboard.send_key(KEY_G, true)
+	Keyboard.send_key(KEY_G, true, true)
+	Keyboard.send_key(KEY_G, false)
+	Keyboard.send_key(KEY_G, true)
+	Keyboard.send_key(KEY_G, false)
+	check(items.get_child_count() == 2, "G must spawn once per key press")
 	var apple: Item = items.get_child(0)
 	var rice: Item = items.get_child(1)
 	check(apple.icon.texture == custom_texture, "Display the texture assigned to the product")
@@ -300,10 +318,6 @@ func run_tests() -> void:
 	check(player.global_position.is_equal_approx(origin) and interaction.held_items.is_empty(), "Distant product and empty ground taps do not walk or collect")
 
 	apple.global_position = origin
-	await hold_pull(player, Vector2(40, 0))
-	apple.global_position = origin
-	mouse(MOUSE_BUTTON_LEFT, false, screen(origin))
-	check(player.linear_velocity.is_zero_approx() and interaction.held_items.is_empty(), "Pulling back to center neither launches nor picks up an overlapping product")
 	tap(origin)
 	check(not interaction.try_pick_up_at(apple.global_position), "A pending removal cannot be picked twice")
 	rice.global_position = origin + Vector2(-40, 0)
@@ -380,8 +394,12 @@ func run_tests() -> void:
 
 	var neighbor := interaction.spawn_item(light, dropped.global_position + Vector2(0, 28))
 	var neighbor_start := neighbor.global_position
-	await hold_pull(player, Vector2.UP * player.max_pull_length)
-	mouse(MOUSE_BUTTON_LEFT, false, screen(player.global_position) + Vector2.UP * player.max_pull_length)
+	Keyboard.send_key(KEY_SPACE, true)
+	Keyboard.send_key(KEY_S, true)
+	await ticks(1)
+	Keyboard.send_key(KEY_S, false)
+	await ticks(ceili(player.charge_seconds * Engine.physics_ticks_per_second))
+	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 50:
 		await physics_frame
 	check(dropped.global_position.y > neighbor_start.y, "Launching must push the dropped item")

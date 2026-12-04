@@ -5,8 +5,6 @@
 
 [node name="Player" unique_id=27872511 node_paths=PackedStringArray("pull_indicator", "camera") instance=ExtResource("2_base")]
 script = ExtResource("1_player")
-hold_seconds = 0.1
-drag_threshold = 6.0
 max_pull_length = 120.0
 pull_zoom = 0.9
 zoom_seconds = 0.15

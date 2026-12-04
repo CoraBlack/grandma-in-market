@@ -3,6 +3,7 @@ extends SceneTree
 const DEMO := preload("market_demo.tscn")
 const Arena := preload("res://tests/npc_market/npc_market.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
+const Keyboard := preload("res://tests/keyboard_input.gd")
 
 var failures := 0
 
@@ -53,28 +54,30 @@ func run_tests() -> void:
 
 	var start := player.position
 	var center := player.get_global_transform_with_canvas().origin
-	mouse(MOUSE_BUTTON_LEFT, true, center)
-	var drag := InputEventMouseMotion.new()
-	drag.position = center + Vector2.UP * player.max_pull_length
-	root.push_input(drag, true)
+	Keyboard.send_key(KEY_SPACE, true)
 	for tick in 20:
 		await physics_frame
 	check(player.freeze and player.position == start and player.pull_indicator.visible and player.camera.zoom.x < player.normal_zoom.x,
 		"Preloading during the countdown shows the indicator and zooms the follow camera while the cart waits")
-	mouse(MOUSE_BUTTON_LEFT, false, drag.position)
+	check(player.launch_direction == Vector2.UP, "A new cart aims into the market before its first directional input")
+	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 12:
 		await physics_frame
 	check(not player.pull_indicator.visible and player.position == start and player.linear_velocity.is_zero_approx()
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Releasing early cancels the preload")
-	mouse(MOUSE_BUTTON_LEFT, true, center)
-	root.push_input(drag, true)
+	Keyboard.send_key(KEY_SPACE, true)
+	Keyboard.send_key(KEY_S, true)
+	await physics_frame
+	await physics_frame
+	Keyboard.send_key(KEY_S, false)
 	for tick in 181:
 		if arena.phase == Arena.Phase.SHOPPING:
 			break
 		await physics_frame
 	check(not player.freeze and player.pull_indicator.visible and player.linear_velocity.is_zero_approx()
-		and is_equal_approx(player.pull_strength(), 1.0), "The held pull remains charged across the start without auto-launching")
-	mouse(MOUSE_BUTTON_LEFT, false, drag.position)
+		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction == Vector2.DOWN,
+		"Remember the selected direction and carry a full charge across the start without auto-launching")
+	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 12:
 		await physics_frame
 	check(player.position.y > start.y and arena.floor_rect.has_point(player.position), "An outward launch stops at the bottom wall")
