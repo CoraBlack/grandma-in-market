@@ -249,7 +249,7 @@ func update_clock() -> void:
 	match phase:
 		Phase.READY: clock_label.text = "准备开抢　%d" % ceili(remaining)
 		Phase.SHOPPING: clock_label.text = "剩余　%02d 秒" % ceili(remaining)
-		Phase.FINISHED: clock_label.text = "已打烊　·　R 再来一局" if player else "已打烊"
+		Phase.FINISHED: clock_label.text = "已打烊　·　R / Start 再来一局" if player else "已打烊"
 
 
 func update_player_status() -> void:
@@ -263,8 +263,8 @@ func update_player_status() -> void:
 			player.cart.used_slots(), player.cart.slot_limit, player.mass, player.cart.savings_cents() / 100.0, state]
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if player and phase == Phase.FINISHED and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+func _unhandled_input(event: InputEvent) -> void:
+	if player and phase == Phase.FINISHED and event.is_action_pressed(&"restart_round"):
 		get_viewport().set_input_as_handled()
 		get_tree().reload_current_scene()
 

@@ -21,7 +21,7 @@ const CRUISE_RESPONSE_SECONDS := 0.12
 @export_range(1.0, 20000.0, 50.0, "or_greater") var drive_force := 6000.0
 ## 持续驱动的巡航速度上限。接近上限会逐渐收力，弹射和碰撞仍可使车短时超速。
 @export_range(1.0, 2000.0, 5.0, "or_greater", "suffix:px/s") var cruise_speed := 480.0
-## 玩家按住空格或 NPC 向远处商品直线行驶时，蓄满一次弹射所需的秒数。
+## 玩家按住弹射键或 NPC 向远处商品直线行驶时，蓄满一次弹射所需的秒数。
 @export_range(0.01, 3.0, 0.01, "or_greater", "suffix:s") var charge_seconds := 0.6
 ## 空车满力弹射一次增加的速度。相同拉力下，总重翻倍，获得的速度增量减半。
 @export_range(1.0, 2000.0, 1.0, "or_greater", "suffix:px/s") var launch_speed := 600.0

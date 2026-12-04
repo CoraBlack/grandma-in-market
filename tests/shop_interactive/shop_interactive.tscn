@@ -22,5 +22,5 @@ items = NodePath("Items")
 offset_left = 14.0
 offset_top = 10.0
 theme_override_constants/outline_size = 3
-text = "WASD 驾驶　·　按住空格蓄力，鼠标瞄准，松开空格弹射　·　左键拾取　·　右键轻点放下，长按瞄准投掷　·　G 生成商品"
+text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，长按投掷　·　G 生成测试商品"
 mouse_filter = 2

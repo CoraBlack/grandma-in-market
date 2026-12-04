@@ -3,7 +3,7 @@ extends Line2D
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 
 @export_group("投掷轨迹")
-## 从起点到落点的地面距离，单位为像素。鼠标控制方向。
+## 从起点到落点的地面距离，单位为像素。由鼠标或瞄准摇杆控制投掷方向。
 @export_range(1.0, 1024.0, 1.0, "or_greater", "suffix:px") var throw_distance := Item.THROW_DISTANCE
 
 ## 飞到一半时，商品图标高出地面的像素数。设为 0 时沿直线飞行。

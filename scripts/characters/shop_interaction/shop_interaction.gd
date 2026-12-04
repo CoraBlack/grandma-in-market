@@ -17,7 +17,7 @@ const AIM_DELAY_MS := 250
 ## 从交互节点中心到商品中心的最大拾取距离，单位为像素。范围内的地面商品会显示信息，可点击拾取。
 @export var pickup_radius := 64.0
 
-## 右键短按时，商品相对交互节点的放下位置，单位为像素。X 正值向右，Y 正值向下。
+## 短按使用物品时，商品相对交互节点的放下位置，单位为像素。X 正值向右，Y 正值向下。
 @export var drop_offset := Vector2(0, 24)
 
 ## 购物车可用格数。0 表示不限容量。
@@ -71,6 +71,21 @@ func try_pick_up_at(world_position: Vector2) -> bool:
 		if item.contains_point(world_position) and try_pick_up(item):
 			return true
 	return false
+
+
+func try_pick_up_nearest() -> bool:
+	if not items_parent:
+		return false
+	var nearest: Item
+	var best_distance := INF
+	for item: Item in items_parent.get_children():
+		if not item.can_pick_up(global_position, pickup_radius) or not can_fit(item.data):
+			continue
+		var distance := global_position.distance_squared_to(item.global_position)
+		if distance < best_distance:
+			nearest = item
+			best_distance = distance
+	return try_pick_up(nearest) if nearest else false
 
 
 func used_slots() -> int:

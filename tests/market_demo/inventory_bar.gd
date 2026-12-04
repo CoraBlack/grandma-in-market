@@ -54,17 +54,3 @@ func _reveal_selection() -> void:
 	var index := player.cart.selected_index
 	if index >= 0 and index < row.get_child_count():
 		ensure_control_visible(row.get_child(index))
-
-
-func _input(event: InputEvent) -> void:
-	if player.freeze or player.stun_left > 0.0 or not visible:
-		return
-	if event is InputEventMouseButton and event.pressed and not event.is_canceled():
-		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP:
-				player.cart.cycle_selection(-1)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				player.cart.cycle_selection(1)
-			_:
-				return
-		get_viewport().set_input_as_handled()
