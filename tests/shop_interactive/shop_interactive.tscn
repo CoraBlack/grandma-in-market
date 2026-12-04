@@ -1,0 +1,38 @@
+[gd_scene format=3 uid="uid://dpf4ao6fmsip7"]
+
+[ext_resource type="Script" uid="uid://p3ufobbivndu" path="res://tests/shop_interactive/shop_interactive.gd" id="1_test"]
+[ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
+[ext_resource type="Script" uid="uid://buge7uamedn6o" path="res://scripts/characters/shop_interaction/shop_interaction.gd" id="3_interaction"]
+[ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="4_data"]
+[ext_resource type="Texture2D" uid="uid://bbgei47my5ai7" path="res://icon.svg" id="5_icon"]
+[ext_resource type="Resource" path="res://resources/items/apple.res" id="6_apple"]
+[ext_resource type="Resource" path="res://resources/items/rice.res" id="7_rice"]
+
+[node name="ShopInteractive" type="Node2D" unique_id=89968319 node_paths=PackedStringArray("player", "interaction")]
+script = ExtResource("1_test")
+samples = Array[ExtResource("4_data")]([ExtResource("6_apple"), ExtResource("7_rice")])
+player = NodePath("Player")
+interaction = NodePath("Player/Interaction")
+
+[node name="Items" type="Node2D" parent="." unique_id=1797893603]
+
+[node name="Player" parent="." unique_id=1715940118 instance=ExtResource("2_player")]
+motion_mode = 1
+
+[node name="Icon" type="Sprite2D" parent="Player" unique_id=1638959115]
+modulate = Color(0.7, 1, 0.84, 1)
+scale = Vector2(0.24, 0.24)
+texture = ExtResource("5_icon")
+
+[node name="Interaction" type="Node2D" parent="Player" unique_id=2124568234 node_paths=PackedStringArray("items_parent")]
+z_index = 1
+script = ExtResource("3_interaction")
+items_parent = NodePath("../../Items")
+
+[node name="Controls" type="CanvasLayer" parent="." unique_id=2139557399]
+
+[node name="Hint" type="Label" parent="Controls" unique_id=1854074114]
+offset_left = 14.0
+offset_top = 10.0
+theme_override_constants/outline_size = 3
+text = "空格 生成商品　·　左键 移动 / 拾取　·　右键 放下 / 长按瞄准后松手投掷"
