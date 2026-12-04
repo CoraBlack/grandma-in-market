@@ -195,7 +195,8 @@ func test_cart_mass_and_impacts() -> void:
 	player.launch(Vector2.RIGHT, 1.0)
 	await ticks(1)
 	var frame_loss := player.deceleration / Engine.physics_ticks_per_second
-	check(absf(empty_speed - 600.0) <= frame_loss + 0.01 and absf(player.linear_velocity.x - 300.0) <= frame_loss + 0.01,
+	check(absf(empty_speed - player.launch_speed) <= frame_loss + 0.01
+		and absf(player.linear_velocity.x - player.launch_speed * 0.5) <= frame_loss + 0.01,
 		"The same full pull gives a ten-kilogram cart half the speed increment")
 	cart.throw_last(Vector2.RIGHT)
 	check(is_equal_approx(player.mass, 5.0), "Throw immediately removes cargo mass")

@@ -1,0 +1,129 @@
+extends SceneTree
+
+const DEMO := preload("market_demo.tscn")
+const Arena := preload("res://tests/npc_market/npc_market.gd")
+const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
+
+var failures := 0
+
+
+func _initialize() -> void:
+	run_tests.call_deferred()
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func mouse(button: MouseButton, pressed: bool, point: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = pressed
+	event.position = point
+	root.push_input(event, true)
+
+
+func tap(point: Vector2) -> void:
+	mouse(MOUSE_BUTTON_LEFT, true, point)
+	mouse(MOUSE_BUTTON_LEFT, false, point)
+
+
+func run_tests() -> void:
+	var arena: Arena = DEMO.instantiate()
+	arena.random_seed = 23
+	root.add_child(arena)
+	current_scene = arena
+	await physics_frame
+	var player := arena.player
+	check(arena.contestants.size() == 7 and arena.shoppers.size() == 8 and player in arena.shoppers, "One player joins seven NPCs")
+	check(arena.items.get_child_count() == arena.product_count, "Scatter the configured goods")
+	check(root.get_camera_2d() == player.camera and player.is_ancestor_of(player.camera), "Use the player's own camera")
+	check(arena.visible_field().get_center().distance_to(player.global_position) < 1.0, "Center the countdown on the player")
+	var entries: Array[Vector2] = []
+	for shopper in arena.shoppers:
+		check(shopper.freeze and arena.floor_rect.has_point(shopper.position) and shopper.position not in entries,
+			"Each cart waits in its own starting slot behind the walls")
+		entries.append(shopper.position)
+	var apple := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
+	var point := player.get_canvas_transform() * apple.global_position
+	tap(point)
+	check(player.cart.held_items.is_empty(), "The countdown blocks pickups")
+
+	var start := player.position
+	var center := player.get_global_transform_with_canvas().origin
+	mouse(MOUSE_BUTTON_LEFT, true, center)
+	var drag := InputEventMouseMotion.new()
+	drag.position = center + Vector2.UP * player.max_pull_length
+	root.push_input(drag, true)
+	for tick in 20:
+		await physics_frame
+	check(player.freeze and player.position == start and player.pull_indicator.visible and player.camera.zoom.x < player.normal_zoom.x,
+		"Preloading during the countdown shows the indicator and zooms the follow camera while the cart waits")
+	mouse(MOUSE_BUTTON_LEFT, false, drag.position)
+	for tick in 12:
+		await physics_frame
+	check(not player.pull_indicator.visible and player.position == start and player.linear_velocity.is_zero_approx()
+		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Releasing early cancels the preload")
+	mouse(MOUSE_BUTTON_LEFT, true, center)
+	root.push_input(drag, true)
+	for tick in 181:
+		if arena.phase == Arena.Phase.SHOPPING:
+			break
+		await physics_frame
+	check(not player.freeze and player.pull_indicator.visible and player.linear_velocity.is_zero_approx()
+		and is_equal_approx(player.pull_strength(), 1.0), "The held pull remains charged across the start without auto-launching")
+	mouse(MOUSE_BUTTON_LEFT, false, drag.position)
+	for tick in 12:
+		await physics_frame
+	check(player.position.y > start.y and arena.floor_rect.has_point(player.position), "An outward launch stops at the bottom wall")
+	check(arena.visible_field().get_center().distance_to(player.global_position) < 1.0
+		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Follow the moving cart and restore zoom after release")
+	tap(player.get_canvas_transform() * apple.global_position)
+	check(player.cart.used_slots() == 1 and "1/9" in arena.player_status.text, "Pick up an item after launching and update the HUD")
+	mouse(MOUSE_BUTTON_RIGHT, true, center)
+	mouse(MOUSE_BUTTON_RIGHT, false, center)
+	var dropped := arena.items.get_child(-1) as Node2D
+	check(player.cart.held_items.is_empty() and arena.floor_rect.grow(-10).has_point(dropped.position), "Dropping against the wall keeps the item inside")
+
+	var attacker := arena.contestants[0]
+	attacker.position = player.position + Vector2.LEFT * 60
+	tap(player.get_canvas_transform() * dropped.global_position)
+	check(player.cart.used_slots() == 1, "Pick up at the cursor after the camera moves")
+	attacker.cart.try_pick_up(attacker.cart.spawn_item(arena.products[1], attacker.position))
+	attacker.preference = attacker.preference.duplicate()
+	attacker.preference.aggression = 1.0
+	attacker.preference.ram_bias = 1.0
+	attacker.preference.ram_margin = 0.0
+	attacker.preference.throw_bias = 0.0
+	attacker.cooldown = 0.0
+	attacker.decide()
+	check(attacker.action == Npc.Action.DASH and attacker.best_target == player, "An NPC can choose the player as its ram target")
+
+	var stayed_inside := true
+	for tick in 3600:
+		await physics_frame
+		for shopper in arena.shoppers:
+			stayed_inside = stayed_inside and arena.floor_rect.has_point(shopper.position)
+	check(stayed_inside and arena.phase == Arena.Phase.FINISHED, "All eight carts stay inside for the full round")
+	var rank := 1
+	for shopper in arena.shoppers:
+		check(shopper.freeze, "Every cart freezes at closing time")
+		if shopper.cart.savings_cents() > player.cart.savings_cents():
+			rank += 1
+	check(arena.results.visible and arena.results.text.split("\n").size() == 9
+		and ("%d　玩家（你）　¥%.2f" % [rank, player.cart.savings_cents() / 100.0]) in arena.results.text,
+		"The board ranks the player and all seven NPCs by savings")
+	var restart := InputEventKey.new()
+	restart.keycode = KEY_R
+	restart.pressed = true
+	root.push_input(restart, true)
+	await process_frame
+	await process_frame
+	var next := current_scene as Arena
+	check(is_instance_valid(next) and next.phase == Arena.Phase.READY and next.shoppers.size() == 8
+		and next.player.cart.held_items.is_empty(), "R starts a fresh eight-player round")
+	if failures == 0:
+		print("market_demo: eight shoppers, player controls, walls, ranking and replay passed")
+	quit(1 if failures else 0)

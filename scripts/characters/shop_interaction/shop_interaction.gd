@@ -119,15 +119,22 @@ func throw_last(direction: Vector2) -> Item:
 func spill_all() -> void:
 	var cargo := held_items.duplicate()
 	held_items.clear()
-	press_started_ms = -1
-	preview_line.clear_points()
+	cancel_use()
 	for index in cargo.size():
 		var offset := Vector2.RIGHT.rotated(TAU * index / cargo.size()) * 36.0
-		var point := global_position + offset
-		if ground_bounds.has_area():
-			point = point.clamp(ground_bounds.position, ground_bounds.end)
-		spawn_item(cargo[index], point)
+		drop_at(cargo[index], global_position + offset)
 	inventory_changed.emit()
+
+
+func drop_at(data: ItemData, point: Vector2) -> void:
+	if ground_bounds.has_area():
+		point = point.clamp(ground_bounds.position, ground_bounds.end)
+	spawn_item(data, point)
+
+
+func cancel_use() -> void:
+	press_started_ms = -1
+	preview_line.clear_points()
 
 
 func begin_use() -> void:
@@ -139,12 +146,11 @@ func finish_use() -> void:
 	if press_started_ms < 0:
 		return
 	var throwing := is_aiming()
-	press_started_ms = -1
-	preview_line.clear_points()
+	cancel_use()
 	if throwing:
 		throw_last(aim_direction())
 	elif not held_items.is_empty():
-		spawn_item(held_items.pop_back(), global_position + drop_offset)
+		drop_at(held_items.pop_back(), global_position + drop_offset)
 		inventory_changed.emit()
 
 
@@ -170,5 +176,4 @@ func preview_points() -> PackedVector2Array:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and press_started_ms >= 0:
-		press_started_ms = -1
-		preview_line.clear_points()
+		cancel_use()

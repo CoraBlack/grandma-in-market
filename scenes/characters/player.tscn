@@ -1,21 +1,25 @@
 [gd_scene format=3 uid="uid://hl86b12onv1u"]
 
 [ext_resource type="Script" uid="uid://cxu4vt8nnd6h4" path="res://scripts/characters/player.gd" id="1_player"]
-[ext_resource type="PackedScene" path="res://scenes/characters/market_character.tscn" id="2_base"]
+[ext_resource type="PackedScene" uid="uid://bkr52pbhq4jhf" path="res://scenes/characters/market_character.tscn" id="2_base"]
 
 [node name="Player" unique_id=27872511 node_paths=PackedStringArray("pull_indicator", "camera") instance=ExtResource("2_base")]
 script = ExtResource("1_player")
-hold_seconds = 0.09999999999999999
+hold_seconds = 0.1
+drag_threshold = 6.0
+max_pull_length = 120.0
+pull_zoom = 0.9
+zoom_seconds = 0.15
 pull_indicator = NodePath("PullIndicator")
 camera = NodePath("Camera")
 
-[node name="Icon" parent="." index="1"]
+[node name="Icon" parent="." index="1" unique_id=1638959115]
 modulate = Color(0.7, 1, 0.84, 1)
 
-[node name="Interaction" parent="." index="2"]
+[node name="Interaction" parent="." index="2" unique_id=2124568234]
 z_index = 1
 
-[node name="PullIndicator" type="Line2D" parent="." unique_id=618976233]
+[node name="PullIndicator" type="Line2D" parent="." index="3" unique_id=618976233]
 visible = false
 z_index = 2
 width = 5.0
@@ -24,4 +28,5 @@ begin_cap_mode = 2
 end_cap_mode = 2
 antialiased = true
 
-[node name="Camera" type="Camera2D" parent="." unique_id=164510824]
+[node name="Camera" type="Camera2D" parent="." index="4" unique_id=164510824]
+zoom = Vector2(2, 2)

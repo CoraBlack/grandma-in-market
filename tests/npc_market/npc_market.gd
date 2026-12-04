@@ -1,6 +1,7 @@
 extends Node2D
 
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
+const Player := preload("res://scripts/characters/player.gd")
 const Profile := preload("res://scripts/characters/npc_grandma/npc_preference.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
@@ -14,7 +15,7 @@ const ROUND_SECONDS := 60.0
 enum Phase { READY, SHOPPING, FINISHED }
 
 @export_group("开局设置")
-## 可行走场地的宽和高（像素），在下次开局时生效。至少 224 × 128 像素，以留出七人入口。
+## 可行走场地的宽和高（像素）。入口每人至少占 32 像素宽，场地至少高 128 像素。
 @export var arena_size := Vector2i(1112, 542)
 ## 开局随机散落的商品总件数。0 表示空场；数量超过场地容量时会提示可容纳的件数。
 @export_range(0, 200, 1, "or_greater") var product_count := 20
@@ -33,10 +34,15 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var clock_label: Label
 ## 结算时展示并列排名、老奶名字及最终收益。
 @export var results: Label
-## 随窗口缩放以完整展示场地的固定俯视相机。
+## 试玩使用玩家的跟随镜头，纯 NPC 对局使用俯瞰全场的固定镜头。
 @export var camera: Camera2D
+## 同场参赛的本地玩家。留空时运行七名 NPC 的模拟。
+@export var player: Player
+## 试玩时显示玩家的格数、重量、促销价值和眩晕状态。
+@export var player_status: Label
 
 var contestants: Array[Npc] = []
+var shoppers: Array[MarketCharacter] = []
 var phase := Phase.READY
 var remaining := 3.0
 var rng := RandomNumberGenerator.new()
@@ -58,18 +64,37 @@ func _ready() -> void:
 		rng.randomize()
 	else:
 		rng.seed = random_seed
-	get_viewport().size_changed.connect(fit_camera)
-	fit_camera()
-	for index in SHOPPERS:
-		var npc: Npc = NPC_SCENE.instantiate()
-		npc.preference = profiles[index]
-		npc.rivals = contestants
-		npc.position = Vector2(floor_rect.position.x + floor_rect.size.x * (index + 0.5) / SHOPPERS, floor_rect.end.y - 25)
-		npc.cart.items_parent = items
-		npc.cart.ground_bounds = floor_rect.grow(-16)
-		contestants.append(npc)
-		add_child(npc)
+	if player:
+		player.cart.inventory_changed.connect(update_player_status)
+		player.stun_started.connect(update_player_status)
+		player.stun_ended.connect(update_player_status)
+		player.recovery_ended.connect(update_player_status)
+	else:
+		get_viewport().size_changed.connect(fit_camera)
+		fit_camera()
+	var seats := SHOPPERS + int(player != null)
+	for index in seats:
+		var shopper: MarketCharacter
+		if player and index == floori(seats * 0.5):
+			shopper = player
+			player.freeze = true
+			player.allow_ready_pull = true
+		else:
+			var npc: Npc = NPC_SCENE.instantiate()
+			npc.preference = profiles[contestants.size()]
+			npc.rivals = shoppers
+			contestants.append(npc)
+			shopper = npc
+		shopper.position = Vector2(floor_rect.position.x + floor_rect.size.x * (index + 0.5) / seats, floor_rect.end.y - 25)
+		shopper.cart.items_parent = items
+		shopper.cart.ground_bounds = floor_rect.grow(-16)
+		shoppers.append(shopper)
+		if shopper != player:
+			add_child(shopper)
+	camera.make_current()
+	camera.force_update_scroll()
 	scatter_products()
+	update_player_status()
 	update_clock()
 	arrange_captions()
 
@@ -81,12 +106,10 @@ func fit_camera() -> void:
 	var zoom_factor := minf(ratio.x, ratio.y)
 	camera.zoom = Vector2.ONE * zoom_factor
 	camera.position = floor_rect.get_center() - Vector2.DOWN * (FLOOR_ORIGIN.y - BOTTOM_MARGIN) * 0.5 / zoom_factor
-	queue_redraw()
 
 
 func visible_field() -> Rect2:
-	var visible_size := get_viewport_rect().size / camera.zoom
-	return Rect2(camera.position - visible_size * 0.5, visible_size)
+	return get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
 
 
 func spawn_area() -> Rect2:
@@ -96,8 +119,9 @@ func spawn_area() -> Rect2:
 
 
 func setup_error() -> String:
-	if arena_size.x < SHOPPERS * 32 or arena_size.y < 128:
-		return "场地至少需要 %d × 128 像素" % (SHOPPERS * 32)
+	var minimum_width := (SHOPPERS + int(player != null)) * 32
+	if arena_size.x < minimum_width or arena_size.y < 128:
+		return "场地至少需要 %d × 128 像素" % minimum_width
 	var limits := Vector2i((spawn_area().size / ITEM_PITCH).floor())
 	if product_count < 0 or product_count > limits.x * limits.y:
 		return "此场地可放置 0～%d 件商品，请调整数量或场地尺寸" % (limits.x * limits.y)
@@ -140,6 +164,9 @@ func _physics_process(delta: float) -> void:
 			remaining = ROUND_SECONDS
 			for npc in contestants:
 				npc.active = true
+			if player:
+				player.allow_ready_pull = false
+				player.freeze = false
 		else:
 			finish_round()
 	update_clock()
@@ -149,7 +176,24 @@ func update_clock() -> void:
 	match phase:
 		Phase.READY: clock_label.text = "准备开抢　%d" % ceili(remaining)
 		Phase.SHOPPING: clock_label.text = "剩余　%02d 秒" % ceili(remaining)
-		Phase.FINISHED: clock_label.text = "已打烊"
+		Phase.FINISHED: clock_label.text = "已打烊　·　R 再来一局" if player else "已打烊"
+
+
+func update_player_status() -> void:
+	if player and player_status:
+		var state := ""
+		if player.stun_left > 0:
+			state = "　眩晕"
+		elif player.recovery_left > 0:
+			state = "　保护中"
+		player_status.text = "你的购物车　%d/%d 格　%.2f kg　已省 ¥%.2f%s" % [
+			player.cart.used_slots(), player.cart.slot_limit, player.mass, player.cart.savings_cents() / 100.0, state]
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if player and phase == Phase.FINISHED and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		get_viewport().set_input_as_handled()
+		get_tree().reload_current_scene()
 
 
 func finish_round() -> void:
@@ -159,11 +203,17 @@ func finish_round() -> void:
 	for npc in contestants:
 		npc.active = false
 		npc.set_action(Npc.Action.DONE)
+	if player:
+		player.allow_ready_pull = false
+		player.freeze = true
+		player.linear_velocity = Vector2.ZERO
+		player.end_gesture()
+		player.cart.cancel_use()
 	for item: Item in items.get_children():
 		item.freeze = true
 		item.set_physics_process(false)
-	var sorted: Array[Npc] = contestants.duplicate()
-	sorted.sort_custom(func(a: Npc, b: Npc) -> bool:
+	var sorted: Array[MarketCharacter] = shoppers.duplicate()
+	sorted.sort_custom(func(a: MarketCharacter, b: MarketCharacter) -> bool:
 		if a.cart.savings_cents() == b.cart.savings_cents():
 			return a.get_index() < b.get_index()
 		return a.cart.savings_cents() > b.cart.savings_cents())
@@ -171,11 +221,12 @@ func finish_round() -> void:
 	var previous := -1
 	var rank := 0
 	for index in sorted.size():
-		var npc := sorted[index]
-		var cents := npc.cart.savings_cents()
+		var shopper := sorted[index]
+		var cents := shopper.cart.savings_cents()
 		if index == 0 or cents != previous:
 			rank = index + 1
-		rows.append("%d　%s　¥%.2f" % [rank, npc.preference.nickname, cents / 100.0])
+		var nickname: String = shopper.preference.nickname if shopper is Npc else "玩家（你）"
+		rows.append("%d　%s　¥%.2f" % [rank, nickname, cents / 100.0])
 		previous = cents
 	results.text = "\n".join(rows)
 	results.show()
@@ -188,12 +239,19 @@ func _process(_delta: float) -> void:
 
 
 func arrange_captions() -> void:
-	var bounds := visible_field()
-	bounds = bounds.grow_individual(0, -60.0 / camera.zoom.y, 0, 0)
+	var view := visible_field()
+	var bounds := view.grow_individual(0, -60.0 / camera.zoom.y, 0, 0)
 	var occupied: Array[Rect2] = []
+	if player:
+		occupied.append(Rect2(player.position - Vector2(18, 41), Vector2(36, 58)))
 	for npc in contestants:
 		occupied.append(Rect2(npc.position - Vector2(14, 14), Vector2(28, 28)))
 	for npc in contestants:
+		var on_screen := view.has_point(npc.position)
+		npc.caption.visible = on_screen
+		npc.leader.visible = on_screen
+		if not on_screen:
+			continue
 		var extent := npc.caption.size
 		var above := npc.position - Vector2(extent.x * 0.5, extent.y + 17.0)
 		var last_origin := (bounds.end - extent).max(bounds.position)
@@ -222,7 +280,6 @@ func arrange_captions() -> void:
 
 
 func _draw() -> void:
-	draw_rect(visible_field(), Color("#20272d"))
 	if floor_rect.has_area():
 		draw_rect(floor_rect, Color("#354345"))
 		draw_rect(floor_rect, Color("#6e8580"), false, 2.0)

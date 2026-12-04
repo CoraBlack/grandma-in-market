@@ -25,6 +25,7 @@ enum Gesture { IDLE, TAP, PRESS_ON_PLAYER, PULL }
 @export var camera: Camera2D
 
 var gesture := Gesture.IDLE
+var allow_ready_pull := false
 var pointer_screen: Vector2
 var press_position: Vector2
 var press_seconds := 0.0
@@ -46,21 +47,24 @@ func pointer_world_position() -> Vector2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if stun_left > 0.0 or freeze:
+	if stun_left > 0.0 or (freeze and not allow_ready_pull):
 		return
 	if not event is InputEventMouseButton or event.canceled:
 		return
-	if event.button_index == MOUSE_BUTTON_RIGHT:
+	if event.button_index == MOUSE_BUTTON_RIGHT and not freeze:
 		if event.pressed:
 			cart.begin_use()
 		else:
 			cart.finish_use()
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		var on_player := icon.get_rect().has_point(icon.to_local(pointer_world_position()))
+		if freeze and not on_player:
+			return
 		press_position = event.position
 		press_seconds = 0.0
 		pointer_moved = false
-		gesture = Gesture.PRESS_ON_PLAYER if icon.get_rect().has_point(icon.to_local(pointer_world_position())) else Gesture.TAP
+		gesture = Gesture.PRESS_ON_PLAYER if on_player else Gesture.TAP
 		get_viewport().set_input_as_handled()
 
 
@@ -74,7 +78,7 @@ func _input(event: InputEvent) -> void:
 	update_gesture()
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or event.pressed:
 		return
-	if not event.canceled:
+	if not event.canceled and not freeze:
 		if gesture == Gesture.PULL:
 			launch(pointer_world_position().direction_to(global_position), pull_strength())
 		elif not pointer_moved and press_seconds < hold_seconds:

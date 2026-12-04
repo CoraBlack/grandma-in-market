@@ -38,7 +38,7 @@ const MIN_ATTACK_SCORE := 0.4
 ## 空车巡场时的参考平均速度，单位为像素/秒。巡场中仍会定期重新决策。
 @export_range(10.0, 200.0, 1.0, "or_greater", "suffix:px/s") var patrol_speed := 84.0
 
-var rivals: Array[MarketGrandma]
+var rivals: Array[MarketCharacter]
 var active := false:
 	set(value):
 		active = value
@@ -187,7 +187,7 @@ func valid_item(item: Item) -> bool:
 func nearest_rival_distance(point: Vector2) -> float:
 	var nearest := INF
 	for rival in rivals:
-		if rival != self and rival.active:
+		if rival != self and not rival.freeze:
 			nearest = minf(nearest, point.distance_to(rival.global_position))
 	return nearest
 
@@ -248,12 +248,12 @@ func decide() -> void:
 		var crowd := 0
 		var claimed := false
 		for rival in rivals:
-			if rival == self or not rival.active:
+			if rival == self or rival.freeze:
 				continue
 			var rival_distance := rival.global_position.distance_to(item.global_position)
 			if rival_distance < 90.0:
 				crowd += 1
-			if rival.action == Action.PICK and rival.target == item and rival_distance <= distance:
+			if rival is MarketGrandma and rival.action == Action.PICK and rival.target == item and rival_distance <= distance:
 				claimed = true
 		var score := lerpf(near, value, preference.value_bias) + 0.5 * preference.crowd_bias * minf(crowd / 3.0, 1.0)
 		if distance <= cart.pickup_radius:
@@ -282,7 +282,7 @@ func decide() -> void:
 			set_action(Action.PATROL)
 
 
-func consider_opponent(rival: MarketGrandma) -> void:
+func consider_opponent(rival: MarketCharacter) -> void:
 	var distance := global_position.distance_to(rival.global_position)
 	var proximity := 1.0 / (1.0 + distance / DASH_DISTANCE)
 	var loot := clampf(rival.cart.savings_cents() / 1500.0, 0.0, 1.0)
@@ -320,7 +320,7 @@ func consider_opponent(rival: MarketGrandma) -> void:
 		best_throw_direction = direction
 
 
-func consider_attack(candidate_action: Action, rival: MarketGrandma, base_score: float) -> bool:
+func consider_attack(candidate_action: Action, rival: MarketCharacter, base_score: float) -> bool:
 	var score := base_score * (2.0 * preference.aggression)
 	return score > MIN_ATTACK_SCORE and consider(candidate_action, rival, score)
 

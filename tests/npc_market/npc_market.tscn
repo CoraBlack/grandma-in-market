@@ -78,3 +78,13 @@ theme_override_constants/line_spacing = 6
 theme_override_font_sizes/font_size = 19
 theme_override_styles/normal = SubResource("ResultsPanel")
 horizontal_alignment = 1
+
+[node name="Background" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Backdrop" type="ColorRect" parent="Background"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.12549, 0.15294, 0.17647, 1)

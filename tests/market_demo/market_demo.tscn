@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://c4clbkffxrlar"]
+
+[ext_resource type="PackedScene" uid="uid://lft2rs56hs7p" path="res://tests/npc_market/npc_market.tscn" id="1_arena"]
+[ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
+
+[node name="MarketDemo" unique_id=296664273 node_paths=PackedStringArray("camera", "player", "player_status") instance=ExtResource("1_arena")]
+camera = NodePath("Player/Camera")
+player = NodePath("Player")
+player_status = NodePath("Hud/PlayerStatus")
+
+[node name="PlayerStatus" type="Label" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="3" unique_id=1306664721]
+offset_left = 160.0
+offset_top = 16.0
+theme_override_colors/font_color = Color(0.7, 1, 0.84, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="Controls" type="Label" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="4" unique_id=226525327]
+offset_left = 24.0
+offset_top = 48.0
+text = "准备时可按住「你」向后拖，开抢后松手弹射　·　左键点附近商品拾取　·　右键轻点放下，长按瞄准后松手投掷"
+
+[node name="Player" parent="." index="4" unique_id=1350364533 instance=ExtResource("2_player")]
+freeze = true
+freeze_mode = 1
+drag_threshold = 6.0
+max_pull_length = 120.0
+pull_zoom = 0.9
+zoom_seconds = 0.15
+launch_speed = 600.0
+
+[node name="Marker" type="Label" parent="Player" index="5" unique_id=201980182]
+z_index = 4
+offset_left = -18.0
+offset_top = -42.0
+offset_right = 18.0
+theme_override_colors/font_color = Color(0.7, 1, 0.84, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 17
+text = "你"
+horizontal_alignment = 1
