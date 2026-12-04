@@ -1,7 +1,7 @@
 extends SceneTree
 
-const FIXTURE := preload("res://tests/shop_interactive.tscn")
-const ShopTest := preload("res://tests/shop_interactive.gd")
+const FIXTURE := preload("shop_interactive.tscn")
+const ShopTest := preload("shop_interactive.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 
@@ -112,13 +112,27 @@ func run_tests() -> void:
 
 	var start := player.global_position
 	var aim := start + Vector2(8, 0)
+	var line := interaction.preview_line
+	line.throw_distance = 200.0
+	line.throw_height = 64.0
+	line.flight_seconds = 0.60
+	line.preview_percent = 25.0
+	line.preview_segments = 5
 	mouse(MOUSE_BUTTON_RIGHT, true, aim)
 	check(interaction.preview_points().is_empty(), "A tap should not display a trajectory")
 	await create_timer(0.30).timeout
 	var preview := interaction.preview_points()
 	check(not preview.is_empty(), "Hold must enable aim preview")
+	check(line.points == preview and preview.size() == 6, "Render the configured number of segments")
+	check(line.width_curve.sample(0.4) > line.width_curve.sample(0.7) and is_zero_approx(line.width_curve.sample(1.0)), "Taper to a point at the tip")
+	check(line.gradient.sample(0.4).a > line.gradient.sample(0.7).a and is_zero_approx(line.gradient.sample(1.0).a), "Fade to transparent at the tip")
 	if not preview.is_empty():
-		check(preview[0] == Vector2.ZERO and preview[-1] == Vector2(80, -36), "Show only the first half of the arc")
+		check(preview[0] == Vector2.ZERO and preview[-1] == Vector2(50, -48), "Preview the first quarter of the configured arc")
+	line.preview_percent = 0.0
+	check(interaction.preview_points().is_empty(), "Zero percent hides the preview")
+	line.preview_percent = 100.0
+	check(interaction.preview_points()[-1] == Vector2(200, 0), "Full preview ends at the landing point")
+	line.preview_percent = 25.0
 	motion.position = start + Vector2(300, 0)
 	root.push_input(motion, true)
 	check(interaction.preview_points() == preview, "Cursor distance must not change the trajectory")
@@ -130,16 +144,22 @@ func run_tests() -> void:
 	check(thrown.icon.texture == custom_texture, "Use the custom texture when throwing")
 	check(thrown.in_flight and thrown.data == light, "Hold releases the next item")
 	check(interaction.preview_points().is_empty(), "Hide the trajectory on release")
+	check(line.get_point_count() == 0, "Clear the visible line on release")
 	check(not interaction.try_pick_up_at(start), "Airborne items must not be picked up")
+	# Changes to the next throw must not move an item already in flight.
+	line.throw_distance = 300.0
+	line.throw_height = 0.0
+	line.flight_seconds = 0.01
 	for tick in 10:
 		await physics_frame
-	var progress := (thrown.global_position.x - start.x) / Item.THROW_DISTANCE
+	var progress := thrown.flight_elapsed / 0.60
 	check(progress > 0 and progress < 0.5, "First half of flight should be in progress")
-	check(thrown.icon.global_position.is_equal_approx(start + Item.arc_offset(Vector2.RIGHT, progress)), "Sprite follows preview arc")
+	check(thrown.global_position.is_equal_approx(start + Vector2.RIGHT * 200.0 * progress), "Use the configured flight duration")
+	check(thrown.icon.global_position.is_equal_approx(start + Item.arc_offset(Vector2.RIGHT, progress, 200.0, 64.0)), "Sprite follows the configured preview arc")
 	for tick in 30:
 		await physics_frame
 	check(not thrown.in_flight and not thrown.freeze and not thrown.collision_shape.disabled, "Land as a solid body")
-	check(thrown.global_position.is_equal_approx(start + Vector2.RIGHT * 160), "Throw full distance even with a near cursor")
+	check(thrown.global_position.is_equal_approx(start + Vector2.RIGHT * 200), "Land at the configured distance even with a near cursor")
 
 	var neighbor := interaction.spawn_item(light, dropped.global_position + Vector2(0, 28))
 	var neighbor_start := neighbor.global_position

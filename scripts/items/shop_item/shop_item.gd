@@ -30,6 +30,9 @@ var in_flight := false
 var flight_origin: Vector2
 var flight_direction: Vector2
 var flight_elapsed := 0.0
+var flight_distance: float
+var flight_height: float
+var flight_duration: float
 
 
 func _ready() -> void:
@@ -63,27 +66,30 @@ func contains_point(world_point: Vector2) -> bool:
 	return icon.get_rect().has_point(icon.to_local(world_point))
 
 
-static func arc_offset(direction: Vector2, progress: float) -> Vector2:
-	var height := 4.0 * THROW_HEIGHT * progress * (1.0 - progress)
-	return direction * THROW_DISTANCE * progress + Vector2.UP * height
+static func arc_offset(direction: Vector2, progress: float, distance := THROW_DISTANCE, peak_height := THROW_HEIGHT) -> Vector2:
+	var height := 4.0 * peak_height * progress * (1.0 - progress)
+	return direction * distance * progress + Vector2.UP * height
 
 
-func launch(direction: Vector2) -> void:
+func launch(direction: Vector2, distance := THROW_DISTANCE, peak_height := THROW_HEIGHT, duration := FLIGHT_SECONDS) -> void:
 	in_flight = true
 	freeze = true
 	collision_shape.disabled = true
 	info.hide()
 	flight_origin = global_position
 	flight_direction = direction
+	flight_distance = distance
+	flight_height = peak_height
+	flight_duration = maxf(duration, 0.001)
 	flight_elapsed = 0.0
 	set_physics_process(true)
 
 
 func _physics_process(delta: float) -> void:
 	flight_elapsed += delta
-	var progress := minf(flight_elapsed / FLIGHT_SECONDS, 1.0)
-	global_position = flight_origin + flight_direction * THROW_DISTANCE * progress
-	icon.global_position = flight_origin + arc_offset(flight_direction, progress)
+	var progress := minf(flight_elapsed / flight_duration, 1.0)
+	global_position = flight_origin + flight_direction * flight_distance * progress
+	icon.global_position = flight_origin + arc_offset(flight_direction, progress, flight_distance, flight_height)
 	if progress >= 1.0:
 		in_flight = false
 		collision_shape.disabled = false

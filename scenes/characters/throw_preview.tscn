@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://cu4t83wkqlpx6"]
+
+[ext_resource type="Script" uid="uid://b77dvfqexocfn" path="res://scripts/characters/shop_interaction/throw_preview.gd" id="1_preview"]
+
+[sub_resource type="Curve" id="Width"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(0.4, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Gradient" id="Fade"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(0.933, 0.91, 0.667, 1, 0.933, 0.91, 0.667, 1, 0.933, 0.91, 0.667, 0)
+
+[node name="ThrowPreview" type="Line2D" unique_id=1172904723]
+width = 3.0
+width_curve = SubResource("Width")
+gradient = SubResource("Fade")
+begin_cap_mode = 2
+antialiased = true
+script = ExtResource("1_preview")

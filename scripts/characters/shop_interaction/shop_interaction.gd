@@ -2,9 +2,10 @@ extends Node2D
 
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
+const ThrowPreview := preload("res://scripts/characters/shop_interaction/throw_preview.gd")
 const ITEM_SCENE := preload("res://scenes/items/shop_item.tscn")
+const THROW_PREVIEW_SCENE := preload("res://scenes/characters/throw_preview.tscn")
 const AIM_DELAY_MS := 250
-const PREVIEW_SEGMENTS := 12
 
 ## 指定场景中专门存放商品的节点。商品会生成在它下面，拾取也只检查它的直接子节点。
 @export var items_parent: Node2D
@@ -18,6 +19,12 @@ const PREVIEW_SEGMENTS := 12
 var held_items: Array[ItemData] = []
 var press_started_ms := -1
 var pointer_world_position: Vector2
+var preview_line: ThrowPreview
+
+
+func _ready() -> void:
+	preview_line = THROW_PREVIEW_SCENE.instantiate()
+	add_child(preview_line)
 
 
 func _physics_process(_delta: float) -> void:
@@ -56,11 +63,13 @@ func finish_use() -> void:
 		return
 	var throwing := is_aiming()
 	press_started_ms = -1
-	queue_redraw()
+	preview_line.clear_points()
 	var data: ItemData = held_items.pop_back()
 	if throwing:
 		var item := spawn_item(data, global_position)
-		item.launch(aim_direction())
+		item.launch(
+			aim_direction(), preview_line.throw_distance, preview_line.throw_height, preview_line.flight_seconds
+		)
 	else:
 		spawn_item(data, global_position + drop_offset)
 
@@ -76,27 +85,16 @@ func is_aiming() -> bool:
 
 func _process(_delta: float) -> void:
 	if is_aiming():
-		queue_redraw()
+		preview_line.points = preview_points()
 
 
 func preview_points() -> PackedVector2Array:
-	var points := PackedVector2Array()
 	if not is_aiming():
-		return points
-	var direction := aim_direction()
-	for index in range(PREVIEW_SEGMENTS + 1):
-		var progress := 0.5 * index / PREVIEW_SEGMENTS
-		points.append(to_local(global_position + Item.arc_offset(direction, progress)))
-	return points
-
-
-func _draw() -> void:
-	var points := preview_points()
-	if not points.is_empty():
-		draw_polyline(points, Color.PALE_GOLDENROD, 2.0, true)
+		return PackedVector2Array()
+	return preview_line.points_for_throw(global_position, aim_direction())
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and press_started_ms >= 0:
 		press_started_ms = -1
-		queue_redraw()
+		preview_line.clear_points()
