@@ -747,8 +747,11 @@ func test_combat(arena: Arena) -> void:
 	check(thrown.data == apple and a.cart.held_items == [rice] and "7.00 kg" in a.caption.text, "LIFO throw updates total weight immediately")
 	for tick in 32:
 		await physics_frame
+		if not thrown.in_flight:
+			break
 	check(b.action == Npc.Action.STUN and b.cart.held_items.is_empty(), "Actual flight hits and spills the opponent")
 	check(not thrown.in_flight and thrown.can_pick_up(thrown.position, 1), "The projectile lands and can be picked up")
+	check(thrown.flight_elapsed < thrown.flight_duration and is_zero_approx(thrown.icon.rotation), "Hitting a cart immediately ends the spin")
 	check(a.action != Npc.Action.STUN and a.cart.held_items == [rice], "The thrower is excluded")
 	check(is_equal_approx(b.stun_left, 0.65 + 0.8 * apple.weight) and is_equal_approx(b.stun_seconds(rice.weight), 1.6),
 		"Real projectile hits use the target's base duration, weight scaling and maximum")

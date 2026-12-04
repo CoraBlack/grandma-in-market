@@ -376,6 +376,7 @@ func run_tests() -> void:
 	custom_texture.width = 96
 	custom_texture.height = 48
 	light.texture = custom_texture
+	light.throw_spin_speed = -450.0
 	heavy.texture = null
 	light.weight = 0.25
 	heavy.weight = 2.0
@@ -430,6 +431,7 @@ func run_tests() -> void:
 	check(is_equal_approx(player.mass, interaction.empty_cart_weight + light.weight), "Dropping updates physical mass immediately")
 	check(dropped.icon.texture == heavy.texture, "Use the product texture when dropping")
 	check(dropped.data == heavy and not dropped.in_flight, "Tap drops the last item with its data")
+	check(is_zero_approx(dropped.icon.rotation), "A short drop stays upright")
 	check(dropped.global_position.is_equal_approx(player.global_position + interaction.drop_offset), "Drop at feet")
 	check(dropped.linear_velocity.is_zero_approx(), "Dropped item starts at rest")
 
@@ -481,11 +483,16 @@ func run_tests() -> void:
 		await physics_frame
 	var progress := thrown.flight_elapsed / 0.60
 	check(progress > 0 and progress < 0.5, "First half of flight should be in progress")
+	check(is_equal_approx(thrown.icon.rotation_degrees, light.throw_spin_speed * thrown.flight_elapsed)
+		and is_zero_approx(thrown.rotation), "Only the airborne sprite turns at the product's configured spin speed")
 	check(thrown.global_position.is_equal_approx(release_origin + Vector2.RIGHT * 200.0 * progress), "Use the configured flight duration")
 	check(thrown.icon.global_position.is_equal_approx(release_origin + Item.arc_offset(Vector2.RIGHT, progress, 200.0, 64.0)), "Sprite follows the configured preview arc")
 	for tick in 30:
 		await physics_frame
+		if not thrown.in_flight:
+			break
 	check(not thrown.in_flight and not thrown.freeze and not thrown.collision_shape.disabled, "Land as a solid body")
+	check(is_zero_approx(thrown.icon.rotation), "The sprite is upright on the landing tick")
 	check(thrown.global_position.is_equal_approx(release_origin + Vector2.RIGHT * 200), "Land at the configured distance even with a near cursor")
 
 	var neighbor := interaction.spawn_item(light, dropped.global_position + Vector2(0, 28))

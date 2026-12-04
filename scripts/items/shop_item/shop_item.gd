@@ -95,6 +95,7 @@ func launch(direction: Vector2, distance := THROW_DISTANCE, peak_height := THROW
 	freeze = true
 	collision_shape.disabled = true
 	info.hide()
+	icon.rotation = 0.0
 	flight_origin = global_position
 	flight_direction = direction
 	flight_distance = distance
@@ -110,6 +111,7 @@ func _physics_process(delta: float) -> void:
 	var progress := minf(flight_elapsed / flight_duration, 1.0)
 	global_position = flight_origin + flight_direction * flight_distance * progress
 	icon.global_position = flight_origin + arc_offset(flight_direction, progress, flight_distance, flight_height)
+	icon.rotate(deg_to_rad(data.throw_spin_speed) * delta)
 	if previous.is_equal_approx(icon.global_position):
 		if progress >= 1.0:
 			land()
@@ -131,6 +133,8 @@ func land() -> void:
 	if ground_bounds.has_area():
 		global_position = global_position.clamp(ground_bounds.position, ground_bounds.end)
 	icon.position = Vector2.ZERO
+	icon.rotation = 0.0
+	icon.reset_physics_interpolation()
 	in_flight = false
 	collision_shape.disabled = false
 	freeze = false

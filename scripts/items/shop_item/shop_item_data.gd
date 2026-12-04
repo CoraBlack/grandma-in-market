@@ -23,6 +23,9 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://icon.svg")
 ## 商品重量，单位为千克。该值用作刚体质量，相同推力下越重的商品越难推动。
 @export_range(0.01, 100.0, 0.01, "or_greater") var weight: float = 1.0
 
+## 投掷时贴图每秒旋转的角度。正值顺时针，负值逆时针，0 表示不旋转。落地时立即回正。
+@export_range(-1440.0, 1440.0, 1.0, "or_less", "or_greater", "suffix:°/s") var throw_spin_speed := 720.0
+
 @export_group("购物车占用")
 ## 商品在购物车中的长度，单位为格。单件占用格数等于长度乘以宽度。
 @export_range(1, 10, 1, "or_greater", "suffix:格") var length: int = 1:
