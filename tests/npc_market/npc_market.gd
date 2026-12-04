@@ -28,6 +28,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export_group("场景节点")
 ## 包围可行走区域的物理边界，会按场地尺寸生成。
 @export var perimeter: CollisionPolygon2D
+## 场内静态障碍物的父节点。可在编辑器中移动方块，越界或进入底部出发区的方块在开局时停用。
+@export var obstacles: Node2D
 ## 地面商品和飞行中商品的父节点。
 @export var items: Node2D
 ## 显示准备、比赛倒计时和结算状态。
@@ -50,6 +52,7 @@ var remaining := 3.0
 var rng := RandomNumberGenerator.new()
 var floor_rect: Rect2
 var item_cell: Rect2
+var obstacle_bounds: Array[Rect2] = []
 
 
 func _ready() -> void:
@@ -62,6 +65,7 @@ func _ready() -> void:
 		footprint.position -= sample.position
 		item_cell = footprint.grow(ITEM_GAP * 0.5)
 	sample.free()
+	configure_obstacles()
 	var issue := setup_error()
 	if not issue.is_empty():
 		clock_label.text = issue
@@ -134,6 +138,44 @@ func scatter_grid_limits() -> Vector2i:
 	return Vector2i((spawn_area().size / item_cell.size).floor())
 
 
+func configure_obstacles() -> void:
+	obstacle_bounds.clear()
+	var allowed := floor_rect
+	allowed.size.y -= ENTRY_DEPTH
+	for collider: CollisionShape2D in obstacles.find_children("*", "CollisionShape2D", true, false):
+		var transform_in_arena := global_transform.affine_inverse() * collider.global_transform
+		var bounds := transform_in_arena * collider.shape.get_rect()
+		var enabled := allowed.encloses(bounds)
+		(collider.get_parent() as StaticBody2D).visible = enabled
+		collider.disabled = not enabled
+		if enabled:
+			obstacle_bounds.append(bounds)
+
+
+func scatter_jitter(cell_size: Vector2) -> Vector2:
+	return (cell_size * 0.25).min((cell_size - item_cell.size) * 0.5)
+
+
+func free_scatter_cells(grid: Vector2i, stop_after := -1) -> Array[Vector2]:
+	var cells: Array[Vector2] = []
+	if grid.x == 0 or grid.y == 0:
+		return cells
+	var area := spawn_area()
+	var cell_size := area.size / Vector2(grid)
+	# 整个随机偏移范围都要能容下商品，选中这个格子后即可安全生成。
+	var half_extent := item_cell.size * 0.5 + scatter_jitter(cell_size)
+	for row in grid.y:
+		for column in grid.x:
+			var center := area.position + (Vector2(column, row) + Vector2(0.5, 0.5)) * cell_size
+			var envelope := Rect2(center - half_extent, half_extent * 2.0)
+			if obstacle_bounds.any(envelope.intersects):
+				continue
+			cells.append(center)
+			if cells.size() == stop_after:
+				return cells
+	return cells
+
+
 func setup_error() -> String:
 	var minimum_width := (SHOPPERS + int(player != null)) * 32
 	if arena_size.x < minimum_width or arena_size.y < 128:
@@ -141,8 +183,11 @@ func setup_error() -> String:
 	if not item_cell.has_area():
 		return "请为商品场景设置有效的碰撞形状"
 	var limits := scatter_grid_limits()
-	if product_count < 0 or product_count > limits.x * limits.y:
-		return "此场地可放置 0～%d 件商品，请调整数量或场地尺寸" % (limits.x * limits.y)
+	var capacity := limits.x * limits.y
+	if not obstacle_bounds.is_empty() and product_count != 0:
+		capacity = free_scatter_cells(limits, product_count).size()
+	if product_count < 0 or product_count > capacity:
+		return "此场地可放置 0～%d 件商品，请调整数量或场地尺寸" % capacity
 	if profiles.size() != SHOPPERS or profiles.has(null):
 		return "请配置七份有效的 NPC 偏好"
 	if product_count > 0 and (products.is_empty() or products.has(null)):
@@ -159,12 +204,12 @@ func scatter_products() -> void:
 	var min_columns := ceili(float(candidates) / limits.y)
 	var columns := clampi(roundi(sqrt(candidates * area.size.aspect())), min_columns, mini(candidates, limits.x))
 	var rows := ceili(float(candidates) / columns)
-	var cell_size := area.size / Vector2(columns, rows)
-	var jitter_limit := (cell_size * 0.25).min((cell_size - item_cell.size) * 0.5)
-	var cells: Array[Vector2] = []
-	for row in rows:
-		for column in columns:
-			cells.append(area.position + (Vector2(column, row) + Vector2(0.5, 0.5)) * cell_size)
+	var grid := Vector2i(columns, rows)
+	var cells := free_scatter_cells(grid)
+	if cells.size() < product_count:
+		grid = limits
+		cells = free_scatter_cells(grid)
+	var jitter_limit := scatter_jitter(area.size / Vector2(grid))
 	for index in product_count:
 		var selected := rng.randi_range(index, cells.size() - 1)
 		var cell := cells[selected]

@@ -92,6 +92,61 @@ func check_full_scatter_grid(collider_size: Vector2) -> void:
 	arena.free()
 
 
+func test_obstacles() -> void:
+	var arena := make_arena(23, Vector2i(1920, 1080), 0)
+	arena.set_physics_process(false)
+	check(arena.obstacles.get_child_count() == 4 and arena.obstacle_bounds.size() == 4, "Enable all four static blocks on the full field")
+	var block: StaticBody2D = arena.obstacles.get_child(0)
+	var collider: CollisionShape2D = block.get_node("CollisionShape2D")
+	var blocked := collider.global_transform * collider.shape.get_rect()
+	var sprite: Sprite2D = block.get_node("Sprite2D")
+	check(blocked.size == Vector2(64, 64) and (sprite.global_transform * sprite.get_rect()) == blocked,
+		"The 64-pixel icon matches the obstacle collider")
+	var center := block.global_position
+	var cart := arena.contestants[0]
+	cart.active = true
+	cart.set_physics_process(false)
+	cart.position = center + Vector2.LEFT * 80
+	var item := cart.cart.spawn_item(arena.products[0], center + Vector2.RIGHT * 80)
+	await physics_frame
+	await physics_frame
+	cart.linear_velocity = Vector2.RIGHT * 400
+	item.linear_velocity = Vector2.LEFT * 500
+	for tick in 25:
+		await physics_frame
+	var cart_shape: CollisionShape2D = cart.get_node("CollisionShape2D")
+	var cart_bounds := cart_shape.global_transform * cart_shape.shape.get_rect()
+	check(block.global_position == center and absf(blocked.position.x - cart_bounds.end.x) < 2.0,
+		"The moving cart stops at the left face without displacing the static block")
+	var item_bounds := item.collision_shape.global_transform * item.collision_shape.shape.get_rect()
+	check(absf(item_bounds.position.x - blocked.end.x) < 2.0, "A ground product stops at the opposite face")
+	arena.free()
+
+	arena = ARENA.instantiate()
+	arena.arena_size = Vector2i(320, 256)
+	arena.product_count = 58
+	arena.random_seed = 23
+	block = arena.obstacles.get_child(0)
+	block.position = Vector2(110, 180)
+	arena.obstacles.get_child(1).position = Vector2(210, 300) # Partly inside the entrance strip.
+	arena.obstacles.get_child(2).position = Vector2(326, 180) # Partly outside the right wall.
+	root.add_child(arena)
+	check(block.visible and not block.get_node("CollisionShape2D").disabled, "Keep a repositioned block active inside the resized arena")
+	for i in range(1, arena.obstacles.get_child_count()):
+		var inactive: StaticBody2D = arena.obstacles.get_child(i)
+		check(not inactive.visible and inactive.get_node("CollisionShape2D").disabled, "Hide and disable blocks crossing the entrance or a wall")
+	collider = block.get_node("CollisionShape2D")
+	blocked = collider.global_transform * collider.shape.get_rect()
+	check(arena.items.get_child_count() == arena.product_count, "Scatter all requested goods around the block")
+	for product: Item in arena.items.get_children():
+		var footprint := product.collision_shape.global_transform * product.collision_shape.shape.get_rect()
+		check(not footprint.intersects(blocked), "Keep the whole product collider outside the moved block")
+	var grid := arena.scatter_grid_limits()
+	arena.product_count = grid.x * grid.y
+	check(not arena.setup_error().is_empty(), "Occupied cells reduce the field's reported capacity")
+	arena.free()
+
+
 func test_arena_configuration() -> void:
 	var arena := make_arena(23, Vector2i(820, 400), 87)
 	var floor_rect := Rect2(Arena.FLOOR_ORIGIN, Vector2(820, 400))
@@ -677,6 +732,7 @@ func test_patrol() -> void:
 
 func run_tests() -> void:
 	test_arena_configuration()
+	await test_obstacles()
 	test_upgrade_cart()
 	await test_loaded_defense()
 	test_spill_competition()

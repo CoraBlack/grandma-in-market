@@ -4,13 +4,14 @@
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
 [ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="3_item"]
 [ext_resource type="Resource" path="res://resources/items/apple.res" id="apple"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/local.res" id="p1"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/bargain.res" id="p2"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/quiet.res" id="p3"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/crowd.res" id="p4"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/quick.res" id="p5"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/steady.res" id="p6"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/off_peak.res" id="p7"]
+[ext_resource type="PackedScene" path="res://tests/npc_market/obstacle.tscn" id="block"]
+[ext_resource type="Resource" uid="uid://dtoy5wmu2ocmy" path="res://resources/npc_preferences/local.res" id="p1"]
+[ext_resource type="Resource" uid="uid://brwrxwp1xsa3o" path="res://resources/npc_preferences/bargain.res" id="p2"]
+[ext_resource type="Resource" uid="uid://d0oxd0q4vo2hy" path="res://resources/npc_preferences/quiet.res" id="p3"]
+[ext_resource type="Resource" uid="uid://cs8l637b3ljlf" path="res://resources/npc_preferences/crowd.res" id="p4"]
+[ext_resource type="Resource" uid="uid://dsl4xfwtcc8qs" path="res://resources/npc_preferences/quick.res" id="p5"]
+[ext_resource type="Resource" uid="uid://v7o5vq47gmvx" path="res://resources/npc_preferences/steady.res" id="p6"]
+[ext_resource type="Resource" uid="uid://qpyfxupoxjfl" path="res://resources/npc_preferences/off_peak.res" id="p7"]
 [ext_resource type="Resource" path="res://resources/items/rice.res" id="rice"]
 
 [sub_resource type="StyleBoxFlat" id="ResultsPanel"]
@@ -24,13 +25,14 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "items", "clock_label", "results", "camera")]
+[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "obstacles", "items", "clock_label", "results", "camera")]
 script = ExtResource("1_market")
 arena_size = Vector2i(1920, 1080)
 product_count = 25
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
 products = Array[ExtResource("3_item")]([ExtResource("apple"), ExtResource("rice")])
 perimeter = NodePath("Walls/Perimeter")
+obstacles = NodePath("Obstacles")
 items = NodePath("Items")
 clock_label = NodePath("Hud/Clock")
 results = NodePath("Hud/Results")
@@ -79,12 +81,38 @@ theme_override_font_sizes/font_size = 19
 theme_override_styles/normal = SubResource("ResultsPanel")
 horizontal_alignment = 1
 
-[node name="Background" type="CanvasLayer" parent="."]
+[node name="Background" type="CanvasLayer" parent="." unique_id=1250572883]
 layer = -1
 
-[node name="Backdrop" type="ColorRect" parent="Background"]
+[node name="Backdrop" type="ColorRect" parent="Background" unique_id=1780778392]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0.12549, 0.15294, 0.17647, 1)
+
+[node name="Obstacles" type="Node2D" parent="." unique_id=2045055183]
+
+[node name="NorthWest" parent="Obstacles" unique_id=548258210 instance=ExtResource("block")]
+position = Vector2(589, 535)
+
+[node name="NorthEast" parent="Obstacles" unique_id=88863895 instance=ExtResource("block")]
+position = Vector2(1384, 372)
+
+[node name="SouthWest" parent="Obstacles" unique_id=1964234219 instance=ExtResource("block")]
+position = Vector2(664, 832)
+
+[node name="SouthEast" parent="Obstacles" unique_id=2096666205 instance=ExtResource("block")]
+position = Vector2(1377, 828)
+
+[node name="NorthWest2" parent="Obstacles" unique_id=2142068515 instance=ExtResource("block")]
+position = Vector2(1665, 593)
+
+[node name="NorthWest3" parent="Obstacles" unique_id=2053361000 instance=ExtResource("block")]
+position = Vector2(157, 663)
+
+[node name="NorthWest4" parent="Obstacles" unique_id=468134096 instance=ExtResource("block")]
+position = Vector2(1154, 569)
+
+[node name="NorthWest5" parent="Obstacles" unique_id=2125898716 instance=ExtResource("block")]
+position = Vector2(791, 207)
