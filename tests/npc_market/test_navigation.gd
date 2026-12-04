@@ -19,6 +19,9 @@ func check(ok: bool, message: String) -> void:
 
 func fixture() -> Arena:
 	var arena: Arena = MARKET.instantiate()
+	# Each scenario supplies its own walls and lanes, independent of the demo layout.
+	for block in arena.obstacles.get_children():
+		block.free()
 	arena.product_count = 0
 	arena.random_seed = 23
 	arena.arena_size = Vector2i(720, 512)
@@ -213,12 +216,170 @@ func test_blocked_by_traffic() -> void:
 	arena.free()
 
 
+func test_overtake(aggressive: bool, stunned: bool) -> void:
+	var arena := fixture()
+	start_fixture(arena)
+	var rear := arena.contestants[0]
+	var front := arena.contestants[1]
+	rear.position = Vector2(210, 300)
+	front.position = Vector2(288, 300)
+	rear.preference = rear.preference.duplicate()
+	rear.preference.aggression = 1.0 if aggressive else 0.0
+	rear.preference.guard_bias = 0.5
+	var item := rear.cart.spawn_item(arena.products[0], Vector2(488, 300))
+	await physics_frame
+	await physics_frame
+	rear.active = true
+	front.active = true
+	front.set_physics_process(false)
+	if stunned:
+		front.stun(2.0)
+	var squeeze_ticks := 0
+	var passed := false
+	var max_side := 0.0
+	var passed_by_steering := false
+	for tick in 5 * Engine.physics_ticks_per_second:
+		# Simulate a slow shopper in the aisle, including uninterrupted forward progress.
+		if not stunned:
+			front.linear_velocity = Vector2.RIGHT * 32
+		await physics_frame
+		squeeze_ticks += int(rear.traffic.mode == rear.Traffic.Mode.SQUEEZE)
+		passed_by_steering = passed_by_steering or rear.traffic.mode == rear.Traffic.Mode.PASS
+		max_side = maxf(max_side, absf(rear.position.y - 300))
+		passed = passed or rear.position.x > front.position.x + rear.cart_radius()
+		if not rear.cart.held_items.is_empty():
+			break
+	check(passed and passed_by_steering and max_side >= rear.cart_radius() and rear.cart.held_items.size() == 1,
+		"Pass the blocking shopper and actually pick up the item (aggressive=%s, stunned=%s)" % [aggressive, stunned])
+	check(not is_instance_valid(item) or item.is_queued_for_deletion(), "The original item was picked up")
+	if aggressive:
+		check(squeeze_ticks > 0 and squeeze_ticks <= ceili(rear.squeeze_seconds * Engine.physics_ticks_per_second) + 1,
+			"Even while both carts move, squeeze for at most one window per encounter")
+	else:
+		check(squeeze_ticks == 0, "Cautious drivers choose a free side straight away")
+	arena.free()
+
+
+func one_lane() -> Arena:
+	var arena := fixture()
+	# A 32 px aisle between walls is wide enough for one 26 px cart.
+	var cells: Array[Vector2i] = []
+	for x in range(4, 11):
+		cells.append(Vector2i(x, 3))
+		cells.append(Vector2i(x, 5))
+	wall_tiles(arena, cells)
+	start_fixture(arena)
+	return arena
+
+
+func test_one_lane_meeting(simultaneous: bool) -> void:
+	var arena := one_lane()
+	var inside := arena.contestants[1]
+	var entering := arena.contestants[0]
+	inside.position = Vector2(197, 272)
+	entering.position = Vector2(539, 272) # Symmetric distances from the two entrances.
+	for npc in [inside, entering]:
+		npc.patrol_speed = 170
+		npc.preference = npc.preference.duplicate()
+		npc.preference.aggression = 0
+	await physics_frame
+	await physics_frame
+	inside.active = true
+	inside.set_action(Npc.Action.PATROL)
+	inside.patrol_point = Vector2(635, 272)
+	# Deliberately give the later arrival the lower seat number.
+	if not simultaneous:
+		for tick in 90:
+			await physics_frame
+			if inside.position.x >= 315:
+				break
+	entering.active = true
+	entering.set_action(Npc.Action.PATROL)
+	entering.patrol_point = Vector2(195, 272)
+	var yielded := false
+	var yielding_cart := inside if simultaneous else entering
+	var inside_exited := false
+	var other_exited := false
+	for tick in 8 * Engine.physics_ticks_per_second:
+		await physics_frame
+		yielded = yielded or yielding_cart.traffic.mode == yielding_cart.Traffic.Mode.YIELD
+		inside_exited = inside_exited or inside.position.x > 502
+		other_exited = other_exited or entering.position.x < 240
+		if inside_exited and other_exited:
+			break
+	check(yielded and inside_exited and other_exited,
+		"Give priority to entry time, then seat order, and let both carts clear the aisle (simultaneous=%s)" % simultaneous)
+	arena.free()
+
+
+func test_player_in_lane() -> void:
+	var arena := one_lane()
+	var npc := arena.contestants[0]
+	var player := preload("res://scenes/characters/player.tscn").instantiate() as MarketCharacter
+	player.position = Vector2(540, 272)
+	player.cart.items_parent = arena.items
+	arena.add_child(player)
+	arena.shoppers.append(player)
+	npc.position = Vector2(197, 272)
+	await physics_frame
+	await physics_frame
+	npc.active = true
+	npc.set_action(Npc.Action.PATROL)
+	npc.patrol_point = Vector2(635, 272)
+	var player_driving := false
+	var yielded := false
+	for tick in 9 * Engine.physics_ticks_per_second:
+		await physics_frame
+		player_driving = player_driving or npc.position.x > 320
+		if player_driving:
+			player.drive(Vector2.LEFT, 1.0 / Engine.physics_ticks_per_second, 90.0)
+		yielded = yielded or npc.traffic.mode == npc.Traffic.Mode.YIELD
+		if player.position.x < 238:
+			break
+	check(yielded and player.position.x < 238, "The NPC yields even with earlier entry so a manually driven player can pass")
+	arena.free()
+
+
+func test_stopped_cart_in_lane() -> void:
+	var arena := one_lane()
+	var rear := arena.contestants[2]
+	var stopped := arena.contestants[0]
+	rear.position = Vector2(200, 272)
+	stopped.position = Vector2(360, 272)
+	var blocked := rear.cart.spawn_item(arena.products[0], Vector2(502, 272))
+	await physics_frame
+	await physics_frame
+	rear.active = true
+	var furthest := rear.position.x
+	var backed_up := false
+	var offered_alternative := false
+	for tick in 8 * Engine.physics_ticks_per_second:
+		await physics_frame
+		furthest = maxf(furthest, rear.position.x)
+		if rear.traffic.mode == rear.Traffic.Mode.FOLLOW and not offered_alternative:
+			rear.cart.spawn_item(arena.products[0], Vector2(70, 272))
+			offered_alternative = true
+		backed_up = backed_up or rear.position.x < furthest - 12.0
+		if not rear.cart.held_items.is_empty():
+			break
+	check(offered_alternative and backed_up and rear.cart.held_items.size() == 1 and is_instance_valid(blocked)
+		and not blocked.is_queued_for_deletion(), "A stopped cart in a narrow aisle makes the follower back out and take another item")
+	arena.free()
+
+
 func run() -> void:
 	await test_detour_choice()
 	await test_sealed_goods_and_pickup_side()
 	test_no_dash_through_wall()
 	await test_escape_past_obstacle()
 	await test_blocked_by_traffic()
+	await test_overtake(false, false)
+	await test_overtake(false, true)
+	await test_overtake(true, false)
+	await test_one_lane_meeting(false)
+	await test_one_lane_meeting(true)
+	await test_player_in_lane()
+	await test_stopped_cart_in_lane()
 	if failures == 0:
 		print("navigation: obstacle scenarios passed")
 	quit(1 if failures else 0)

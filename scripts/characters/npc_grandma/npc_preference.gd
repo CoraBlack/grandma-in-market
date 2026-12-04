@@ -19,6 +19,8 @@ extends Resource
 @export_group("攻击偏好")
 ## 同时影响冲撞和投掷与抢货竞争时的评分。0 从不主动攻击，0.5 使用原始评分，1 将攻击评分加倍。
 @export_range(0.0, 1.0, 0.01) var aggression := 0.5
+## 地面售罄时，缺货会增加多少进攻意愿。1 为默认强度；0 只做原有范围内的机会攻击。主动攻击性为 0 时仍然避战。
+@export_range(0.0, 2.0, 0.05) var scarcity_pressure := 1.0
 ## 为对手打分时，0 优先距离近的车，1 优先车内促销价值高的车。中间值兼顾两者。
 @export_range(0.0, 1.0, 0.01) var target_value_bias := 1.0
 

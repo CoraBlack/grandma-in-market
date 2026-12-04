@@ -115,10 +115,7 @@ func _ready() -> void:
 	for block: Node2D in obstacles.get_children():
 		if block.visible and not sources.has(block):
 			sources.append(block)
-	var body := contestants[0].body_shape
-	var scale_xy := body.global_transform.get_scale().abs()
-	var cart_radius := (body.shape as CircleShape2D).radius * maxf(scale_xy.x, scale_xy.y)
-	navigation.build(global_transform * floor_rect, cart_radius, sources, contestants[0].collision_mask)
+	navigation.build(global_transform * floor_rect, contestants[0].cart_radius(), sources, contestants[0].collision_mask)
 	camera.make_current()
 	camera.force_update_scroll()
 	camera.reset_smoothing()

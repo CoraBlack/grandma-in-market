@@ -7,9 +7,9 @@
 [sub_resource type="CircleShape2D" id="BodyShape"]
 radius = 13.0
 
-[node name="MarketCharacter" type="RigidBody2D" unique_id=1189121186 node_paths=PackedStringArray("icon", "cart")]
+[node name="MarketCharacter" type="RigidBody2D" unique_id=1189121186 node_paths=PackedStringArray("icon", "cart", "body_shape")]
 collision_layer = 4
-collision_mask = 7
+collision_mask = 5
 gravity_scale = 0.0
 can_sleep = false
 lock_rotation = true
@@ -19,6 +19,7 @@ linear_damp_mode = 1
 script = ExtResource("1_character")
 icon = NodePath("Icon")
 cart = NodePath("Interaction")
+body_shape = NodePath("CollisionShape2D")
 cruise_speed = 301.0
 launch_speed = 450.0
 deceleration = 120.0

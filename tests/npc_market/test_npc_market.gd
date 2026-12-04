@@ -23,11 +23,14 @@ func check(ok: bool, description: String) -> void:
 		push_error(description)
 
 
-func make_arena(seed_value: int, field_size := Vector2i(1112, 542), count := 20) -> Arena:
+func make_arena(seed_value: int, field_size := Vector2i(1112, 542), count := 20, authored_obstacles := true) -> Arena:
 	var arena: Arena = ARENA.instantiate()
 	arena.random_seed = seed_value
 	arena.arena_size = field_size
 	arena.product_count = count
+	if not authored_obstacles:
+		for block in arena.obstacles.get_children():
+			block.free()
 	root.add_child(arena)
 	return arena
 
@@ -245,7 +248,7 @@ func test_upgrade_cart() -> void:
 
 
 func test_loaded_defense() -> void:
-	var arena := make_arena(23, Vector2i(1112, 542), 0)
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
 	var guard := arena.contestants[2] # 专挑清静
 	var fighter := arena.contestants[3] # 爱凑热闹
@@ -300,7 +303,7 @@ func test_loaded_defense() -> void:
 
 
 func test_spill_competition() -> void:
-	var arena := make_arena(23, Vector2i(1112, 542), 0)
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
 	var early := arena.contestants[0]
 	var late := arena.contestants[2]
 	var victim := arena.contestants[1]
@@ -329,7 +332,7 @@ func test_spill_competition() -> void:
 
 
 func test_pickup_approach(start_near: bool) -> void:
-	var arena := make_arena(19, Vector2i(1112, 542), 0)
+	var arena := make_arena(19, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
 	var npc := arena.contestants[0]
 	var start := npc.global_position
@@ -367,7 +370,7 @@ func test_pickup_approach(start_near: bool) -> void:
 
 
 func test_long_straight_drive() -> void:
-	var arena := make_arena(19, Vector2i(1800, 542), 0)
+	var arena := make_arena(19, Vector2i(1800, 542), 0, false)
 	arena.set_physics_process(false)
 	var npc := arena.contestants[0]
 	npc.position = Vector2(100, 270)
@@ -396,7 +399,7 @@ func test_long_straight_drive() -> void:
 
 
 func test_attack_preferences() -> void:
-	var arena := make_arena(11, Vector2i(1112, 542), 0)
+	var arena := make_arena(11, Vector2i(1112, 542), 0, false)
 	var shopper := arena.contestants[0]
 	var near_rival := arena.contestants[1]
 	var rich_rival := arena.contestants[2]
@@ -493,7 +496,7 @@ func collect_spilled_item(shopper: Character, floor_items: Node2D, data: Data) -
 
 
 func test_cart_contacts(with_player: bool) -> void:
-	var arena := make_arena(18, Vector2i(1112, 542), 0)
+	var arena := make_arena(18, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
 	var a: Character = arena.contestants[0]
 	var b := arena.contestants[1]
@@ -578,7 +581,7 @@ func test_cart_contacts(with_player: bool) -> void:
 
 
 func test_attack_launch() -> void:
-	var arena := make_arena(11, Vector2i(1112, 542), 0)
+	var arena := make_arena(11, Vector2i(1112, 542), 0, false)
 	var a := arena.contestants[0]
 	var b := arena.contestants[1]
 	a.position = Vector2(300, 300)
@@ -717,6 +720,123 @@ func test_opportunistic_combat(arena: Arena) -> void:
 	check(attacker.action == Npc.Action.PICK, "Ignore protected rivals when choosing a target")
 
 
+func test_sold_out_pursuit(ranged: bool) -> void:
+	var arena := make_arena(39, Vector2i(1112, 542), 0, false)
+	arena.set_physics_process(false)
+	var attacker := arena.contestants[3]
+	var victim := arena.contestants[1]
+	for npc in [attacker, victim]:
+		npc.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+	attacker.position = Vector2(170, 300)
+	victim.position = Vector2(630, 300)
+	attacker.preference = attacker.preference.duplicate()
+	attacker.preference.aggression = 0.65
+	attacker.preference.ram_bias = 0.0 if ranged else 0.8
+	attacker.preference.throw_bias = 0.8 if ranged else 0.0
+	give(attacker, arena.products[0 if ranged else 1])
+	var loot := arena.products[1 if ranged else 0]
+	give(victim, loot)
+	give(victim, loot)
+	await physics_frame
+	await physics_frame
+	attacker.active = true
+	victim.active = true
+	victim.set_physics_process(false)
+	attacker.decide()
+	check(attacker.target == victim, "Select a stocked opponent beyond the normal attack radius on an empty floor")
+	var attacked := false
+	for tick in 8 * Engine.physics_ticks_per_second:
+		await physics_frame
+		var expected := Npc.Action.THROW if ranged else Npc.Action.DASH
+		attacked = attacked or attacker.action == expected
+		if attacker.cart.held_items.count(loot) == 2:
+			break
+	check(attacked and victim.stun_left > 0 and attacker.cart.held_items.count(loot) == 2,
+		"Close the gap, land a real attack and collect the victim's goods (throw=%s)" % ranged)
+	arena.free()
+
+
+func test_raid_motivation() -> void:
+	var arena := make_arena(17, Vector2i(1112, 542), 0, false)
+	var few := arena.contestants[0]
+	var many := arena.contestants[1]
+	var rival := arena.contestants[2]
+	few.preference = few.preference.duplicate()
+	many.preference = few.preference.duplicate()
+	var apple := arena.products[0]
+	var pack: Data = apple.duplicate()
+	pack.slots = apple.slots * 2
+	pack.weight = apple.weight * 2
+	pack.price = apple.price * 2
+	give(few, pack)
+	give(many, apple)
+	give(many, apple)
+	give(rival, apple)
+	var mild := few.attack_desire(rival, true)
+	check(few.cart.used_slots() == many.cart.used_slots() and is_equal_approx(few.mass, many.mass)
+		and few.cart.savings_cents() == many.cart.savings_cents() and mild > many.attack_desire(rival, true),
+		"Fewer pieces increase desire even with identical free slots, weight and savings")
+	check(mild > few.attack_desire(rival, false), "A sold-out floor raises this same shopper's appetite")
+	few.preference.aggression = 1
+	var eager := few.attack_desire(rival, true)
+	check(eager > mild, "Base personality still changes the live desire")
+	var ballast: Data = apple.duplicate()
+	ballast.weight = 8.0
+	# Same rival stock and value, different mass.
+	rival.cart.spill_all()
+	give(rival, ballast)
+	check(few.attack_desire(rival, true) < eager, "A relative weight disadvantage reduces appetite")
+	few.preference.aggression = 0
+	check(few.attack_desire(rival, true) == 0, "A non-aggressive personality stays peaceful even at sellout")
+	arena.free()
+
+
+func test_raid_opportunities() -> void:
+	var arena := make_arena(39, Vector2i(1112, 542), 0, false)
+	var hunter := arena.contestants[3]
+	var rival := arena.contestants[1]
+	hunter.active = true
+	rival.active = true
+	hunter.position = Vector2(170, 300)
+	rival.position = Vector2(630, 300)
+	var apple := arena.products[0]
+	var rice := arena.products[1]
+	give(rival, apple)
+	hunter.decide()
+	check(hunter.action == Npc.Action.SHADOW and hunter.target == rival and hunter.cooldown == 0,
+		"An empty cart without ammo shadows a stocked rival from a safe distance")
+	give(hunter, rice)
+	var oversized: Data = apple.duplicate()
+	oversized.slots = 10
+	var ground := hunter.cart.spawn_item(oversized, hunter.position)
+	hunter.decide()
+	check(hunter.action == Npc.Action.PATROL, "An incompatible ground product is still stock on the floor")
+	ground.queue_free()
+	hunter.cooldown = 1.0
+	hunter.decide()
+	check(hunter.action == Npc.Action.HUNT and hunter.target == rival and hunter.cooldown == 1.0,
+		"A shopper may position for a raid during cooldown without attacking")
+	hunter.cooldown = 0
+	rival.recovery_left = 1.0
+	hunter.decide()
+	check(hunter.action == Npc.Action.PATROL, "Skip the only rival while it is protected")
+	rival.recovery_left = 0
+	hunter.preference = hunter.preference.duplicate()
+	hunter.preference.scarcity_pressure = 0
+	hunter.decide()
+	check(hunter.action == Npc.Action.PATROL, "Switch off sellout pursuit for an individual profile")
+	hunter.preference.scarcity_pressure = 1
+	var nearby := hunter.cart.spawn_item(apple, hunter.position + Vector2.UP * 20)
+	hunter.decide()
+	check(hunter.action == Npc.Action.PICK and hunter.target == nearby, "New ground loot immediately competes under normal shopping rules")
+	nearby.queue_free()
+	for i in 7:
+		give(hunter, apple)
+	hunter.decide()
+	check(hunter.cart.used_slots() == 9 and hunter.action == Npc.Action.PATROL, "Full carts do not start a sellout raid")
+	arena.free()
+
+
 func test_patrol() -> void:
 	var arena := make_arena(7)
 	arena.set_physics_process(false)
@@ -763,6 +883,10 @@ func run_tests() -> void:
 	await test_cart_contacts(true)
 	test_attack_preferences()
 	await test_attack_launch()
+	await test_sold_out_pursuit(false)
+	await test_sold_out_pursuit(true)
+	test_raid_motivation()
+	test_raid_opportunities()
 	var lab := make_arena(851)
 	var layout := spawn_signature(lab)
 	await test_combat(lab)

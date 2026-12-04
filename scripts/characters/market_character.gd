@@ -6,6 +6,7 @@ signal stun_ended
 signal recovery_ended
 
 const Interaction := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
+const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const CRUISE_RESPONSE_SECONDS := 0.12
 
@@ -13,6 +14,8 @@ const CRUISE_RESPONSE_SECONDS := 0.12
 @export var icon: Sprite2D
 ## 角色自带的物品交互组件。空车和车内商品的总重就是这个角色的物理质量。
 @export var cart: Interaction
+## 购物车的实际圆形碰撞体，用于检测地面商品、计算会车间距和寻路。
+@export var body_shape: CollisionShape2D
 @export_group("角色物理")
 ## 持续驾驶时沿输入方向施加的最大力（kg·px/s²）。相同推力下，购物车越重，加速和制动越慢。
 @export_range(1.0, 20000.0, 50.0, "or_greater") var drive_force := 6000.0
@@ -24,6 +27,14 @@ const CRUISE_RESPONSE_SECONDS := 0.12
 @export_range(1.0, 2000.0, 1.0, "or_greater", "suffix:px/s") var launch_speed := 600.0
 ## 每秒自然滑行减少的速度，越小滑得越远。
 @export_range(1.0, 3000.0, 1.0, "or_greater", "suffix:px/s²") var deceleration := 450.0
+
+@export_group("穿过地面商品")
+## 接触商品期间的速度衰减系数（每秒），按接触商品总重与车重之比缩放。设为 0 关闭额外减速。
+@export_range(0.0, 20.0, 0.1, "or_greater") var goods_drag := 4.0
+## 同时穿过多件商品时，速度衰减系数的每秒上限，避免货堆把车锁住。
+@export_range(0.0, 8.0, 0.1, "or_greater") var max_goods_drag := 2.0
+## 以巡航速度经过时给单件商品的横向冲量（kg·px/s）。一次接触只拨一次，越轻的商品滑得越远。
+@export_range(0.0, 500.0, 5.0, "or_greater") var goods_side_impulse := 150.0
 
 @export_group("冲撞攻击")
 ## 本车较重时，能撞晕轻车所需的最低法向相对速度。两车等重时，达到双方门槛才会相互弹开。
@@ -44,9 +55,16 @@ const CRUISE_RESPONSE_SECONDS := 0.12
 var stun_left := 0.0
 var recovery_left := 0.0
 var _previous_contacts: Array[int] = []
+var _shoved_goods: Dictionary[int, bool] = {}
+var _next_center_side := 1.0
+var _previous_center := Vector2.INF
+var _previous_speed := 0.0
+var _goods_query := PhysicsShapeQueryParameters2D.new()
 
 
 func _ready() -> void:
+	_goods_query.collision_mask = 2 # 地面商品层
+	_goods_query.shape = body_shape.shape
 	cart.inventory_changed.connect(_update_mass)
 	_update_mass()
 
@@ -57,6 +75,74 @@ func _update_mass() -> void:
 
 func speed_at_current_load(empty_cart_speed: float) -> float:
 	return empty_cart_speed * cart.empty_cart_weight / mass
+
+
+func cart_radius() -> float:
+	var axes := body_shape.global_transform.get_scale().abs()
+	return (body_shape.shape as CircleShape2D).radius * maxf(axes.x, axes.y)
+
+
+func _cross_ground_goods(state: PhysicsDirectBodyState2D) -> void:
+	var pose := state.transform * body_shape.transform
+	var center := pose.origin
+	var speed := state.linear_velocity.length()
+	var start := _previous_center
+	# 开局布置或测试传送不应拨开沿途商品。
+	if not start.is_finite() or start.distance_to(center) > maxf(speed, _previous_speed) * state.step * 2.0 + 2.0:
+		start = center
+		_shoved_goods.clear()
+	_previous_center = center
+	_previous_speed = speed
+	var steps := maxi(1, ceili(start.distance_to(center) / cart_radius()))
+	var heading := state.linear_velocity.normalized()
+	for i in range(1, steps + 1):
+		pose.origin = start.lerp(center, float(i) / steps)
+		var touching: Dictionary[int, bool] = {}
+		var combined_mass := 0.0
+		for item in _ground_goods_at(state.get_space_state(), pose):
+			var id := item.get_instance_id()
+			combined_mass += item.mass
+			var shoved: bool = _shoved_goods.get(id, false)
+			if not shoved and speed > 1.0 and not pending_pickup(item):
+				_brush_aside(item, pose.origin, heading, speed)
+				shoved = true
+			touching[id] = shoved
+		_shoved_goods = touching
+		var drag := minf(max_goods_drag, goods_drag * combined_mass / mass)
+		state.linear_velocity *= exp(-drag * state.step / steps)
+
+
+func _ground_goods_at(space: PhysicsDirectSpaceState2D, pose: Transform2D) -> Array[Item]:
+	_goods_query.transform = pose
+	var goods: Array[Item] = []
+	var excluded: Array[RID] = []
+	while true:
+		_goods_query.exclude = excluded
+		var hits := space.intersect_shape(_goods_query, 32)
+		for hit in hits:
+			var item := hit.collider as Item
+			if hit.rid in excluded:
+				continue
+			excluded.append(hit.rid)
+			if item and not item.in_flight and not item.is_queued_for_deletion():
+				goods.append(item)
+		if hits.size() < 32:
+			break
+	return goods
+
+
+func _brush_aside(item: Item, center: Vector2, heading: Vector2, speed: float) -> void:
+	var side := Vector2(-heading.y, heading.x)
+	var offset := side.dot(item.global_position - center)
+	var sign_side := signf(offset)
+	if absf(offset) < 0.5:
+		sign_side = _next_center_side
+		_next_center_side *= -1
+	item.apply_central_impulse(side * sign_side * goods_side_impulse * minf(speed / cruise_speed, 2.0))
+
+
+func pending_pickup(_item: Item) -> bool:
+	return false
 
 
 ## 输入向量指定这一帧唯一的推力方向和油门大小，较低的速度目标用于巡场和接近商品。
@@ -81,6 +167,7 @@ func launch(direction: Vector2, strength: float) -> void:
 
 
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
+	_cross_ground_goods(state)
 	state.linear_velocity = state.linear_velocity.move_toward(Vector2.ZERO, deceleration * state.step)
 	if state.get_contact_count() == 0:
 		_previous_contacts.clear()

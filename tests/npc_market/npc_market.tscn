@@ -94,7 +94,7 @@ color = Color(0.12549, 0.15294, 0.17647, 1)
 [node name="Obstacles" type="Node2D" parent="." unique_id=2045055183]
 
 [node name="NorthWest" parent="Obstacles" unique_id=548258210 instance=ExtResource("block")]
-position = Vector2(589, 535)
+position = Vector2(394, 331)
 
 [node name="NorthEast" parent="Obstacles" unique_id=88863895 instance=ExtResource("block")]
 position = Vector2(1384, 372)

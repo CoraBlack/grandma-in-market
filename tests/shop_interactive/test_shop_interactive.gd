@@ -186,20 +186,23 @@ func measure_impact(goods: ItemData, loaded: bool, oblique := false) -> Vector2:
 		cargo.weight = scene.player.cart.empty_cart_weight
 		check(scene.player.cart.try_pick_up(scene.player.cart.spawn_item(cargo, player.position)), "Load the test cart")
 	await ticks(2)
-	var start := player.global_position + Vector2(50, 22 if oblique else 0)
+	var direction := Vector2(1, 0.5).normalized() if oblique else Vector2.RIGHT
+	var side := Vector2(-direction.y, direction.x)
+	var start := player.global_position + direction * 50 + side * (8.0 if oblique else 0.0)
 	var product: Item
 	if goods:
 		product = scene.player.cart.spawn_item(goods, start)
-	var direction := Vector2(1, 0.5).normalized() if oblique else Vector2.RIGHT
 	player.linear_velocity = direction * 330.0
 	await ticks(15)
 	var displacement := 0.0
 	if product:
-		displacement = product.global_position.x - start.x
+		var offset := product.global_position - start
+		displacement = absf(offset.dot(side))
+		check(absf(offset.dot(direction)) < 1.0 and (player.global_position - start).dot(direction) > 0,
+			"The cart passes through and the product moves sideways")
 		if oblique:
-			check(player.linear_velocity.y > 1 and player.linear_velocity.x > 0 and displacement > 0,
-				"Glancing contact redirects the cart and transfers momentum to the product")
-	var result := Vector2(player.linear_velocity.x, displacement)
+			check(offset.dot(side) > 0, "A glancing cart brushes the product toward its original side")
+	var result := Vector2(player.linear_velocity.length(), displacement)
 	scene.free()
 	return result
 
@@ -239,8 +242,77 @@ func test_cart_mass_and_impacts() -> void:
 	var loaded := await measure_impact(heavy, true)
 	check(apple.y > rice.y and rice.y > 0, "A normal hit moves both products, the light one farther")
 	check(free_coast.x > apple.x and apple.x > rice.x, "A heavier product removes more speed than light cargo or free coasting")
-	check(loaded.x > rice.x and loaded.y > rice.y, "At the same impact speed, a loaded cart loses less speed and displaces cargo farther")
+	check(loaded.x > rice.x, "At the same speed a loaded cart loses less speed crossing the same rice")
 	await measure_impact(heavy, false, true)
+
+
+func test_continuous_goods_drag() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	root.add_child(scene)
+	var player := scene.player
+	player.deceleration = 0.0
+	var heavy: ItemData = scene.samples[1].duplicate()
+	heavy.weight = 10.0
+	# Pin a pile in place to measure resistance throughout a sustained overlap.
+	for i in 4:
+		player.cart.spawn_item(heavy, player.position).freeze = true
+	await ticks(3)
+	check(player.linear_velocity.is_zero_approx(), "Touching goods at rest does not propel the cart")
+	player.linear_velocity = Vector2.RIGHT * 55.0
+	await ticks(2)
+	var before := player.linear_velocity.length()
+	await ticks(6)
+	var expected := before * exp(-player.max_goods_drag * 6.0 / Engine.physics_ticks_per_second)
+	check(absf(player.linear_velocity.length() - expected) < 0.1, "Each tick of overlap applies the bounded combined drag")
+	Keyboard.send_key(KEY_D, true)
+	await ticks(50)
+	Keyboard.send_key(KEY_D, false)
+	await ticks(2)
+	before = player.linear_velocity.length()
+	await ticks(8)
+	check(player.position.x > 60 and is_equal_approx(player.linear_velocity.length(), before),
+		"Drive through a pinned pile and stop losing extra speed once clear")
+	scene.free()
+
+
+func test_fast_goods_crossing() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	root.add_child(scene)
+	var player := scene.player
+	var first := player.cart.spawn_item(scene.samples[0], player.position + Vector2.RIGHT * 55)
+	var second := player.cart.spawn_item(scene.samples[0], player.position + Vector2.RIGHT * 125)
+	await ticks(2)
+	player.linear_velocity = Vector2.RIGHT * 10000
+	await ticks(4)
+	check(player.position.x > second.position.x and first.linear_velocity.y * second.linear_velocity.y < 0,
+		"A boost crossing two centered goods in one tick scatters them to opposite sides")
+	var pushing := player.cart.spawn_item(scene.samples[1], Vector2(0, 150))
+	var resting := player.cart.spawn_item(scene.samples[0], Vector2(32, 150))
+	pushing.linear_velocity = Vector2.RIGHT * 280
+	await ticks(15)
+	check(resting.position.x > 36, "Ground goods still push one another")
+	scene.free()
+
+
+func test_single_side_impulse() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	root.add_child(scene)
+	var player := scene.player
+	var product := player.cart.spawn_item(scene.samples[1], player.position + Vector2(40, -4))
+	product.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
+	product.linear_damp = 0
+	await ticks(2)
+	player.linear_velocity = Vector2.RIGHT * 110
+	for tick in 30:
+		await physics_frame
+		if product.linear_velocity.y < 0:
+			break
+	var first_push := product.linear_velocity.y
+	check(first_push < 0, "Brush a left-offset product toward the left")
+	await ticks(4)
+	check(player.position.distance_to(product.position) < 24 and is_equal_approx(product.linear_velocity.y, first_push),
+		"Remaining in contact keeps the first side impulse without applying it again")
+	scene.free()
 
 
 func test_player_capacity() -> void:
@@ -273,6 +345,9 @@ func test_player_capacity() -> void:
 
 func run_tests() -> void:
 	test_player_capacity()
+	await test_continuous_goods_drag()
+	await test_fast_goods_crossing()
+	await test_single_side_impulse()
 	await test_cart_mass_and_impacts()
 	await test_movement()
 	var scene: ShopTest = FIXTURE.instantiate()
@@ -410,6 +485,7 @@ func run_tests() -> void:
 	check(thrown.global_position.is_equal_approx(release_origin + Vector2.RIGHT * 200), "Land at the configured distance even with a near cursor")
 
 	var neighbor := interaction.spawn_item(light, dropped.global_position + Vector2(0, 28))
+	var dropped_start := dropped.global_position
 	var neighbor_start := neighbor.global_position
 	motion(screen(player.position) + Vector2.DOWN * 120)
 	Keyboard.send_key(KEY_SPACE, true)
@@ -417,8 +493,9 @@ func run_tests() -> void:
 	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 50:
 		await physics_frame
-	check(dropped.global_position.y > neighbor_start.y, "Launching must push the dropped item")
-	check(neighbor.global_position.y > neighbor_start.y + 10, "Ground items must push one another")
+	check(player.position.y > neighbor_start.y and absf(dropped.position.x - dropped_start.x) > 1.0,
+		"Launch through dropped goods and scatter them across the direction of travel")
+	player.global_position = dropped.global_position + Vector2.LEFT * 30
 	check(interaction.try_pick_up_at(dropped.global_position), "Can pick up a dropped item again")
 	if failures == 0:
 		print("shop_interactive: all checks passed")
