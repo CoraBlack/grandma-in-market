@@ -2,6 +2,46 @@
 
 [ext_resource type="PackedScene" uid="uid://lft2rs56hs7p" path="res://tests/npc_market/npc_market.tscn" id="1_arena"]
 [ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://tests/market_demo/inventory_bar.gd" id="3_bar"]
+
+[sub_resource type="StyleBoxFlat" id="Slot"]
+content_margin_left = 6.0
+content_margin_top = 5.0
+content_margin_right = 6.0
+content_margin_bottom = 5.0
+bg_color = Color(0.10, 0.15, 0.16, 0.93)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.42, 0.52, 0.50, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="SelectedSlot"]
+content_margin_left = 6.0
+content_margin_top = 5.0
+content_margin_right = 6.0
+content_margin_bottom = 5.0
+bg_color = Color(0.15, 0.32, 0.27, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.7, 1, 0.84, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="Theme" id="BarTheme"]
+Button/colors/font_pressed_color = Color(0.83, 1, 0.90, 1)
+Button/constants/icon_max_width = 32
+Button/font_sizes/font_size = 16
+Button/styles/normal = SubResource("Slot")
+Button/styles/pressed = SubResource("SelectedSlot")
 
 [node name="MarketDemo" unique_id=296664273 node_paths=PackedStringArray("camera", "player", "player_status", "player_marker") instance=ExtResource("1_arena")]
 camera = NodePath("Player/Camera")
@@ -18,7 +58,29 @@ theme_override_font_sizes/font_size = 20
 [node name="Controls" type="Label" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="4" unique_id=226525327]
 offset_left = 24.0
 offset_top = 48.0
-text = "WASD 驾驶　·　按住空格蓄力，鼠标瞄准，松开空格弹射（准备时可蓄力）　·　左键拾取　·　右键轻点放下，长按瞄准投掷"
+text = "WASD 驾驶　·　按住空格蓄力，鼠标瞄准，松开空格弹射（准备时可蓄力）　·　左键拾取　·　滚轮选物　·　右键轻点放下，长按瞄准投掷"
+
+[node name="InventoryBar" type="ScrollContainer" parent="Hud" index="5" node_paths=PackedStringArray("player", "row")]
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -88.0
+offset_right = -16.0
+offset_bottom = -20.0
+mouse_filter = 2
+horizontal_scroll_mode = 3
+vertical_scroll_mode = 0
+theme = SubResource("BarTheme")
+script = ExtResource("3_bar")
+player = NodePath("../../Player")
+row = NodePath("Items")
+
+[node name="Items" type="HBoxContainer" parent="Hud/InventoryBar"]
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
 
 [node name="Player" parent="." index="4" unique_id=1350364533 instance=ExtResource("2_player")]
 freeze = true

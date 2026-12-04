@@ -1,6 +1,8 @@
 extends Node2D
 
 signal inventory_changed
+## 在已有商品之间切换选中项时发出，库存增减由 inventory_changed 通知。
+signal selection_changed
 
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
@@ -28,6 +30,11 @@ const AIM_DELAY_MS := 250
 @export_range(0.1, 100.0, 0.1, "or_greater") var empty_cart_weight := 5.0
 
 var held_items: Array[ItemData] = []
+var _selected_index := -1 # 手动选择前，默认使用最后拾取的商品。
+var selected_index: int:
+	get:
+		var last := held_items.size() - 1
+		return last if _selected_index < 0 else mini(_selected_index, last)
 var press_started_ms := -1
 var pointer_world_position: Vector2
 var preview_line: ThrowPreview
@@ -91,6 +98,24 @@ func can_fit(data: ItemData) -> bool:
 	return slot_limit == 0 or used_slots() + data.slots <= slot_limit
 
 
+func cycle_selection(step: int) -> void:
+	if held_items.size() < 2:
+		return
+	var next := posmod(selected_index + step, held_items.size())
+	if next != selected_index:
+		_selected_index = next
+		selection_changed.emit()
+
+
+func _take_at(index: int) -> ItemData:
+	var data: ItemData = held_items.pop_at(index)
+	if index < _selected_index:
+		_selected_index -= 1
+	elif index == _selected_index:
+		_selected_index = mini(index, held_items.size() - 1)
+	return data
+
+
 ## 找到腾出所需格数且损失促销价值最少的货物下标。只有整车收益严格增加才返回换货方案。
 func exchange_indices(incoming: ItemData) -> PackedInt32Array:
 	var needed := used_slots() + incoming.slots - slot_limit
@@ -129,7 +154,7 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 			return false
 		indices.reverse()
 		for index in indices:
-			removed.append(held_items.pop_at(index))
+			removed.append(_take_at(index))
 	held_items.append(item.data)
 	item.hide()
 	item.queue_free()
@@ -141,9 +166,13 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 
 
 func throw_last(direction: Vector2) -> Item:
-	if held_items.is_empty() or direction.is_zero_approx():
+	return _throw_at(held_items.size() - 1, direction)
+
+
+func _throw_at(index: int, direction: Vector2) -> Item:
+	if index < 0 or index >= held_items.size() or direction.is_zero_approx():
 		return null
-	var item := spawn_item(held_items.pop_back(), global_position)
+	var item := spawn_item(_take_at(index), global_position)
 	item.thrower = get_parent() as CollisionObject2D
 	item.ground_bounds = ground_bounds
 	item.launch(direction.normalized(), preview_line.throw_distance, preview_line.throw_height, preview_line.flight_seconds)
@@ -154,6 +183,7 @@ func throw_last(direction: Vector2) -> Item:
 func spill_all() -> void:
 	var cargo := held_items.duplicate()
 	held_items.clear()
+	_selected_index = -1
 	cancel_use()
 	drop_cargo(cargo)
 	inventory_changed.emit()
@@ -187,9 +217,9 @@ func finish_use() -> void:
 	var throwing := is_aiming()
 	cancel_use()
 	if throwing:
-		throw_last(aim_direction())
+		_throw_at(selected_index, aim_direction())
 	elif not held_items.is_empty():
-		drop_at(held_items.pop_back(), global_position + drop_offset)
+		drop_at(_take_at(selected_index), global_position + drop_offset)
 		inventory_changed.emit()
 
 

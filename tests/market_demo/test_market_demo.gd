@@ -4,6 +4,8 @@ const DEMO := preload("market_demo.tscn")
 const PLAYER := preload("res://scenes/characters/player.tscn")
 const Arena := preload("res://tests/npc_market/npc_market.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
+const InventoryBar := preload("inventory_bar.gd")
+const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const Keyboard := preload("res://tests/keyboard_input.gd")
 
 var failures := 0
@@ -32,7 +34,105 @@ func tap(point: Vector2) -> void:
 	mouse(MOUSE_BUTTON_LEFT, false, point)
 
 
+func wheel(button: MouseButton, point: Vector2) -> void:
+	mouse(button, true, point)
+	mouse(button, false, point)
+
+
+func check_inventory(bar: InventoryBar, selected: int) -> void:
+	var cart := bar.player.cart
+	check(bar.visible == (selected >= 0) and cart.selected_index == selected, "Match HUD visibility and cart selection")
+	check(bar.row.get_child_count() == cart.held_items.size(), "Display one entry for each individual product")
+	for index in cart.held_items.size():
+		var slot: Button = bar.row.get_child(index)
+		var product := cart.held_items[index]
+		check(slot.text == product.item_name and slot.icon == product.texture, "Show the product's own name and texture")
+		check(slot.button_pressed == (index == selected), "Highlight exactly the item that will be used")
+
+
+func test_inventory_bar() -> void:
+	var arena: Arena = DEMO.instantiate()
+	arena.product_count = 0
+	root.add_child(arena)
+	while arena.phase == Arena.Phase.READY:
+		await physics_frame
+	arena.set_physics_process(false)
+	for npc in arena.contestants:
+		npc.active = false
+	var bar: InventoryBar = arena.get_node("Hud/InventoryBar")
+	var player := arena.player
+	var cart := player.cart
+	var apple := arena.products[0]
+	var rice := arena.products[1]
+	var soap := apple.duplicate() as ShopItemData
+	soap.item_name = "肥皂"
+	soap.texture = GradientTexture2D.new()
+	var pickup := player.position + Vector2.UP * 32
+	var point := player.get_canvas_transform() * pickup
+	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	check_inventory(bar, -1)
+	for product in [apple, rice, apple]:
+		cart.spawn_item(product, pickup)
+		tap(point)
+	await process_frame
+	await process_frame
+	check_inventory(bar, 2)
+	var first: Button = bar.row.get_child(0)
+	var last: Button = bar.row.get_child(2)
+	var middle := (first.get_global_rect().position.x + last.get_global_rect().end.x) * 0.5
+	check(absf(middle - root.get_visible_rect().get_center().x) < 1 and last.get_global_rect().end.y == root.get_visible_rect().end.y - 20,
+		"Center the inventory at the bottom of the screen")
+	var over_bar := first.get_global_rect().get_center()
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
+	check_inventory(bar, 0)
+	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	check_inventory(bar, 2)
+	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	check_inventory(bar, 1)
+	cart.spawn_item(soap, pickup)
+	tap(point)
+	check_inventory(bar, 1)
+	mouse(MOUSE_BUTTON_RIGHT, true, point)
+	mouse(MOUSE_BUTTON_RIGHT, false, point)
+	var dropped := arena.items.get_child(-1) as Item
+	check(cart.held_items == [apple, apple, soap] and dropped.data == rice, "A short click drops the selected middle item")
+	check_inventory(bar, 1)
+	tap(player.get_canvas_transform() * dropped.global_position)
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
+	check_inventory(bar, 3)
+	# Give the strip room for only two entries and verify both ends can be revealed.
+	bar.offset_left = root.get_visible_rect().size.x * 0.5 - 90
+	bar.offset_right = -bar.offset_left
+	await process_frame
+	await process_frame
+	check(bar.get_global_rect().encloses(bar.row.get_child(3).get_global_rect()), "Keep the selected last entry visible when the HUD narrows")
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
+	await process_frame
+	check(bar.get_global_rect().encloses(bar.row.get_child(0).get_global_rect()), "Wrapping scrolls the first entry back into view")
+	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	mouse(MOUSE_BUTTON_RIGHT, true, point)
+	var aim_ready := Time.get_ticks_msec() + cart.AIM_DELAY_MS + 10
+	while Time.get_ticks_msec() < aim_ready:
+		await process_frame
+	check(cart.is_aiming(), "Right hold reaches the throw preview")
+	wheel(MOUSE_BUTTON_WHEEL_UP, over_bar)
+	check_inventory(bar, 2)
+	mouse(MOUSE_BUTTON_RIGHT, false, point)
+	var thrown := arena.items.get_child(-1) as Item
+	check(thrown.in_flight and thrown.data == soap and cart.held_items == [apple, apple, rice],
+		"Releasing a long press throws the item highlighted after scrolling during aim")
+	check_inventory(bar, 2)
+	player.stun(0.3)
+	check_inventory(bar, -1)
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
+	check_inventory(bar, -1)
+	arena.free()
+	await process_frame
+
+
 func run_tests() -> void:
+	await test_inventory_bar()
 	var arena: Arena = DEMO.instantiate()
 	arena.random_seed = 23
 	root.add_child(arena)
