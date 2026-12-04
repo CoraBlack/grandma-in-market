@@ -7,13 +7,14 @@
 [sub_resource type="Resource" id="Profile"]
 script = ExtResource("4_profile")
 
-[node name="NpcGrandma" unique_id=876512255 node_paths=PackedStringArray("caption", "leader") instance=ExtResource("2_base")]
+[node name="NpcGrandma" unique_id=876512255 node_paths=PackedStringArray("caption", "leader", "body_shape") instance=ExtResource("2_base")]
 freeze = true
 freeze_mode = 1
 script = ExtResource("1_npc")
 preference = SubResource("Profile")
 caption = NodePath("Caption")
 leader = NodePath("Leader")
+body_shape = NodePath("CollisionShape2D")
 attack_cooldown = 4.0
 min_attack_score = 0.4
 dash_distance = 124.0

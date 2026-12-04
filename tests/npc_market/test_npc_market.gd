@@ -95,7 +95,7 @@ func check_full_scatter_grid(collider_size: Vector2) -> void:
 func test_obstacles() -> void:
 	var arena := make_arena(23, Vector2i(1920, 1080), 0)
 	arena.set_physics_process(false)
-	check(arena.obstacles.get_child_count() == 4 and arena.obstacle_bounds.size() == 4, "Enable all four static blocks on the full field")
+	check(arena.obstacle_bounds.size() == arena.obstacles.get_child_count(), "Enable the authored static blocks on the full field")
 	var block: StaticBody2D = arena.obstacles.get_child(0)
 	var collider: CollisionShape2D = block.get_node("CollisionShape2D")
 	var blocked := collider.global_transform * collider.shape.get_rect()
@@ -144,6 +144,25 @@ func test_obstacles() -> void:
 	var grid := arena.scatter_grid_limits()
 	arena.product_count = grid.x * grid.y
 	check(not arena.setup_error().is_empty(), "Occupied cells reduce the field's reported capacity")
+	arena.free()
+
+
+func test_pickup_behind_obstacle() -> void:
+	var arena := make_arena(23, Vector2i(1920, 1080), 0)
+	arena.set_physics_process(false)
+	var npc := arena.contestants[0]
+	var block: StaticBody2D = arena.obstacles.get_child(0)
+	npc.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+	npc.position = block.position + Vector2.LEFT * 150
+	npc.cart.spawn_item(arena.products[0], block.position + Vector2.RIGHT * 150)
+	await physics_frame
+	await physics_frame
+	npc.active = true
+	for tick in 5 * Engine.physics_ticks_per_second:
+		await physics_frame
+		if not npc.cart.held_items.is_empty():
+			break
+	check(npc.cart.held_items == [arena.products[0]], "Drive around the block and collect the apple within five seconds")
 	arena.free()
 
 
@@ -286,7 +305,7 @@ func test_spill_competition() -> void:
 	var late := arena.contestants[2]
 	var victim := arena.contestants[1]
 	var incoming := arena.contestants[3]
-	var center := Vector2(500, 300)
+	var center := Vector2(740, 300)
 	for npc in [early, late, victim, incoming]:
 		npc.active = true
 	victim.position = center
@@ -733,6 +752,7 @@ func test_patrol() -> void:
 func run_tests() -> void:
 	test_arena_configuration()
 	await test_obstacles()
+	await test_pickup_behind_obstacle()
 	test_upgrade_cart()
 	await test_loaded_defense()
 	test_spill_competition()

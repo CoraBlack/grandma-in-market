@@ -6,6 +6,7 @@ const Profile := preload("res://scripts/characters/npc_grandma/npc_preference.gd
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
+const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
 const FLOOR_ORIGIN := Vector2(20, 84)
 const BOTTOM_MARGIN := 22.0
 const ENTRY_DEPTH := 57.0
@@ -30,6 +31,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var perimeter: CollisionPolygon2D
 ## 场内静态障碍物的父节点。可在编辑器中移动方块，越界或进入底部出发区的方块在开局时停用。
 @export var obstacles: Node2D
+## 额外参与寻路的静态几何根节点，可拖入带碰撞的 TileMapLayer 或货架。场内有效方块自动加入。
+@export var navigation_sources: Array[Node2D]
 ## 地面商品和飞行中商品的父节点。
 @export var items: Node2D
 ## 显示准备、比赛倒计时和结算状态。
@@ -53,6 +56,7 @@ var rng := RandomNumberGenerator.new()
 var floor_rect: Rect2
 var item_cell: Rect2
 var obstacle_bounds: Array[Rect2] = []
+var navigation := Navigation.new()
 
 
 func _ready() -> void:
@@ -98,14 +102,23 @@ func _ready() -> void:
 			var npc: Npc = NPC_SCENE.instantiate()
 			npc.preference = profiles[contestants.size()]
 			npc.rivals = shoppers
+			npc.navigation = navigation
 			contestants.append(npc)
 			shopper = npc
 		shopper.position = Vector2(floor_rect.position.x + floor_rect.size.x * (index + 0.5) / seats, floor_rect.end.y - 25)
 		shopper.cart.items_parent = items
-		shopper.cart.ground_bounds = floor_rect.grow(-16)
+		shopper.cart.ground_bounds = global_transform * floor_rect.grow(-16)
 		shoppers.append(shopper)
 		if shopper != player:
 			add_child(shopper)
+	var sources: Array[Node2D] = navigation_sources.duplicate()
+	for block: Node2D in obstacles.get_children():
+		if block.visible and not sources.has(block):
+			sources.append(block)
+	var body := contestants[0].body_shape
+	var scale_xy := body.global_transform.get_scale().abs()
+	var cart_radius := (body.shape as CircleShape2D).radius * maxf(scale_xy.x, scale_xy.y)
+	navigation.build(global_transform * floor_rect, cart_radius, sources, contestants[0].collision_mask)
 	camera.make_current()
 	camera.force_update_scroll()
 	camera.reset_smoothing()
@@ -216,7 +229,7 @@ func scatter_products() -> void:
 		cells[selected] = cells[index]
 		var jitter := Vector2(rng.randf_range(-jitter_limit.x, jitter_limit.x), rng.randf_range(-jitter_limit.y, jitter_limit.y))
 		var product := products[rng.randi_range(0, products.size() - 1)]
-		contestants[0].cart.spawn_item(product, cell + jitter - item_cell.get_center())
+		contestants[0].cart.spawn_item(product, to_global(cell + jitter - item_cell.get_center()))
 
 
 func _physics_process(delta: float) -> void:
