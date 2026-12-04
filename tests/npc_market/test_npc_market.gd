@@ -713,7 +713,8 @@ func test_combat(arena: Arena) -> void:
 	var apple := arena.products[0]
 	var rice := arena.products[1]
 	var box: Data = apple.duplicate()
-	box.slots = 8
+	box.length = 4
+	box.width = 2
 	a.position = Vector2(280, 400)
 	b.position = Vector2(310, 400)
 	check(give(a, box), "Accept 8 slots in an empty cart")
@@ -859,7 +860,7 @@ func test_raid_motivation() -> void:
 	many.preference = few.preference.duplicate()
 	var apple := arena.products[0]
 	var pack: Data = apple.duplicate()
-	pack.slots = apple.slots * 2
+	pack.length = apple.length * 2
 	pack.weight = apple.weight * 2
 	pack.price = apple.price * 2
 	give(few, pack)
@@ -901,7 +902,8 @@ func test_raid_opportunities() -> void:
 		"An empty cart without ammo shadows a stocked rival from a safe distance")
 	give(hunter, rice)
 	var oversized: Data = apple.duplicate()
-	oversized.slots = 10
+	oversized.length = 5
+	oversized.width = 2
 	var ground := hunter.cart.spawn_item(oversized, hunter.position)
 	hunter.decide()
 	check(hunter.action == Npc.Action.PATROL, "An incompatible ground product is still stock on the floor")

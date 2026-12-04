@@ -321,9 +321,13 @@ func test_player_capacity() -> void:
 	var player := scene.player
 	var cart := player.cart
 	var box: ItemData = scene.samples[0].duplicate()
-	box.slots = 8
+	box.length = 4
+	box.width = 1
 	var point := player.global_position + Vector2.RIGHT * 35
-	cart.spawn_item(box, point)
+	var product := cart.spawn_item(box, point)
+	check("体积 4 × 1 = 4 格" in product.info.text, "Show the item's length, width and total footprint")
+	box.width = 2
+	check("体积 4 × 2 = 8 格" in product.info.text, "Refresh the footprint when the resource dimensions change")
 	tap(point)
 	check(cart.slot_limit == 9 and cart.used_slots() == 8, "Player starts with a nine-slot cart and can collect an eight-slot box")
 

@@ -23,8 +23,27 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://icon.svg")
 ## 商品重量，单位为千克。该值用作刚体质量，相同推力下越重的商品越难推动。
 @export_range(0.01, 100.0, 0.01, "or_greater") var weight: float = 1.0
 
-## 单件商品占用的购物车格数。测试场景会在商品上方显示此值。
-@export_range(1, 10, 1, "or_greater") var slots: int = 1
+@export_group("购物车占用")
+## 商品在购物车中的长度，单位为格。单件占用格数等于长度乘以宽度。
+@export_range(1, 10, 1, "or_greater", "suffix:格") var length: int = 1:
+	set(value):
+		length = maxi(1, value)
+		emit_changed()
+## 商品在购物车中的宽度，单位为格。例如长 3 格、宽 2 格的商品共占 6 格。
+@export_range(1, 10, 1, "or_greater", "suffix:格") var width: int = 1:
+	set(value):
+		width = maxi(1, value)
+		emit_changed()
+
+## 单件商品占用的总格数，供拾取、换货和容量显示共用。
+var slots: int:
+	get:
+		return length * width
+	set(value):
+		# 旧版资源只保存 slots。读取时按 N × 1 格迁移。
+		if value != length * width:
+			length = value
+			width = 1
 
 
 func savings_cents() -> int:

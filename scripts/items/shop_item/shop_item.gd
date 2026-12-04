@@ -11,13 +11,13 @@ const TARGET_MASK := 1 << 2
 ## 为此商品指定属性资源。拾取、放下和投掷时都会沿用这份数据。
 @export var data: ItemData:
 	set(value):
-		if data and data.changed.is_connected(_update_icon):
-			data.changed.disconnect(_update_icon)
+		if data and data.changed.is_connected(_update_display):
+			data.changed.disconnect(_update_display)
 		data = value
 		if data:
-			data.changed.connect(_update_icon)
+			data.changed.connect(_update_display)
 		if is_node_ready():
-			_update_icon()
+			_update_display()
 
 ## 商品图标，用于判断鼠标是否点中商品，并在投掷时显示抛物线运动。
 @export var icon: Sprite2D
@@ -40,17 +40,18 @@ var ground_bounds := Rect2()
 
 
 func _ready() -> void:
-	_update_icon()
+	_update_display()
 	set_physics_process(false)
 	if Engine.is_editor_hint():
 		return
 	mass = data.weight
-	info.text = "%s  ¥%.2f  省%d%%  %.2f kg  %d格" % [
-		data.item_name, data.price, data.discount_percent, data.weight, data.slots,
-	]
 
 
-func _update_icon() -> void:
+func _update_display() -> void:
+	if info and data:
+		info.text = "%s  ¥%.2f  省%d%%  %.2f kg  体积 %d × %d = %d 格" % [
+			data.item_name, data.price, data.discount_percent, data.weight, data.length, data.width, data.slots,
+		]
 	if not icon:
 		return
 	icon.texture = data.texture if data else null
