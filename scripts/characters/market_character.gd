@@ -9,7 +9,7 @@ const Interaction := preload("res://scripts/characters/shop_interaction/shop_int
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const CRUISE_RESPONSE_SECONDS := 0.12
 
-## 角色图标。NPC 通过图标颜色显示自己的识别色。
+## 老奶与购物车的像素贴图。头顶标记按此节点的可见矩形定位。
 @export var icon: Sprite2D
 ## 角色自带的物品交互组件。空车和车内商品的总重就是这个角色的物理质量。
 @export var cart: Interaction

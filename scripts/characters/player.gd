@@ -104,8 +104,9 @@ func _process(delta: float) -> void:
 		camera.zoom = normal_zoom * lerpf(1.0, pull_zoom, zoom_progress)
 	if charging:
 		update_launch_aim()
+		pull_indicator.scale = Vector2.ONE / get_global_transform_with_canvas().get_scale()
 		var screen_direction := get_canvas_transform().basis_xform(launch_direction).normalized()
 		var screen_tip := screen_direction * (max_pull_length * charge_progress)
-		var tip := get_global_transform_with_canvas().affine_inverse().basis_xform(screen_tip)
+		var tip := pull_indicator.get_global_transform_with_canvas().affine_inverse().basis_xform(screen_tip)
 		pull_indicator.points = PackedVector2Array([Vector2.ZERO, tip])
 	cart.pointer_world_position = pointer_world_position()

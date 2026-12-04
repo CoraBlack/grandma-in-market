@@ -73,6 +73,10 @@ func test_arena_configuration() -> void:
 	for npc in arena.contestants:
 		check(npc.cart.ground_bounds == floor_rect.grow(-16) and floor_rect.has_point(npc.position)
 			and npc.position.y > arena.spawn_area().end.y, "Use the resized entrance and patrol bounds")
+		var caption_rect := npc.caption.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, npc.caption.size)
+		var sprite_rect := npc.icon.get_global_transform_with_canvas() * npc.icon.get_rect()
+		check(caption_rect.size.is_equal_approx(npc.caption.size) and not caption_rect.intersects(sprite_rect),
+			"The overhead camera keeps inventory captions legible and clear of each shopper")
 	check(arena.items.get_child_count() == 87, "Scatter the requested count above the original 60-cell grid")
 	var positions: Array[Vector2] = []
 	for item: Item in arena.items.get_children():
@@ -181,6 +185,8 @@ func test_attack_preferences() -> void:
 	rich_rival.position = shopper.position + Vector2(-120, -27)
 	for npc in [shopper, near_rival, rich_rival]:
 		npc.active = true
+		# Compare target preferences under the same, fixed cost/benefit assumptions.
+		npc.item_stun_base_seconds = 0.4
 	var apple := arena.products[0]
 	var valuable: Data = apple.duplicate()
 	valuable.price = 20
@@ -273,6 +279,7 @@ func test_cart_contacts(with_player: bool) -> void:
 	# Pause decisions and timers. Real bodies continue to collide and coast.
 	a.set_physics_process(false)
 	b.set_physics_process(false)
+	b.ram_min_closing_speed = 180.0
 	var apple := arena.products[0]
 	give(a, apple)
 	check(b.cart.held_items.is_empty() and is_equal_approx(b.mass, b.cart.empty_cart_weight),
@@ -286,7 +293,7 @@ func test_cart_contacts(with_player: bool) -> void:
 	give(b, arena.products[1])
 	await approach(a, b, Vector2(30, 0), 115, 0, 10)
 	check(b.position.x > 430 and a.stun_left == 0, "Low-speed contact pushes the heavier cart without stunning")
-	var radius_sum := 23.0 if with_player else 26.0
+	var radius_sum := (a.get_node("CollisionShape2D").shape as CircleShape2D).radius + (b.get_node("CollisionShape2D").shape as CircleShape2D).radius
 	await approach(a, b, Vector2(32, radius_sum - 1.0), 330, 0, 12)
 	check(b.position.y > 300 + radius_sum - 1.0 and a.stun_left == 0, "Fast grazing contact transfers momentum without a high normal speed")
 	b.ram_min_closing_speed = 600.0

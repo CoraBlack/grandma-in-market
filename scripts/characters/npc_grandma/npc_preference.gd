@@ -3,7 +3,7 @@ extends Resource
 
 ## 头顶标签和结算榜使用的名字。
 @export var nickname := "老奶"
-## 用于角色图标和头顶标签的识别色。
+## 用于头顶标签和指引线的识别色。
 @export var color := Color.WHITE
 
 @export_group("抢货")

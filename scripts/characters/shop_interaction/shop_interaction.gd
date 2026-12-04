@@ -44,7 +44,7 @@ func _physics_process(_delta: float) -> void:
 	if not items_parent:
 		return
 	for item: Item in items_parent.get_children():
-		item.info.visible = item.can_pick_up(global_position, pickup_radius)
+		item.show_pickup_info(item.can_pick_up(global_position, pickup_radius))
 
 
 func spawn_item(data: ItemData, world_position: Vector2) -> Item:

@@ -66,6 +66,20 @@ func can_pick_up(from: Vector2, radius: float) -> bool:
 		and global_position.distance_squared_to(from) <= radius * radius)
 
 
+func show_pickup_info(in_range: bool) -> void:
+	info.visible = in_range
+	if not in_range:
+		return
+	var bounds := icon.get_global_transform_with_canvas() * icon.get_rect()
+	var transform := get_global_transform_with_canvas()
+	info.scale = Vector2.ONE / transform.get_scale()
+	var origin := Vector2(bounds.get_center().x - info.size.x * 0.5, bounds.position.y - info.size.y - 4)
+	var view := get_viewport_rect()
+	if origin.y < view.position.y:
+		origin.y = bounds.end.y + 4
+	info.position = transform.affine_inverse() * origin.clamp(view.position, (view.end - info.size).max(view.position))
+
+
 func contains_point(world_point: Vector2) -> bool:
 	return icon.get_rect().has_point(icon.to_local(world_point))
 

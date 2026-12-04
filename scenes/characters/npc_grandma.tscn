@@ -1,14 +1,11 @@
 [gd_scene format=3 uid="uid://c4xdw5nfmk34m"]
 
 [ext_resource type="Script" uid="uid://b5nbbakf2t132" path="res://scripts/characters/npc_grandma/npc_grandma.gd" id="1_npc"]
-[ext_resource type="PackedScene" path="res://scenes/characters/market_character.tscn" id="2_base"]
+[ext_resource type="PackedScene" uid="uid://bkr52pbhq4jhf" path="res://scenes/characters/market_character.tscn" id="2_base"]
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="4_profile"]
 
 [sub_resource type="Resource" id="Profile"]
 script = ExtResource("4_profile")
-
-[sub_resource type="CircleShape2D" id="BodyShape"]
-radius = 13.0
 
 [node name="NpcGrandma" unique_id=876512255 node_paths=PackedStringArray("caption", "leader") instance=ExtResource("2_base")]
 freeze = true
@@ -17,29 +14,28 @@ script = ExtResource("1_npc")
 preference = SubResource("Profile")
 caption = NodePath("Caption")
 leader = NodePath("Leader")
+attack_cooldown = 4.0
+min_attack_score = 0.4
+dash_distance = 124.0
+dash_seconds = 0.31
+throw_action_seconds = 0.35
 approach_distance = 40.0
 approach_speed = 120.0
 patrol_speed = 100.0
 recovery_seconds = 2.0
 
-[node name="CollisionShape2D" parent="." index="0"]
-shape = SubResource("BodyShape")
-
-[node name="Icon" parent="." index="1"]
-scale = Vector2(0.23, 0.23)
-
-[node name="Interaction" parent="." index="2"]
+[node name="Interaction" parent="." index="2" unique_id=2124568234]
 pickup_radius = 35.0
 show_item_info = false
 
-[node name="Leader" type="Line2D" parent="." unique_id=183923916]
+[node name="Leader" type="Line2D" parent="." index="3" unique_id=183923916]
 z_index = 2
 width = 1.0
 antialiased = true
 
-[node name="Caption" type="Label" parent="." unique_id=1456928851]
+[node name="Caption" type="Label" parent="." index="4" unique_id=1456928851]
 z_index = 3
 theme_override_constants/line_spacing = 0
 theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1

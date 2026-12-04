@@ -11,9 +11,6 @@ zoom_seconds = 0.15
 pull_indicator = NodePath("PullIndicator")
 camera = NodePath("Camera")
 
-[node name="Icon" parent="." index="1" unique_id=1638959115]
-modulate = Color(0.7, 1, 0.84, 1)
-
 [node name="Interaction" parent="." index="2" unique_id=2124568234]
 z_index = 1
 
@@ -27,4 +24,5 @@ end_cap_mode = 2
 antialiased = true
 
 [node name="Camera" type="Camera2D" parent="." index="4" unique_id=164510824]
-zoom = Vector2(2, 2)
+zoom = Vector2(3, 3)
+position_smoothing_enabled = true

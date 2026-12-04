@@ -3,10 +3,11 @@
 [ext_resource type="PackedScene" uid="uid://lft2rs56hs7p" path="res://tests/npc_market/npc_market.tscn" id="1_arena"]
 [ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
 
-[node name="MarketDemo" unique_id=296664273 node_paths=PackedStringArray("camera", "player", "player_status") instance=ExtResource("1_arena")]
+[node name="MarketDemo" unique_id=296664273 node_paths=PackedStringArray("camera", "player", "player_status", "player_marker") instance=ExtResource("1_arena")]
 camera = NodePath("Player/Camera")
 player = NodePath("Player")
 player_status = NodePath("Hud/PlayerStatus")
+player_marker = NodePath("Player/Marker")
 
 [node name="PlayerStatus" type="Label" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="3" unique_id=1306664721]
 offset_left = 160.0
@@ -29,9 +30,6 @@ item_stun_max_seconds = 2.5
 
 [node name="Marker" type="Label" parent="Player" index="5" unique_id=201980182]
 z_index = 4
-offset_left = -18.0
-offset_top = -42.0
-offset_right = 18.0
 theme_override_colors/font_color = Color(0.7, 1, 0.84, 1)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 17

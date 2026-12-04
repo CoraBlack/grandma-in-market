@@ -72,7 +72,6 @@ func _ready() -> void:
 	stun_started.connect(set_action.bind(Action.STUN))
 	stun_ended.connect(_resume_after_stun)
 	recovery_ended.connect(refresh_caption)
-	icon.modulate = preference.color
 	caption.modulate = preference.color
 	leader.default_color = preference.color.darkened(0.25)
 	cart.inventory_changed.connect(refresh_caption)

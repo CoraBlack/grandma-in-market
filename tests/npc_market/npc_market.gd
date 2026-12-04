@@ -40,6 +40,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var player: Player
 ## 试玩时显示玩家的格数、重量、促销价值和眩晕状态。
 @export var player_status: Label
+## 跟随玩家头顶的“你”字标记。镜头变焦时保持屏幕字号。
+@export var player_marker: Label
 
 var contestants: Array[Npc] = []
 var shoppers: Array[MarketCharacter] = []
@@ -93,6 +95,7 @@ func _ready() -> void:
 			add_child(shopper)
 	camera.make_current()
 	camera.force_update_scroll()
+	camera.reset_smoothing()
 	scatter_products()
 	update_player_status()
 	update_clock()
@@ -231,7 +234,6 @@ func finish_round() -> void:
 	results.text = "\n".join(rows)
 	results.show()
 	arrange_captions()
-	set_process(false)
 
 
 func _process(_delta: float) -> void:
@@ -239,21 +241,31 @@ func _process(_delta: float) -> void:
 
 
 func arrange_captions() -> void:
-	var view := visible_field()
-	var bounds := view.grow_individual(0, -60.0 / camera.zoom.y, 0, 0)
+	var view := get_viewport_rect()
+	var bounds := view.grow_individual(0, -76.0, 0, 0)
 	var occupied: Array[Rect2] = []
-	if player:
-		occupied.append(Rect2(player.position - Vector2(18, 41), Vector2(36, 58)))
+	if results.visible:
+		occupied.append(results.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, results.size))
+	for shopper in shoppers:
+		var body := shopper.icon.get_global_transform_with_canvas() * shopper.icon.get_rect()
+		occupied.append(body)
+		if shopper == player and player_marker:
+			var transform := player.get_global_transform_with_canvas()
+			player_marker.scale = Vector2.ONE / transform.get_scale()
+			var top := Vector2(body.get_center().x - player_marker.size.x * 0.5, body.position.y - player_marker.size.y - 4)
+			player_marker.position = transform.affine_inverse() * top
+			occupied.append(Rect2(top, player_marker.size))
 	for npc in contestants:
-		occupied.append(Rect2(npc.position - Vector2(14, 14), Vector2(28, 28)))
-	for npc in contestants:
-		var on_screen := view.has_point(npc.position)
+		var body := npc.icon.get_global_transform_with_canvas() * npc.icon.get_rect()
+		var on_screen := view.intersects(body)
 		npc.caption.visible = on_screen
 		npc.leader.visible = on_screen
 		if not on_screen:
 			continue
+		var transform := npc.get_global_transform_with_canvas()
+		npc.caption.scale = Vector2.ONE / transform.get_scale()
 		var extent := npc.caption.size
-		var above := npc.position - Vector2(extent.x * 0.5, extent.y + 17.0)
+		var above := Vector2(body.get_center().x - extent.x * 0.5, body.position.y - extent.y - 4)
 		var last_origin := (bounds.end - extent).max(bounds.position)
 		var origin := above.clamp(bounds.position, last_origin)
 		var best := origin
@@ -273,10 +285,13 @@ func arrange_captions() -> void:
 					break
 			if lowest_cost < 0.01:
 				break
-		npc.caption.position = best - npc.position
+		npc.caption.position = transform.affine_inverse() * best
 		occupied.append(Rect2(best, extent))
-		var closest := npc.position.clamp(best, best + extent) - npc.position
-		npc.leader.points = PackedVector2Array([closest.normalized() * 14, closest])
+		var end := body.get_center().clamp(best, best + extent)
+		var start := end.clamp(body.position, body.end)
+		npc.leader.scale = npc.caption.scale
+		var to_local_point := npc.leader.get_global_transform_with_canvas().affine_inverse()
+		npc.leader.points = PackedVector2Array([to_local_point * start, to_local_point * end])
 
 
 func _draw() -> void:

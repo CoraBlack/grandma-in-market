@@ -25,10 +25,6 @@ shape = SubResource("ItemShape")
 [node name="Info" type="Label" parent="."]
 visible = false
 z_index = 2
-offset_left = -160.0
-offset_top = -36.0
-offset_right = 160.0
-offset_bottom = -13.0
 mouse_filter = 2
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 14

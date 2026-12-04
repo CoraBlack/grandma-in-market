@@ -49,6 +49,8 @@ func ticks(count: int) -> void:
 
 func test_movement() -> void:
 	var scene: ShopTest = FIXTURE.instantiate()
+	# The synthetic cursor stays exactly over a moving cart between physics frames.
+	scene.player.camera.position_smoothing_enabled = false
 	root.add_child(scene)
 	var player := scene.player
 	await ticks(2)
@@ -116,6 +118,8 @@ func test_movement() -> void:
 	var screen_tip := player.pull_indicator.get_global_transform_with_canvas().basis_xform(tip)
 	check(screen_tip.distance_to(Vector2.DOWN * player.max_pull_length) < 0.02
 		and player.camera.zoom.is_equal_approx(player.normal_zoom * player.pull_zoom), "Full charge caps the indicator and zoom")
+	check(player.pull_indicator.get_global_transform_with_canvas().get_scale().is_equal_approx(Vector2.ONE),
+		"Zoom keeps the authored indicator width in screen pixels")
 	motion(screen(player.position))
 	await ticks(2)
 	check(player.launch_direction.distance_to(Vector2.DOWN) < 0.001, "A centered cursor keeps the last valid aim")
@@ -321,6 +325,10 @@ func run_tests() -> void:
 	await physics_frame
 	await physics_frame
 	check(apple.info.visible and not rice.info.visible, "Show information up to and including 64 px")
+	var info_rect := apple.info.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, apple.info.size)
+	var item_rect := apple.icon.get_global_transform_with_canvas() * apple.icon.get_rect()
+	check(info_rect.size.is_equal_approx(apple.info.size) and info_rect.end.y <= item_rect.position.y,
+		"Pickup information stays above the sprite at its screen font size")
 	tap(rice.global_position)
 	tap(origin + Vector2(0, 30))
 	await ticks(2)

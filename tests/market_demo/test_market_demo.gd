@@ -42,8 +42,16 @@ func run_tests() -> void:
 	check(arena.items.get_child_count() == arena.product_count, "Scatter the configured goods")
 	check(root.get_camera_2d() == player.camera and player.is_ancestor_of(player.camera), "Use the player's own camera")
 	check(arena.visible_field().get_center().distance_to(player.global_position) < 1.0, "Center the countdown on the player")
+	var sprite_size := player.icon.texture.get_size()
+	check(sprite_size == Vector2(32, 32), "Use the 32 px granny artwork")
+	var player_rect := player.icon.get_global_transform_with_canvas() * player.icon.get_rect()
+	var marker_rect := arena.player_marker.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, arena.player_marker.size)
+	check(marker_rect.size.is_equal_approx(arena.player_marker.size) and marker_rect.end.y <= player_rect.position.y,
+		"The player marker sits above the artwork at its screen font size")
 	var entries: Array[Vector2] = []
 	for shopper in arena.shoppers:
+		check(shopper.icon.texture == player.icon.texture and shopper.icon.scale == Vector2.ONE,
+			"Every shopper draws the same sprite at native pixel size")
 		check(shopper.freeze and arena.floor_rect.has_point(shopper.position) and shopper.position not in entries,
 			"Each cart waits in its own starting slot behind the walls")
 		entries.append(shopper.position)
@@ -84,7 +92,9 @@ func run_tests() -> void:
 	for tick in 12:
 		await physics_frame
 	check(player.position.y > start.y and arena.floor_rect.has_point(player.position), "An outward launch stops at the bottom wall")
-	check(arena.visible_field().get_center().distance_to(player.global_position) < 1.0
+	var camera_center := arena.visible_field().get_center()
+	check(player.camera.get_target_position().distance_to(player.global_position) < 1.0
+		and camera_center.distance_to(player.global_position) < start.distance_to(player.global_position)
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Follow the moving cart and restore zoom after release")
 	tap(player.get_canvas_transform() * apple.global_position)
 	check(player.cart.used_slots() == 1 and "1/9" in arena.player_status.text, "Pick up an item after launching and update the HUD")
