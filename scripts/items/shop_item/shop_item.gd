@@ -5,7 +5,7 @@ const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const THROW_DISTANCE := 160.0
 const THROW_HEIGHT := 36.0
 const FLIGHT_SECONDS := 0.45
-## NPC bodies occupy physics layer 3. The other layers contain the floor items and walls.
+## 玩家与 NPC 购物车共用第 3 物理层，飞行商品只检测这一层。
 const TARGET_MASK := 1 << 2
 
 ## 为此商品指定属性资源。拾取、放下和投掷时都会沿用这份数据。

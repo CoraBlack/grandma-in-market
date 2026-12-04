@@ -3,6 +3,8 @@ extends SceneTree
 const ARENA := preload("npc_market.tscn")
 const Arena := preload("npc_market.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
+const Character := preload("res://scripts/characters/market_character.gd")
+const SHOP := preload("res://tests/shop_interactive/shop_interactive.tscn")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const Data := preload("res://scripts/items/shop_item/shop_item_data.gd")
 
@@ -41,6 +43,8 @@ func round_is_consistent(arena: Arena) -> bool:
 		if not item.is_queued_for_deletion():
 			total += 1
 	for npc in arena.contestants:
+		if not arena.floor_rect.has_point(npc.global_position):
+			return false
 		total += npc.cart.held_items.size()
 		var counts := {}
 		var weight := npc.cart.empty_cart_weight
@@ -52,7 +56,7 @@ func round_is_consistent(arena: Arena) -> bool:
 		for item_name in counts:
 			if not ("%s×%d" % [item_name, counts[item_name]]) in npc.caption.text:
 				return false
-		if slots > 9 or not ("%d/9格 · 总重 %.2f kg" % [slots, weight]) in npc.caption.text:
+		if not is_equal_approx(weight, npc.mass) or slots > 9 or not ("%d/9格 · 总重 %.2f kg" % [slots, weight]) in npc.caption.text:
 			return false
 	return total == arena.product_count
 
@@ -93,8 +97,46 @@ func test_arena_configuration() -> void:
 	arena.free()
 
 
-func give(npc: Npc, product: Data) -> bool:
+func give(npc: Character, product: Data) -> bool:
 	return npc.cart.try_pick_up(npc.cart.spawn_item(product, npc.global_position))
+
+
+func test_pickup_approach(start_near: bool) -> void:
+	var arena := make_arena(19, Vector2i(1112, 542), 0)
+	arena.set_physics_process(false)
+	var npc := arena.contestants[0]
+	var start := npc.global_position
+	var distance := 470.0
+	if start_near:
+		give(npc, arena.products[1])
+		distance = npc.cart.pickup_radius + 0.5 * npc.approach_distance
+	var item := npc.cart.spawn_item(arena.products[0], start + Vector2.UP * distance)
+	var initial_count := npc.cart.held_items.size()
+	var fine_speed := npc.approach_speed * npc.cart.empty_cart_weight / npc.mass
+	npc.active = true
+	var peak_speed := 0.0
+	var near_ticks := 0
+	var near_peak := 0.0
+	for tick in 360:
+		await physics_frame
+		if npc.cart.held_items.size() > initial_count:
+			break
+		if start_near and tick == 3:
+			item.linear_velocity = Vector2.RIGHT * 360.0
+		var speed := npc.linear_velocity.length()
+		peak_speed = maxf(speed, peak_speed)
+		if npc.global_position.distance_to(item.global_position) <= npc.cart.pickup_radius + 0.5 * npc.approach_distance:
+			near_ticks += 1
+			near_peak = maxf(near_peak, speed)
+	check(npc.cart.held_items.size() == initial_count + 1 and npc.cart.held_items.back() == arena.products[0],
+		"Reach the item and pick it up during the approach")
+	check(near_ticks >= 3 and near_peak <= fine_speed + 1.0, "Spend the final approach at the load-adjusted fine speed")
+	if start_near:
+		check(peak_speed <= fine_speed + 1.0 and npc.position.x > start.x + 10.0,
+			"Start nearby in fine approach and steer toward a displaced product")
+	else:
+		check(peak_speed >= npc.sprint_speed * 0.8, "Sprint toward a distant product before slowing to pick it up")
+	arena.free()
 
 
 func test_attack_preferences() -> void:
@@ -139,7 +181,7 @@ func test_attack_preferences() -> void:
 	check(shopper.action == Npc.Action.DASH and shopper.best_target == near_rival,
 		"An eager rammer can pass up a pickup for the closer cart")
 	check(is_equal_approx(shopper.cooldown, shopper.attack_cooldown), "Ram uses the configured attack interval")
-	shopper.end_dash()
+	shopper.set_action(Npc.Action.WAIT)
 	shopper.decide()
 	check(shopper.action == Npc.Action.PICK, "Shop during attack cooldown")
 	shopper.cooldown = 0
@@ -147,7 +189,7 @@ func test_attack_preferences() -> void:
 	shopper.decide()
 	check(shopper.action == Npc.Action.DASH and shopper.best_target == rich_rival,
 		"Value preference redirects the ram to the more valuable cart")
-	shopper.end_dash()
+	shopper.set_action(Npc.Action.WAIT)
 	preference.ram_bias = 0
 	preference.throw_bias = 1
 	shopper.decide()
@@ -157,6 +199,113 @@ func test_attack_preferences() -> void:
 	check(shopper.action == Npc.Action.THROW and shopper.best_target == rich_rival and shopper.cart.held_items.is_empty(),
 		"Value preference also selects the more valuable target for an actual throw")
 	check(is_equal_approx(shopper.cooldown, shopper.attack_cooldown), "Throw uses the same configured attack interval")
+	arena.free()
+
+
+func approach(a: Character, b: Character, separation: Vector2, a_speed: float, b_speed: float, ticks: int) -> void:
+	a.global_position = Vector2(400, 300)
+	b.global_position = a.global_position + separation
+	a.linear_velocity = Vector2.ZERO
+	b.linear_velocity = Vector2.ZERO
+	await physics_frame
+	await physics_frame
+	a.linear_velocity = Vector2.RIGHT * a_speed
+	b.linear_velocity = Vector2.RIGHT * b_speed
+	for tick in ticks:
+		await physics_frame
+
+
+func test_cart_contacts(with_player: bool) -> void:
+	var arena := make_arena(18, Vector2i(1112, 542), 0)
+	arena.set_physics_process(false)
+	var a: Character = arena.contestants[0]
+	var b := arena.contestants[1]
+	if with_player:
+		var shop := SHOP.instantiate()
+		shop.player.position = Vector2(400, 300)
+		arena.add_child(shop)
+		a = shop.player
+	else:
+		arena.contestants[0].active = true
+	b.active = true
+	# Pause decisions and timers. Real bodies continue to collide and coast.
+	a.set_physics_process(false)
+	b.set_physics_process(false)
+	var apple := arena.products[0]
+	give(a, apple)
+	check(b.cart.held_items.is_empty() and is_equal_approx(b.mass, b.cart.empty_cart_weight),
+		"Loading one character leaves the other character's inventory and mass independent")
+	give(b, apple)
+	await approach(a, b, Vector2(48, 0), 230, -230, 10)
+	check(a.stun_left == 0 and b.stun_left == 0 and a.linear_velocity.x < 0 and b.linear_velocity.x > 0,
+		"Equal-weight head-on impact separates both carts without a stun")
+	check(a.cart.held_items == [apple] and b.cart.held_items == [apple], "Equal carts keep their cargo")
+
+	give(b, arena.products[1])
+	await approach(a, b, Vector2(30, 0), 115, 0, 10)
+	check(b.position.x > 430 and a.stun_left == 0, "Low-speed contact pushes the heavier cart without stunning")
+	var radius_sum := 23.0 if with_player else 26.0
+	await approach(a, b, Vector2(32, radius_sum - 1.0), 330, 0, 12)
+	check(b.position.y > 300 + radius_sum - 1.0 and a.stun_left == 0, "Fast grazing contact transfers momentum without a high normal speed")
+	if with_player:
+		# Hold a real pull through a rear-end collision.
+		var pointer := InputEventMouseButton.new()
+		pointer.button_index = MOUSE_BUTTON_LEFT
+		pointer.pressed = true
+		pointer.position = a.get_global_transform_with_canvas().origin
+		root.push_input(pointer, true)
+		var drag := InputEventMouseMotion.new()
+		drag.position = pointer.position + Vector2(100, 0)
+		root.push_input(drag, true)
+		a.set_physics_process(true)
+		for tick in 25:
+			await physics_frame
+		check(a.pull_indicator.visible, "Player is pulling before impact")
+		a.set_physics_process(false)
+	await approach(a, b, Vector2(40, 0), 400, 65, 12)
+	check(a.stun_left > 0 and b.stun_left == 0 and a.cart.held_items.is_empty() and b.cart.held_items.size() == 2,
+		"A high closing speed in a rear-end collision stuns only the lighter cart, even outside an attack")
+	if with_player:
+		for tick in 12:
+			await physics_frame
+		check(not a.pull_indicator.visible and a.camera.zoom.is_equal_approx(Vector2.ONE), "Player stun cancels the pull and restores zoom")
+	# Repeat the physical impact during the lighter character's recovery window.
+	a.stun_left = 0
+	a.recovery_left = 1.0
+	give(a, apple)
+	await approach(a, b, Vector2(55, 0), 250, -250, 12)
+	check(a.stun_left == 0 and a.cart.held_items == [apple], "A protected cart keeps its cargo through another physical impact")
+	a.recovery_left = 0.0
+	await approach(a, b, Vector2(55, 0), 250, -250, 12)
+	check(a.stun_left > 0 and a.cart.held_items.is_empty(), "Lighter cart spills again after protection expires")
+	arena.free()
+
+
+func test_attack_launch() -> void:
+	var arena := make_arena(11, Vector2i(1112, 542), 0)
+	var a := arena.contestants[0]
+	var b := arena.contestants[1]
+	a.position = Vector2(300, 300)
+	b.position = Vector2(365, 300)
+	a.active = true
+	b.active = true
+	a.set_physics_process(false)
+	b.set_physics_process(false)
+	give(a, arena.products[1])
+	give(b, arena.products[0])
+	a.preference = a.preference.duplicate()
+	a.preference.aggression = 1.0
+	a.preference.ram_bias = 1.0
+	a.preference.ram_margin = 0.0
+	a.preference.throw_bias = 0.0
+	await physics_frame
+	await physics_frame
+	a.decide()
+	check(a.action == Npc.Action.DASH, "AI chooses an attack launch against the loaded rival")
+	for tick in 16:
+		await physics_frame
+	check(b.stun_left > 0 and b.cart.held_items.is_empty() and is_equal_approx(b.mass, b.cart.empty_cart_weight),
+		"An actual AI dash hits the lighter cart and spilling restores its empty mass")
 	arena.free()
 
 
@@ -175,28 +324,19 @@ func test_combat(arena: Arena) -> void:
 	a.position = Vector2(280, 400)
 	b.position = Vector2(310, 400)
 	check(give(a, box), "Accept 8 slots in an empty cart")
-	check(not give(a, rice), "Refuse 8 + 2")
+	var rejected := a.cart.spawn_item(rice, a.global_position)
+	var loaded_mass := a.mass
+	check(not a.cart.try_pick_up(rejected) and not rejected.is_queued_for_deletion() and rejected.visible
+		and a.cart.held_items == [box] and a.mass == loaded_mass, "Refuse 8 + 2 without consuming the goods or changing cart mass")
 	var last := a.cart.spawn_item(apple, a.global_position)
 	check(a.cart.try_pick_up(last) and not b.cart.try_pick_up(last), "Allow 8 + 1 and only one claimant")
 	check(a.cart.used_slots() == 9 and "苹果×2" in a.caption.text and "5.50 kg" in a.caption.text, "Pickup updates head label")
+	var thrown_apple := a.cart.throw_last(Vector2.UP)
+	check(thrown_apple.data == apple and a.cart.used_slots() == 8 and give(a, apple) and a.cart.used_slots() == 9,
+		"Throwing from a full NPC cart frees a slot for a new pickup")
 	a.cart.spill_all()
 	check("空车" in a.caption.text and "5.00 kg" in a.caption.text, "Spill updates head label")
 	check(give(a, rice) and give(b, apple), "Prepare unequal carts")
-	a.begin_dash(Vector2.RIGHT)
-	a.resolve_ram(b)
-	check(b.action == Npc.Action.STUN and b.cart.held_items.is_empty() and a.cart.held_items == [rice], "Heavier attacker wins")
-	b.set_action(Npc.Action.WAIT)
-	check(give(b, apple), "Restock lighter attacker")
-	b.begin_dash(Vector2.LEFT)
-	b.resolve_ram(a)
-	check(b.action == Npc.Action.STUN and b.cart.held_items.is_empty() and a.cart.held_items == [rice], "Lighter attacker spills itself")
-	b.set_action(Npc.Action.WAIT)
-	check(give(b, rice), "Prepare equal carts")
-	a.begin_dash(Vector2.RIGHT)
-	a.resolve_ram(b)
-	check(a.action != Npc.Action.STUN and b.action != Npc.Action.STUN and a.shove_velocity.dot(b.shove_velocity) < 0, "Equal carts repel")
-	check(a.cart.held_items == [rice] and b.cart.held_items == [rice], "Equal carts preserve cargo")
-
 	# The projectile follows its configured directional arc, ignoring the thrower.
 	a.position = Vector2(320, 270)
 	b.position = Vector2(400, 234)
@@ -210,10 +350,8 @@ func test_combat(arena: Arena) -> void:
 	check(b.action == Npc.Action.STUN and b.cart.held_items.is_empty(), "Actual flight hits and spills the opponent")
 	check(not thrown.in_flight and thrown.can_pick_up(thrown.position, 1), "The projectile lands and can be picked up")
 	check(a.action != Npc.Action.STUN and a.cart.held_items == [rice], "The thrower is excluded")
-	check(is_equal_approx(b.lock_left, Npc.stun_seconds(apple.weight)) and Npc.stun_seconds(rice.weight) > b.lock_left, "Stun duration uses projectile weight")
+	check(is_equal_approx(b.stun_left, Npc.stun_seconds(apple.weight)) and Npc.stun_seconds(rice.weight) > b.stun_left, "Stun duration uses projectile weight")
 	# A zero preference disables that action, even when an opponent is in range.
-	b.set_action(Npc.Action.WAIT)
-	give(b, apple)
 	a.preference = a.preference.duplicate()
 	a.preference.ram_bias = 0
 	a.preference.throw_bias = 0
@@ -221,43 +359,27 @@ func test_combat(arena: Arena) -> void:
 	a.decide()
 	check(a.action == Npc.Action.PICK and a.target is Item, "Zero attack biases still allow shopping")
 
-	# Use a clear lane to check that a physical dash actually reaches the ram resolver.
-	a.position = Vector2(200, 535)
-	b.position = Vector2(275, 535)
-	await physics_frame
-	await physics_frame
-	a.begin_dash(Vector2.RIGHT)
-	for tick in 16:
-		await physics_frame
-		if a.action == Npc.Action.DASH:
-			a.advance_dash(1.0 / 60.0)
-	check(a.position.x > 200 and b.action == Npc.Action.STUN and b.cart.held_items.is_empty(), "Dash contact stuns and spills exactly the losing cart")
 
 
 func test_recovery(arena: Arena) -> void:
 	var attacker := arena.contestants[0]
 	var victim := arena.contestants[1]
 	var rice := arena.products[1]
-	# The physical ram at the end of the combat fixture left the victim stunned.
 	attacker.position = Vector2(600, 540)
 	victim.position = Vector2(640, 540)
 	victim.set_physics_process(true)
-	var stun_time := victim.lock_left
-	for tick in 20:
+	var stun_time := victim.stun_left
+	for tick in 8:
 		await physics_frame
 	victim.hit_by_item(rice)
-	attacker.begin_dash(Vector2.RIGHT)
-	attacker.resolve_ram(victim)
-	check(victim.action == Npc.Action.STUN and victim.lock_left < stun_time - 0.2, "Neither another ram nor a projectile refreshes an existing stun")
-	for tick in 45:
+	check(victim.action == Npc.Action.STUN and victim.stun_left < stun_time - 0.05, "A projectile cannot refresh an existing stun")
+	for tick in ceili(stun_time * Engine.physics_ticks_per_second):
 		await physics_frame
 	check(victim.recovery_left > 0 and victim.action == Npc.Action.RETREAT, "Protection starts on waking and the crowded victim moves away")
 	var wake_position := victim.position
 	check(give(victim, arena.products[0]), "Can collect goods during recovery")
 	victim.hit_by_item(rice)
-	attacker.begin_dash(Vector2.RIGHT)
-	attacker.resolve_ram(victim)
-	check(victim.action != Npc.Action.STUN and not victim.cart.held_items.is_empty(), "Recovery blocks both attack types and retains cargo")
+	check(victim.action != Npc.Action.STUN and not victim.cart.held_items.is_empty(), "Recovery blocks hits and retains cargo")
 	for tick in 30:
 		await physics_frame
 	check(victim.position.distance_to(wake_position) > 20, "Recovering shopper actually leaves the clash")
@@ -275,6 +397,7 @@ func test_opportunistic_combat(arena: Arena) -> void:
 	attacker.preference.throw_bias = 0.0
 	attacker.cooldown = 0
 	rival.set_physics_process(false)
+	rival.stun_left = 0.0
 	rival.set_action(Npc.Action.WAIT)
 	give(rival, arena.products[0])
 	attacker.position = Vector2(250, 350)
@@ -321,7 +444,12 @@ func test_patrol() -> void:
 
 func run_tests() -> void:
 	test_arena_configuration()
+	await test_pickup_approach(false)
+	await test_pickup_approach(true)
+	await test_cart_contacts(false)
+	await test_cart_contacts(true)
 	test_attack_preferences()
+	await test_attack_launch()
 	var lab := make_arena(851)
 	var layout := spawn_signature(lab)
 	await test_combat(lab)
@@ -346,6 +474,10 @@ func run_tests() -> void:
 	for tick in 3:
 		await physics_frame
 	check(arena.phase == Arena.Phase.SHOPPING and arena.remaining > 59.9, "Begin a full sixty-second round")
+	for index in entry.size():
+		var npc := arena.contestants[index]
+		check(not npc.freeze and npc.position.distance_to(entry[index]) < npc.launch_speed * 3.0 / Engine.physics_ticks_per_second,
+			"Release the cart at its entrance position without a phantom collision")
 	var seen := {}
 	var consistent := true
 	var last_positions: Array[Vector2] = []
@@ -377,8 +509,14 @@ func run_tests() -> void:
 				rank += 1
 		check(("%d　%s　¥%.2f" % [rank, npc.preference.nickname, npc.cart.savings_cents() / 100.0]) in arena.results.text, "Rank by current cargo, sharing ties")
 	var final_goods := spawn_signature(arena)
+	var final_positions: Array[Vector2] = []
+	for npc in arena.contestants:
+		final_positions.append(npc.position)
+		check(npc.freeze, "Closing freezes every cart body")
 	for tick in 15:
 		await physics_frame
+	for i in final_positions.size():
+		check(arena.contestants[i].position == final_positions[i], "Carts stay at their final positions")
 	check(final_goods == spawn_signature(arena), "Freeze the field at closing")
 	if failures == 0:
 		print("npc_market: seven shoppers, combat fixtures and a full 60-second round passed")

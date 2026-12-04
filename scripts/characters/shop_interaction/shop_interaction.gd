@@ -41,6 +41,8 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if not items_parent:
+		return
 	for item: Item in items_parent.get_children():
 		item.info.visible = item.can_pick_up(global_position, pickup_radius)
 
@@ -54,6 +56,8 @@ func spawn_item(data: ItemData, world_position: Vector2) -> Item:
 
 
 func try_pick_up_at(world_position: Vector2) -> bool:
+	if not items_parent:
+		return false
 	# Overlapping icons are drawn in sibling order. Pick the topmost one.
 	for index in range(items_parent.get_child_count() - 1, -1, -1):
 		var item: Item = items_parent.get_child(index)

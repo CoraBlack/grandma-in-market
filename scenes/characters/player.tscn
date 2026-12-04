@@ -1,8 +1,27 @@
 [gd_scene format=3 uid="uid://hl86b12onv1u"]
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_cnnqd"]
+[ext_resource type="Script" uid="uid://cxu4vt8nnd6h4" path="res://scripts/characters/player.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/characters/market_character.tscn" id="2_base"]
 
-[node name="Player" type="CharacterBody2D" unique_id=27872511]
+[node name="Player" unique_id=27872511 node_paths=PackedStringArray("pull_indicator", "camera") instance=ExtResource("2_base")]
+script = ExtResource("1_player")
+hold_seconds = 0.09999999999999999
+pull_indicator = NodePath("PullIndicator")
+camera = NodePath("Camera")
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=629385856]
-shape = SubResource("CircleShape2D_cnnqd")
+[node name="Icon" parent="." index="1"]
+modulate = Color(0.7, 1, 0.84, 1)
+
+[node name="Interaction" parent="." index="2"]
+z_index = 1
+
+[node name="PullIndicator" type="Line2D" parent="." unique_id=618976233]
+visible = false
+z_index = 2
+width = 5.0
+default_color = Color(1, 0.78, 0.32, 1)
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="Camera" type="Camera2D" parent="." unique_id=164510824]

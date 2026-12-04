@@ -1,49 +1,45 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://c4xdw5nfmk34m"]
 
-[ext_resource type="Script" path="res://scripts/characters/npc_grandma/npc_grandma.gd" id="1_npc"]
-[ext_resource type="Script" path="res://scripts/characters/shop_interaction/shop_interaction.gd" id="2_cart"]
-[ext_resource type="Texture2D" path="res://icon.svg" id="3_icon"]
-[ext_resource type="Script" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="4_profile"]
-
-[sub_resource type="CircleShape2D" id="BodyShape"]
-radius = 13.0
+[ext_resource type="Script" uid="uid://b5nbbakf2t132" path="res://scripts/characters/npc_grandma/npc_grandma.gd" id="1_npc"]
+[ext_resource type="PackedScene" path="res://scenes/characters/market_character.tscn" id="2_base"]
+[ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="4_profile"]
 
 [sub_resource type="Resource" id="Profile"]
 script = ExtResource("4_profile")
 
-[node name="NpcGrandma" type="CharacterBody2D" node_paths=PackedStringArray("cart", "icon", "caption", "leader")]
-collision_layer = 4
-collision_mask = 7
-motion_mode = 1
+[sub_resource type="CircleShape2D" id="BodyShape"]
+radius = 13.0
+
+[node name="NpcGrandma" unique_id=876512255 node_paths=PackedStringArray("caption", "leader") instance=ExtResource("2_base")]
+freeze = true
+freeze_mode = 1
 script = ExtResource("1_npc")
 preference = SubResource("Profile")
-cart = NodePath("Cart")
-icon = NodePath("Icon")
 caption = NodePath("Caption")
 leader = NodePath("Leader")
+approach_distance = 40.0
+approach_speed = 120.0
+patrol_speed = 100.0
+recovery_seconds = 2.0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+[node name="CollisionShape2D" parent="." index="0"]
 shape = SubResource("BodyShape")
 
-[node name="Icon" type="Sprite2D" parent="."]
-texture = ExtResource("3_icon")
+[node name="Icon" parent="." index="1"]
 scale = Vector2(0.23, 0.23)
 
-[node name="Cart" type="Node2D" parent="."]
-script = ExtResource("2_cart")
-slot_limit = 9
-show_item_info = false
+[node name="Interaction" parent="." index="2"]
 pickup_radius = 35.0
+show_item_info = false
 
-[node name="Leader" type="Line2D" parent="."]
+[node name="Leader" type="Line2D" parent="." unique_id=183923916]
 z_index = 2
 width = 1.0
 antialiased = true
 
-[node name="Caption" type="Label" parent="."]
+[node name="Caption" type="Label" parent="." unique_id=1456928851]
 z_index = 3
-mouse_filter = 2
-horizontal_alignment = 1
-theme_override_constants/outline_size = 4
 theme_override_constants/line_spacing = 0
+theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 13
+horizontal_alignment = 1

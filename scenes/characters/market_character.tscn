@@ -1,0 +1,32 @@
+[gd_scene format=3 uid="uid://bkr52pbhq4jhf"]
+
+[ext_resource type="Script" uid="uid://cxu4iy2lslsq3" path="res://scripts/characters/market_character.gd" id="1_character"]
+[ext_resource type="Texture2D" uid="uid://bbgei47my5ai7" path="res://icon.svg" id="2_icon"]
+[ext_resource type="Script" uid="uid://buge7uamedn6o" path="res://scripts/characters/shop_interaction/shop_interaction.gd" id="3_interaction"]
+
+[sub_resource type="CircleShape2D" id="BodyShape"]
+
+[node name="MarketCharacter" type="RigidBody2D" node_paths=PackedStringArray("icon", "cart")]
+collision_layer = 4
+collision_mask = 7
+gravity_scale = 0.0
+can_sleep = false
+lock_rotation = true
+continuous_cd = 2
+max_contacts_reported = 24
+linear_damp_mode = 1
+script = ExtResource("1_character")
+icon = NodePath("Icon")
+cart = NodePath("Interaction")
+deceleration = 200.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=629385856]
+shape = SubResource("BodyShape")
+
+[node name="Icon" type="Sprite2D" parent="." unique_id=1638959115]
+scale = Vector2(0.24, 0.24)
+texture = ExtResource("2_icon")
+
+[node name="Interaction" type="Node2D" parent="." unique_id=2124568234]
+script = ExtResource("3_interaction")
+slot_limit = 9

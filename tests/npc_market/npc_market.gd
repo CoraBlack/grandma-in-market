@@ -158,7 +158,6 @@ func finish_round() -> void:
 	set_physics_process(false)
 	for npc in contestants:
 		npc.active = false
-		npc.velocity = Vector2.ZERO
 		npc.set_action(Npc.Action.DONE)
 	for item: Item in items.get_children():
 		item.freeze = true

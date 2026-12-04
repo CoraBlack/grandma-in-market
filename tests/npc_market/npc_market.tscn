@@ -27,7 +27,7 @@ corner_radius_bottom_left = 8
 [node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "items", "clock_label", "results", "camera")]
 script = ExtResource("1_market")
 arena_size = Vector2i(1920, 1080)
-product_count = 35
+product_count = 25
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
 products = Array[ExtResource("3_item")]([ExtResource("apple"), ExtResource("rice")])
 perimeter = NodePath("Walls/Perimeter")

@@ -7,6 +7,7 @@
 size = Vector2(22, 22)
 
 [node name="ShopItem" type="RigidBody2D" node_paths=PackedStringArray("icon", "info", "collision_shape")]
+collision_mask = 5
 gravity_scale = 0.0
 linear_damp = 6.0
 lock_rotation = true
