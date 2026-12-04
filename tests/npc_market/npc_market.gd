@@ -9,7 +9,7 @@ const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
 const FLOOR_ORIGIN := Vector2(20, 84)
 const BOTTOM_MARGIN := 22.0
 const ENTRY_DEPTH := 57.0
-const ITEM_PITCH := 24.0 # 22 px collision shape plus a small gap.
+const ITEM_GAP := 2.0
 const SHOPPERS := 7
 const ROUND_SECONDS := 60.0
 enum Phase { READY, SHOPPING, FINISHED }
@@ -49,10 +49,19 @@ var phase := Phase.READY
 var remaining := 3.0
 var rng := RandomNumberGenerator.new()
 var floor_rect: Rect2
+var item_cell: Rect2
 
 
 func _ready() -> void:
 	floor_rect = Rect2(FLOOR_ORIGIN, Vector2(arena_size))
+	var sample: Item = MarketCharacter.Interaction.ITEM_SCENE.instantiate()
+	var collider := sample.collision_shape
+	if collider and collider.shape:
+		# 每个网格单元在商品碰撞边界的四周各留半份间距。
+		var footprint := collider.global_transform * collider.shape.get_rect()
+		footprint.position -= sample.position
+		item_cell = footprint.grow(ITEM_GAP * 0.5)
+	sample.free()
 	var issue := setup_error()
 	if not issue.is_empty():
 		clock_label.text = issue
@@ -121,11 +130,17 @@ func spawn_area() -> Rect2:
 	return area
 
 
+func scatter_grid_limits() -> Vector2i:
+	return Vector2i((spawn_area().size / item_cell.size).floor())
+
+
 func setup_error() -> String:
 	var minimum_width := (SHOPPERS + int(player != null)) * 32
 	if arena_size.x < minimum_width or arena_size.y < 128:
 		return "场地至少需要 %d × 128 像素" % minimum_width
-	var limits := Vector2i((spawn_area().size / ITEM_PITCH).floor())
+	if not item_cell.has_area():
+		return "请为商品场景设置有效的碰撞形状"
+	var limits := scatter_grid_limits()
 	if product_count < 0 or product_count > limits.x * limits.y:
 		return "此场地可放置 0～%d 件商品，请调整数量或场地尺寸" % (limits.x * limits.y)
 	if profiles.size() != SHOPPERS or profiles.has(null):
@@ -139,13 +154,13 @@ func scatter_products() -> void:
 	if product_count == 0:
 		return
 	var area := spawn_area()
-	var limits := Vector2i((area.size / ITEM_PITCH).floor())
+	var limits := scatter_grid_limits()
 	var candidates := mini(product_count * 3, limits.x * limits.y)
 	var min_columns := ceili(float(candidates) / limits.y)
 	var columns := clampi(roundi(sqrt(candidates * area.size.aspect())), min_columns, mini(candidates, limits.x))
 	var rows := ceili(float(candidates) / columns)
 	var cell_size := area.size / Vector2(columns, rows)
-	var jitter_limit := (cell_size * 0.25).min((cell_size - Vector2.ONE * ITEM_PITCH) * 0.5)
+	var jitter_limit := (cell_size * 0.25).min((cell_size - item_cell.size) * 0.5)
 	var cells: Array[Vector2] = []
 	for row in rows:
 		for column in columns:
@@ -156,7 +171,7 @@ func scatter_products() -> void:
 		cells[selected] = cells[index]
 		var jitter := Vector2(rng.randf_range(-jitter_limit.x, jitter_limit.x), rng.randf_range(-jitter_limit.y, jitter_limit.y))
 		var product := products[rng.randi_range(0, products.size() - 1)]
-		contestants[0].cart.spawn_item(product, cell + jitter)
+		contestants[0].cart.spawn_item(product, cell + jitter - item_cell.get_center())
 
 
 func _physics_process(delta: float) -> void:

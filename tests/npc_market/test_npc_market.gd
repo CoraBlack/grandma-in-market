@@ -6,7 +6,7 @@ const ARENA := preload("npc_market.tscn")
 const Arena := preload("npc_market.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const Character := preload("res://scripts/characters/market_character.gd")
-const SHOP := preload("res://tests/shop_interactive/shop_interactive.tscn")
+const PLAYER := preload("res://scenes/characters/player.tscn")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const Data := preload("res://scripts/items/shop_item/shop_item_data.gd")
 
@@ -63,6 +63,35 @@ func round_is_consistent(arena: Arena) -> bool:
 	return total == arena.product_count
 
 
+func check_item_spacing(arena: Arena) -> void:
+	var occupied: Array[Rect2] = []
+	for item: Item in arena.items.get_children():
+		var collider := item.collision_shape
+		var bounds := collider.global_transform * collider.shape.get_rect()
+		check(arena.spawn_area().encloses(bounds), "Keep the actual product collider inside the scatter area")
+		for other in occupied:
+			# Allow for rounding when two colliders are exactly two pixels apart.
+			check(not bounds.grow(2.0 - 0.0001).intersects(other), "Leave two pixels between product colliders")
+		occupied.append(bounds)
+
+
+func check_full_scatter_grid(collider_size: Vector2) -> void:
+	var arena := make_arena(23, Vector2i(224, 128), 0)
+	var area := arena.spawn_area()
+	var columns := floori(area.size.x / (collider_size.x + 2.0))
+	var rows := floori(area.size.y / (collider_size.y + 2.0))
+	arena.product_count = columns * rows
+	var issue := arena.setup_error()
+	check(issue.is_empty(), "Accept a field filled exactly to capacity")
+	if issue.is_empty():
+		arena.scatter_products()
+		check(arena.items.get_child_count() == columns * rows, "Fill every available cell")
+		check_item_spacing(arena)
+	arena.product_count += 1
+	check(not arena.setup_error().is_empty(), "Reject one product beyond capacity")
+	arena.free()
+
+
 func test_arena_configuration() -> void:
 	var arena := make_arena(23, Vector2i(820, 400), 87)
 	var floor_rect := Rect2(Arena.FLOOR_ORIGIN, Vector2(820, 400))
@@ -78,14 +107,7 @@ func test_arena_configuration() -> void:
 		check(caption_rect.size.is_equal_approx(npc.caption.size) and not caption_rect.intersects(sprite_rect),
 			"The overhead camera keeps inventory captions legible and clear of each shopper")
 	check(arena.items.get_child_count() == 87, "Scatter the requested count above the original 60-cell grid")
-	var positions: Array[Vector2] = []
-	for item: Item in arena.items.get_children():
-		var bounds := Rect2(item.position - Vector2(11, 11), Vector2(22, 22))
-		check(arena.spawn_area().encloses(bounds), "Keep the whole product inside the scatter area")
-		for other in positions:
-			var gap := (other - item.position).abs()
-			check(maxf(gap.x, gap.y) >= 22, "Spawn products without overlapping colliders")
-		positions.append(item.position)
+	check_item_spacing(arena)
 	var layout := spawn_signature(arena)
 	arena.free()
 	arena = make_arena(23, Vector2i(820, 400), 87)
@@ -96,11 +118,15 @@ func test_arena_configuration() -> void:
 		and arena.is_physics_processing(), "Start an empty field with all seven shoppers")
 	check(arena.visible_field().encloses(arena.floor_rect), "Fit a field larger than the viewport")
 	arena.free()
-	arena = make_arena(23, Vector2i(224, 128), 18)
-	check(arena.items.get_child_count() == 18, "Use all available cells on the smallest field")
-	arena.product_count += 1
-	check(not arena.setup_error().is_empty(), "Report a count that exceeds physical capacity")
-	arena.free()
+	var sample: Item = Character.Interaction.ITEM_SCENE.instantiate()
+	var shape := sample.collision_shape.shape as RectangleShape2D
+	var original_size := shape.size
+	check_full_scatter_grid(original_size)
+	# Vary the scene's shared shape in memory for one synchronous fixture.
+	shape.size = Vector2(38, 10)
+	check_full_scatter_grid(shape.size)
+	shape.size = original_size
+	sample.free()
 
 
 func give(npc: Character, product: Data) -> bool:
@@ -384,16 +410,25 @@ func approach(a: Character, b: Character, separation: Vector2, a_speed: float, b
 		await physics_frame
 
 
+func collect_spilled_item(shopper: Character, floor_items: Node2D, data: Data) -> bool:
+	for item: Item in floor_items.get_children():
+		if item.data == data and not item.is_queued_for_deletion():
+			shopper.global_position = item.global_position + Vector2.UP * shopper.cart.pickup_radius * 0.5
+			return shopper.cart.try_pick_up(item)
+	return false
+
+
 func test_cart_contacts(with_player: bool) -> void:
 	var arena := make_arena(18, Vector2i(1112, 542), 0)
 	arena.set_physics_process(false)
 	var a: Character = arena.contestants[0]
 	var b := arena.contestants[1]
 	if with_player:
-		var shop := SHOP.instantiate()
-		shop.player.position = Vector2(400, 300)
-		arena.add_child(shop)
-		a = shop.player
+		a = PLAYER.instantiate()
+		a.position = Vector2(400, 300)
+		a.cart.items_parent = arena.items
+		a.cart.ground_bounds = b.cart.ground_bounds
+		arena.add_child(a)
 	else:
 		arena.contestants[0].active = true
 	b.active = true
@@ -441,6 +476,12 @@ func test_cart_contacts(with_player: bool) -> void:
 			await physics_frame
 		Keyboard.send_key(KEY_SPACE, false)
 		check(not a.pull_indicator.visible and a.camera.zoom.is_equal_approx(a.normal_zoom), "Player stun cancels the charge and restores zoom")
+		check(arena.items.get_child_count() == 1 and collect_spilled_item(b, arena.items, apple),
+			"The NPC can collect the apple spilled by the player onto the arena floor")
+		await process_frame
+		await process_frame
+		check(arena.items.get_child_count() == 0 and b.cart.held_items == [apple, arena.products[1], apple]
+			and a.cart.held_items.is_empty(), "All three products are now in the NPC cart")
 	# Repeat the physical impact during the lighter character's recovery window.
 	a.stun_left = 0
 	a.recovery_left = 1.0
@@ -450,6 +491,15 @@ func test_cart_contacts(with_player: bool) -> void:
 	a.recovery_left = 0.0
 	await approach(a, b, Vector2(55, 0), 250, -250, 12)
 	check(a.stun_left > 0 and a.cart.held_items.is_empty(), "Lighter cart spills again after protection expires")
+	if with_player:
+		a.stun_left = 0
+		b.cart.spill_all()
+		var rice := arena.products[1]
+		check(collect_spilled_item(a, arena.items, rice), "The player can pick up rice spilled by the NPC")
+		await process_frame
+		await process_frame
+		check(arena.items.get_child_count() == 3 and a.cart.held_items == [rice] and b.cart.held_items.is_empty(),
+			"Four products remain across the common floor and both carts")
 	arena.free()
 
 

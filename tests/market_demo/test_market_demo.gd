@@ -1,6 +1,7 @@
 extends SceneTree
 
 const DEMO := preload("market_demo.tscn")
+const PLAYER := preload("res://scenes/characters/player.tscn")
 const Arena := preload("res://tests/npc_market/npc_market.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const Keyboard := preload("res://tests/keyboard_input.gd")
@@ -38,6 +39,10 @@ func run_tests() -> void:
 	current_scene = arena
 	await physics_frame
 	var player := arena.player
+	var standalone: MarketCharacter = PLAYER.instantiate()
+	for property in [&"deceleration", &"ram_min_closing_speed", &"item_stun_base_seconds", &"item_stun_max_seconds"]:
+		check(is_equal_approx(player.get(property), standalone.get(property)), "Inherit the player scene's %s" % property)
+	standalone.free()
 	check(arena.contestants.size() == 7 and arena.shoppers.size() == 8 and player in arena.shoppers, "One player joins seven NPCs")
 	check(arena.items.get_child_count() == arena.product_count, "Scatter the configured goods")
 	check(root.get_camera_2d() == player.camera and player.is_ancestor_of(player.camera), "Use the player's own camera")

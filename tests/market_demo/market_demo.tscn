@@ -23,10 +23,6 @@ text = "WASD 驾驶　·　按住空格蓄力，鼠标瞄准，松开空格弹�
 [node name="Player" parent="." index="4" unique_id=1350364533 instance=ExtResource("2_player")]
 freeze = true
 freeze_mode = 1
-deceleration = 200.0
-ram_min_closing_speed = null
-item_stun_base_seconds = 0.4
-item_stun_max_seconds = 2.5
 
 [node name="Marker" type="Label" parent="Player" index="5" unique_id=201980182]
 z_index = 4
