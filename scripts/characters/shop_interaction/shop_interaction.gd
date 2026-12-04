@@ -91,14 +91,49 @@ func can_fit(data: ItemData) -> bool:
 	return slot_limit == 0 or used_slots() + data.slots <= slot_limit
 
 
-func try_pick_up(item: Item) -> bool:
+## 找到腾出所需格数且损失促销价值最少的货物下标。只有整车收益严格增加才返回换货方案。
+func exchange_indices(incoming: ItemData) -> PackedInt32Array:
+	var needed := used_slots() + incoming.slots - slot_limit
+	if slot_limit == 0 or needed <= 0 or incoming.slots > slot_limit:
+		return PackedInt32Array()
+	var costs := PackedInt64Array()
+	costs.resize(needed + 1)
+	costs.fill(incoming.savings_cents())
+	costs[0] = 0
+	var plans: Array[PackedInt32Array] = []
+	plans.resize(needed + 1)
+	# 倒序更新，每件现有商品最多用一次。最后一格同时记录恰好和超额腾出的方案。
+	for index in held_items.size():
+		var product := held_items[index]
+		for slots in range(needed - 1, -1, -1):
+			var freed := mini(needed, slots + product.slots)
+			var cost := costs[slots] + product.savings_cents()
+			if cost < costs[freed]:
+				costs[freed] = cost
+				plans[freed] = plans[slots].duplicate()
+				plans[freed].append(index)
+	return plans[needed]
+
+
+func try_pick_up(item: Item, allow_exchange := false) -> bool:
 	if not is_instance_valid(item) or item.get_parent() != items_parent:
 		return false
-	if not item.can_pick_up(global_position, pickup_radius) or not can_fit(item.data):
+	if not item.can_pick_up(global_position, pickup_radius):
 		return false
+	var removed: Array[ItemData] = []
+	if not can_fit(item.data):
+		if not allow_exchange:
+			return false
+		var indices := exchange_indices(item.data)
+		if indices.is_empty():
+			return false
+		indices.reverse()
+		for index in indices:
+			removed.append(held_items.pop_at(index))
 	held_items.append(item.data)
 	item.hide()
 	item.queue_free()
+	drop_cargo(removed)
 	if show_item_info:
 		print("拾取 ", item.data.item_name)
 	inventory_changed.emit()
@@ -120,10 +155,14 @@ func spill_all() -> void:
 	var cargo := held_items.duplicate()
 	held_items.clear()
 	cancel_use()
+	drop_cargo(cargo)
+	inventory_changed.emit()
+
+
+func drop_cargo(cargo: Array[ItemData]) -> void:
 	for index in cargo.size():
 		var offset := Vector2.RIGHT.rotated(TAU * index / cargo.size()) * 36.0
 		drop_at(cargo[index], global_position + offset)
-	inventory_changed.emit()
 
 
 func drop_at(data: ItemData, point: Vector2) -> void:

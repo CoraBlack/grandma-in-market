@@ -107,6 +107,127 @@ func give(npc: Character, product: Data) -> bool:
 	return npc.cart.try_pick_up(npc.cart.spawn_item(product, npc.global_position))
 
 
+func test_upgrade_cart() -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0)
+	var shopper := arena.contestants[1] # 精打细算
+	var rival := arena.contestants[0]
+	shopper.active = true
+	var apple := arena.products[0]
+	var rice := arena.products[1]
+	for i in 3:
+		give(shopper, rice)
+	for i in 3:
+		give(shopper, apple)
+	var before := shopper.cart.savings_cents()
+	var item := shopper.cart.spawn_item(rice, shopper.position + Vector2.UP * 100)
+	shopper.decide()
+	check(shopper.action == Npc.Action.SWAP and shopper.target == item and "挑货换货" in shopper.caption.text,
+		"A value shopper pursues a profitable upgrade with a full cart")
+	check(not shopper.cart.try_pick_up(item, true) and shopper.cart.used_slots() == 9, "No advance payment for a distant item")
+	rival.position = item.position
+	rival.cart.try_pick_up(item)
+	check(not shopper.cart.try_pick_up(item, true) and shopper.cart.savings_cents() == before,
+		"Losing a race never drops the shopper's own cargo")
+	var upgrade := shopper.cart.spawn_item(rice, shopper.position)
+	shopper._physics_process(1.0 / 60)
+	check(upgrade.is_queued_for_deletion() and shopper.cart.used_slots() == 9
+		and shopper.cart.savings_cents() == before + 700 and is_equal_approx(shopper.mass, shopper.cart.cart_weight()),
+		"Arrival exchanges exactly two apples for rice and updates the physical mass")
+	var dropped := 0
+	for product: Item in arena.items.get_children():
+		if not product.is_queued_for_deletion():
+			dropped += 1
+			check(product.data == apple and not shopper.cart.try_pick_up(product, true), "Do not buy back a lower-value apple")
+	check(dropped == 2, "Both replaced goods remain in play")
+	var same_value: Data = apple.duplicate()
+	check(shopper.cart.exchange_indices(same_value).is_empty(), "Equal savings never triggers a swap")
+	arena.free()
+
+
+func test_loaded_defense() -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0)
+	arena.set_physics_process(false)
+	var guard := arena.contestants[2] # 专挑清静
+	var fighter := arena.contestants[3] # 爱凑热闹
+	var apple := arena.products[0]
+	var rice := arena.products[1]
+	for i in 9:
+		give(guard, apple)
+	for i in 4:
+		give(fighter, rice)
+	give(fighter, apple)
+	guard.active = true
+	fighter.active = true
+	fighter.set_physics_process(false)
+	guard.position = Vector2(42, 315)
+	fighter.position = guard.position + Vector2.RIGHT * 105
+	await physics_frame
+	await physics_frame
+	guard.set_action(Npc.Action.PATROL)
+	fighter.linear_velocity = Vector2.LEFT * 180
+	guard.decide()
+	check(guard.action == Npc.Action.RETREAT and guard.target == fighter and "护货避让" in guard.caption.text,
+		"A loaded cautious shopper interrupts patrol for an incoming heavy cart")
+	check(guard.cart.ground_bounds.has_point(guard.retreat_point) and absf(guard.retreat_point.y - guard.position.y) > 40,
+		"Use a route along the wall when backing straight away would hit it")
+	var initial_gap := guard.position.distance_to(fighter.position)
+	fighter.linear_velocity = Vector2.ZERO
+	for tick in 30:
+		await physics_frame
+	check(guard.position.distance_to(fighter.position) > initial_gap + 5, "Drive the loaded cart away on the selected route")
+	guard.set_physics_process(false)
+	guard.position = fighter.position + Vector2.RIGHT * 75
+	guard.linear_velocity = Vector2.LEFT * 160
+	fighter.decide()
+	check(fighter.action == Npc.Action.DASH and fighter.target == guard and "反击" in fighter.caption.text,
+		"A full aggressive shopper can counter an approaching opponent without room for loot")
+	fighter.set_action(Npc.Action.WAIT)
+	fighter.cooldown = 0
+	fighter.linear_velocity = Vector2.ZERO
+	guard.linear_velocity = Vector2.RIGHT * 160
+	fighter.decide()
+	check(fighter.action != Npc.Action.CHASE and fighter.action != Npc.Action.DASH and fighter.action != Npc.Action.THROW,
+		"A loaded defender leaves a departing cart alone")
+	fighter.preference = fighter.preference.duplicate()
+	fighter.preference.ram_bias = 0.0
+	fighter.preference.throw_bias = 1.0
+	guard.position = fighter.position + Vector2(80, -36)
+	guard.linear_velocity = guard.position.direction_to(fighter.position) * 160.0
+	fighter.decide()
+	check(fighter.action == Npc.Action.THROW and fighter.countering and fighter.cart.used_slots() == 8
+		and (arena.items.get_child(-1) as Item).in_flight, "A full defender can also counter with a real aimed throw")
+	arena.free()
+
+
+func test_spill_competition() -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0)
+	var early := arena.contestants[0]
+	var late := arena.contestants[2]
+	var victim := arena.contestants[1]
+	var incoming := arena.contestants[3]
+	var center := Vector2(500, 300)
+	for npc in [early, late, victim, incoming]:
+		npc.active = true
+	victim.position = center
+	give(victim, arena.products[1])
+	give(victim, arena.products[1])
+	victim.stun(1.0)
+	var left: Item = arena.items.get_child(-1)
+	var right: Item = arena.items.get_child(-2)
+	early.position = left.position + Vector2.UP * 10
+	late.position = center + Vector2.LEFT * 300
+	incoming.position = center + Vector2.DOWN * 145
+	incoming.set_action(Npc.Action.PICK, right)
+	var alternative := late.cart.spawn_item(arena.products[0], late.position + Vector2.LEFT * 350)
+	early.decide()
+	check(early.action == Npc.Action.PICK and early.target == left, "A nearby shopper still takes part in the scramble")
+	late.decide()
+	check(late.action == Npc.Action.PICK and late.target == alternative, "A late arrival diverts from a contested group of separate goods")
+	early._physics_process(1.0 / 60)
+	check(early.cart.held_items == [arena.products[1]] and left.is_queued_for_deletion(), "The near shopper actually collects spilled loot")
+	arena.free()
+
+
 func test_pickup_approach(start_near: bool) -> void:
 	var arena := make_arena(19, Vector2i(1112, 542), 0)
 	arena.set_physics_process(false)
@@ -506,6 +627,9 @@ func test_patrol() -> void:
 
 func run_tests() -> void:
 	test_arena_configuration()
+	test_upgrade_cart()
+	await test_loaded_defense()
+	test_spill_competition()
 	await test_pickup_approach(false)
 	await test_pickup_approach(true)
 	await test_long_straight_drive()

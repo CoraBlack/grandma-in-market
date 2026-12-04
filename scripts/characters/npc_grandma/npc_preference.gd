@@ -7,10 +7,12 @@ extends Resource
 @export var color := Color.WHITE
 
 @export_group("抢货")
-## 0 优先选最近的货，1 优先选省钱最多的货。
+## 0 优先选最近的货，1 优先选省钱最多的货。达到 0.7 时，空间不足也会寻找能提高整车收益的换货机会。
 @export_range(0.0, 1.0, 0.01) var value_bias := 0.5
 ## 负值避开人群，正值倾向参与争抢。
 @export_range(-1.0, 1.0, 0.01) var crowd_bias := 0.0
+## 护货倾向。值越高，载货时越早避开逼近的车辆，也越不愿冒险进入交战区。攻击性高于此值时会尝试有把握的反击。
+@export_range(0.0, 1.0, 0.01) var guard_bias := 0.5
 ## 新目标的评分至少高出多少才改道。失效的目标会立即放弃。
 @export_range(0.0, 0.3, 0.01) var switch_margin := 0.1
 

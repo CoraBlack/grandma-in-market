@@ -109,6 +109,10 @@ func _physics_process(delta: float) -> void:
 	var progress := minf(flight_elapsed / flight_duration, 1.0)
 	global_position = flight_origin + flight_direction * flight_distance * progress
 	icon.global_position = flight_origin + arc_offset(flight_direction, progress, flight_distance, flight_height)
+	if previous.is_equal_approx(icon.global_position):
+		if progress >= 1.0:
+			land()
+		return
 	var ray := PhysicsRayQueryParameters2D.create(previous, icon.global_position, TARGET_MASK)
 	ray.hit_from_inside = true
 	if is_instance_valid(thrower):
