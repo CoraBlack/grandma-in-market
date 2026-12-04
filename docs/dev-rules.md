@@ -33,4 +33,5 @@
 
 ## 编码规范
 
-参阅 [`Godot4.7.2文档 ——GDScript 编写风格指南`](https://docs.godotengine.org/zh-cn/4.x/tutorials/scripting/gdscript/gdscript_styleguide.html)
+- 整体参阅 [`Godot4.7.2文档 ——GDScript 编写风格指南`](https://docs.godotengine.org/zh-cn/4.x/tutorials/scripting/gdscript/gdscript_styleguide.html)
+- 脚本关联场景中其他节点时，尽量使用 `@export`，避免使用 `@onready` + `$<node_name>`
