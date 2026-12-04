@@ -59,24 +59,27 @@ func run_tests() -> void:
 		await physics_frame
 	check(player.freeze and player.position == start and player.pull_indicator.visible and player.camera.zoom.x < player.normal_zoom.x,
 		"Preloading during the countdown shows the indicator and zooms the follow camera while the cart waits")
-	check(player.launch_direction == Vector2.UP, "A new cart aims into the market before its first directional input")
+	check(player.launch_direction.distance_to(Vector2.UP) < 0.001, "Countdown charge aims at the mouse above the cart")
 	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 12:
 		await physics_frame
 	check(not player.pull_indicator.visible and player.position == start and player.linear_velocity.is_zero_approx()
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Releasing early cancels the preload")
 	Keyboard.send_key(KEY_SPACE, true)
-	Keyboard.send_key(KEY_S, true)
+	var aim := InputEventMouseMotion.new()
+	aim.position = center + Vector2.DOWN * 100
+	root.push_input(aim, true)
+	Keyboard.send_key(KEY_W, true)
 	await physics_frame
 	await physics_frame
-	Keyboard.send_key(KEY_S, false)
+	Keyboard.send_key(KEY_W, false)
 	for tick in 181:
 		if arena.phase == Arena.Phase.SHOPPING:
 			break
 		await physics_frame
 	check(not player.freeze and player.pull_indicator.visible and player.linear_velocity.is_zero_approx()
-		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction == Vector2.DOWN,
-		"Remember the selected direction and carry a full charge across the start without auto-launching")
+		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction.distance_to(Vector2.DOWN) < 0.001,
+		"Keep mouse aim independent of WASD across the countdown without auto-launching")
 	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 12:
 		await physics_frame

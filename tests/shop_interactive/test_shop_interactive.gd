@@ -53,6 +53,7 @@ func test_movement() -> void:
 	var player := scene.player
 	await ticks(2)
 
+	motion(screen(player.position) + Vector2.RIGHT * 90)
 	Keyboard.send_key(KEY_SPACE, true)
 	await ticks(roundi(player.charge_seconds * Engine.physics_ticks_per_second * 0.5))
 	var partial := player.charge_progress
@@ -62,8 +63,8 @@ func test_movement() -> void:
 	Keyboard.send_key(KEY_SPACE, false)
 	await ticks(1)
 	var frame_drag := player.deceleration / Engine.physics_ticks_per_second
-	check(absf(player.linear_velocity.y + partial * player.launch_speed) <= frame_drag + 0.01
-		and not player.pull_indicator.visible, "A partial charge launches upward at the proportional speed")
+	check(player.linear_velocity.distance_to(Vector2.RIGHT * partial * player.launch_speed) <= frame_drag + 0.01
+		and not player.pull_indicator.visible, "A partial charge launches toward the cursor without any drive input")
 
 	player.linear_velocity = Vector2.ZERO
 	Keyboard.send_key(KEY_D, true)
@@ -108,11 +109,17 @@ func test_movement() -> void:
 	await ticks(130)
 	var aim := Vector2.DOWN * 72
 	motion(screen(player.position) + aim)
-	check(player.launch_direction == Vector2.UP and player.charge_progress == 1.0, "Moving the mouse does not steer or reset the full charge")
+	await ticks(2)
+	check(player.launch_direction.distance_to(Vector2.DOWN) < 0.001 and player.linear_velocity.y < 0 and player.charge_progress == 1.0,
+		"Turning mouse aim downward while driving upward preserves the full charge")
 	var tip := player.pull_indicator.get_point_position(1)
 	var screen_tip := player.pull_indicator.get_global_transform_with_canvas().basis_xform(tip)
-	check(screen_tip.distance_to(Vector2.UP * player.max_pull_length) < 0.01
+	check(screen_tip.distance_to(Vector2.DOWN * player.max_pull_length) < 0.02
 		and player.camera.zoom.is_equal_approx(player.normal_zoom * player.pull_zoom), "Full charge caps the indicator and zoom")
+	motion(screen(player.position))
+	await ticks(2)
+	check(player.launch_direction.distance_to(Vector2.DOWN) < 0.001, "A centered cursor keeps the last valid aim")
+	motion(screen(player.position) + aim)
 
 	var previous_world := player.pointer_world_position()
 	await ticks(5)
@@ -131,14 +138,16 @@ func test_movement() -> void:
 	mouse(MOUSE_BUTTON_RIGHT, false, screen(player.position) + Vector2.RIGHT * 120)
 	var thrown := player.cart.items_parent.get_child(-1) as Item
 	check(thrown.in_flight and thrown.flight_direction.distance_to(Vector2.RIGHT) < 0.001
-		and player.launch_direction == Vector2.UP and player.charging, "Throw sideways while driving and charging upward")
+		and player.charging, "Throw toward the mouse while driving and charging")
 	Keyboard.send_key(KEY_W, false)
 	await ticks(2)
 	var before_launch := player.linear_velocity
+	var final_aim := Vector2(1, -1).normalized()
+	motion(screen(player.position) + final_aim * 150)
 	Keyboard.send_key(KEY_SPACE, false)
 	await ticks(1)
-	check(player.linear_velocity.distance_to(before_launch + Vector2.UP * player.launch_speed) <= frame_drag + 0.1
-		and player.linear_velocity.length() > player.cruise_speed, "Release in the remembered direction and exceed cruise")
+	check(player.linear_velocity.distance_to(before_launch + final_aim * player.launch_speed) <= frame_drag + 0.1
+		and player.linear_velocity.length() > player.cruise_speed, "Release uses even a last-moment mouse turn and can exceed cruise")
 	var boosted := player.linear_velocity.length()
 	Keyboard.send_key(KEY_W, true)
 	await ticks(4)
@@ -394,10 +403,8 @@ func run_tests() -> void:
 
 	var neighbor := interaction.spawn_item(light, dropped.global_position + Vector2(0, 28))
 	var neighbor_start := neighbor.global_position
+	motion(screen(player.position) + Vector2.DOWN * 120)
 	Keyboard.send_key(KEY_SPACE, true)
-	Keyboard.send_key(KEY_S, true)
-	await ticks(1)
-	Keyboard.send_key(KEY_S, false)
 	await ticks(ceili(player.charge_seconds * Engine.physics_ticks_per_second))
 	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 50:

@@ -11,7 +11,7 @@ signal world_clicked(world_position: Vector2)
 @export_range(0.01, 1.0, 0.01, "suffix:s") var zoom_seconds := 0.15
 
 @export_group("场景节点")
-## 从角色中心指向弹射方向的蓄力指示条。
+## 从角色中心指向鼠标的蓄力指示条。长度由蓄力时间决定。
 @export var pull_indicator: Line2D
 ## 跟随角色并在蓄力时拉远的镜头。
 @export var camera: Camera2D
@@ -37,11 +37,11 @@ func pointer_world_position() -> Vector2:
 	return get_canvas_transform().affine_inverse() * pointer_screen
 
 
-func read_drive_direction() -> Vector2:
-	var direction := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
-	if not direction.is_zero_approx():
-		launch_direction = direction
-	return direction
+func update_launch_aim() -> void:
+	var offset := pointer_screen - get_global_transform_with_canvas().origin
+	# 指针压在角色中心时保留上一次瞄准方向，避免缩放产生的亚像素抖动。
+	if offset.length_squared() > 0.25:
+		launch_direction = get_canvas_transform().affine_inverse().basis_xform(offset).normalized()
 
 
 func _input(event: InputEvent) -> void:
@@ -50,7 +50,7 @@ func _input(event: InputEvent) -> void:
 		cart.pointer_world_position = pointer_world_position()
 	if charging and event.is_action(&"charge_launch") and not event.is_pressed():
 		if not event.is_canceled():
-			read_drive_direction()
+			update_launch_aim()
 			launch(launch_direction, charge_progress)
 		cancel_charge()
 		get_viewport().set_input_as_handled()
@@ -59,9 +59,8 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if stun_left > 0.0 or (freeze and not allow_ready_charge) or event.is_canceled():
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		read_drive_direction()
 	if event.is_action_pressed(&"charge_launch"):
+		update_launch_aim()
 		charging = true
 		pull_indicator.show()
 		get_viewport().set_input_as_handled()
@@ -93,7 +92,7 @@ func _physics_process(delta: float) -> void:
 	super(delta)
 	if stun_left > 0.0 or (freeze and not allow_ready_charge):
 		return
-	var direction := read_drive_direction()
+	var direction := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
 	drive(direction, delta)
 	if charging:
 		charge_progress = minf(1.0, charge_progress + delta / charge_seconds)
@@ -104,7 +103,9 @@ func _process(delta: float) -> void:
 		zoom_progress = move_toward(zoom_progress, charge_progress, delta / zoom_seconds)
 		camera.zoom = normal_zoom * lerpf(1.0, pull_zoom, zoom_progress)
 	if charging:
-		var screen_tip := launch_direction * (max_pull_length * charge_progress)
+		update_launch_aim()
+		var screen_direction := get_canvas_transform().basis_xform(launch_direction).normalized()
+		var screen_tip := screen_direction * (max_pull_length * charge_progress)
 		var tip := get_global_transform_with_canvas().affine_inverse().basis_xform(screen_tip)
 		pull_indicator.points = PackedVector2Array([Vector2.ZERO, tip])
 	cart.pointer_world_position = pointer_world_position()
