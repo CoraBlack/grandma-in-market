@@ -1,0 +1,49 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/npc_grandma/npc_grandma.gd" id="1_npc"]
+[ext_resource type="Script" path="res://scripts/characters/shop_interaction/shop_interaction.gd" id="2_cart"]
+[ext_resource type="Texture2D" path="res://icon.svg" id="3_icon"]
+[ext_resource type="Script" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="4_profile"]
+
+[sub_resource type="CircleShape2D" id="BodyShape"]
+radius = 13.0
+
+[sub_resource type="Resource" id="Profile"]
+script = ExtResource("4_profile")
+
+[node name="NpcGrandma" type="CharacterBody2D" node_paths=PackedStringArray("cart", "icon", "caption", "leader")]
+collision_layer = 4
+collision_mask = 7
+motion_mode = 1
+script = ExtResource("1_npc")
+preference = SubResource("Profile")
+cart = NodePath("Cart")
+icon = NodePath("Icon")
+caption = NodePath("Caption")
+leader = NodePath("Leader")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("BodyShape")
+
+[node name="Icon" type="Sprite2D" parent="."]
+texture = ExtResource("3_icon")
+scale = Vector2(0.23, 0.23)
+
+[node name="Cart" type="Node2D" parent="."]
+script = ExtResource("2_cart")
+slot_limit = 9
+show_item_info = false
+pickup_radius = 35.0
+
+[node name="Leader" type="Line2D" parent="."]
+z_index = 2
+width = 1.0
+antialiased = true
+
+[node name="Caption" type="Label" parent="."]
+z_index = 3
+mouse_filter = 2
+horizontal_alignment = 1
+theme_override_constants/outline_size = 4
+theme_override_constants/line_spacing = 0
+theme_override_font_sizes/font_size = 13

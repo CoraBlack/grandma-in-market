@@ -1,0 +1,33 @@
+class_name NpcPreference
+extends Resource
+
+## 头顶标签和结算榜使用的名字。
+@export var nickname := "老奶"
+## 用于角色图标和头顶标签的识别色。
+@export var color := Color.WHITE
+
+@export_group("抢货")
+## 0 优先选最近的货，1 优先选省钱最多的货。
+@export_range(0.0, 1.0, 0.01) var value_bias := 0.5
+## 负值避开人群，正值倾向参与争抢。
+@export_range(-1.0, 1.0, 0.01) var crowd_bias := 0.0
+## 新目标的评分至少高出多少才改道。失效的目标会立即放弃。
+@export_range(0.0, 0.3, 0.01) var switch_margin := 0.1
+
+@export_group("攻击偏好")
+## 同时影响冲撞和投掷与抢货竞争时的评分。0 从不主动攻击，0.5 使用原始评分，1 将攻击评分加倍。
+@export_range(0.0, 1.0, 0.01) var aggression := 0.5
+## 为对手打分时，0 优先距离近的车，1 优先车内促销价值高的车。中间值兼顾两者。
+@export_range(0.0, 1.0, 0.01) var target_value_bias := 1.0
+
+@export_group("对撞")
+## 主动冲撞的倾向，0 表示从不主动冲撞。
+@export_range(0.0, 1.0, 0.01) var ram_bias := 0.4
+## 启动冲锋所需的相对车重优势。0.2 表示至少重 20%，且必须严格重于对方。
+@export_range(0.0, 0.5, 0.01) var ram_margin := 0.2
+
+@export_group("投掷")
+## 主动投掷的倾向，0 表示从不主动投掷。
+@export_range(0.0, 1.0, 0.01) var throw_bias := 0.4
+## 越大越舍不得扔掉促销价值高的商品。
+@export_range(0.0, 1.0, 0.01) var throw_cost_aversion := 0.7

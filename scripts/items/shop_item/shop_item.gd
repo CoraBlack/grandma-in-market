@@ -5,6 +5,8 @@ const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const THROW_DISTANCE := 160.0
 const THROW_HEIGHT := 36.0
 const FLIGHT_SECONDS := 0.45
+## NPC bodies occupy physics layer 3. The other layers contain the floor items and walls.
+const TARGET_MASK := 1 << 2
 
 ## 为此商品指定属性资源。拾取、放下和投掷时都会沿用这份数据。
 @export var data: ItemData:
@@ -33,6 +35,8 @@ var flight_elapsed := 0.0
 var flight_distance: float
 var flight_height: float
 var flight_duration: float
+var thrower: CollisionObject2D
+var ground_bounds := Rect2()
 
 
 func _ready() -> void:
@@ -86,12 +90,29 @@ func launch(direction: Vector2, distance := THROW_DISTANCE, peak_height := THROW
 
 
 func _physics_process(delta: float) -> void:
+	var previous := icon.global_position
 	flight_elapsed += delta
 	var progress := minf(flight_elapsed / flight_duration, 1.0)
 	global_position = flight_origin + flight_direction * flight_distance * progress
 	icon.global_position = flight_origin + arc_offset(flight_direction, progress, flight_distance, flight_height)
-	if progress >= 1.0:
-		in_flight = false
-		collision_shape.disabled = false
-		freeze = false
-		set_physics_process(false)
+	var ray := PhysicsRayQueryParameters2D.create(previous, icon.global_position, TARGET_MASK)
+	ray.hit_from_inside = true
+	if is_instance_valid(thrower):
+		ray.exclude = [thrower.get_rid()]
+	var hit := get_world_2d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty() and hit.collider.has_method(&"hit_by_item"):
+		global_position = hit.position
+		land()
+		hit.collider.hit_by_item(data)
+	elif progress >= 1.0:
+		land()
+
+
+func land() -> void:
+	if ground_bounds.has_area():
+		global_position = global_position.clamp(ground_bounds.position, ground_bounds.end)
+	icon.position = Vector2.ZERO
+	in_flight = false
+	collision_shape.disabled = false
+	freeze = false
+	set_physics_process(false)

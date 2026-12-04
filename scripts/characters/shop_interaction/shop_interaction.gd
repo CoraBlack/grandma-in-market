@@ -1,5 +1,7 @@
 extends Node2D
 
+signal inventory_changed
+
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const ThrowPreview := preload("res://scripts/characters/shop_interaction/throw_preview.gd")
@@ -16,15 +18,26 @@ const AIM_DELAY_MS := 250
 ## 右键短按时，商品相对交互节点的放下位置，单位为像素。X 正值向右，Y 正值向下。
 @export var drop_offset := Vector2(0, 24)
 
+## 购物车可用格数。0 表示不限容量。
+@export_range(0, 99) var slot_limit := 0
+
+## 由本地玩家控制附近商品的悬浮信息。NPC 关闭此项。
+@export var show_item_info := true
+
+## 空购物车重量（千克）。碰撞和头顶标签均使用空车加全部商品的总重。
+@export_range(0.1, 100.0, 0.1, "or_greater") var empty_cart_weight := 5.0
+
 var held_items: Array[ItemData] = []
 var press_started_ms := -1
 var pointer_world_position: Vector2
 var preview_line: ThrowPreview
+var ground_bounds := Rect2()
 
 
 func _ready() -> void:
 	preview_line = THROW_PREVIEW_SCENE.instantiate()
 	add_child(preview_line)
+	set_physics_process(show_item_info)
 
 
 func _physics_process(_delta: float) -> void:
@@ -44,13 +57,73 @@ func try_pick_up_at(world_position: Vector2) -> bool:
 	# Overlapping icons are drawn in sibling order. Pick the topmost one.
 	for index in range(items_parent.get_child_count() - 1, -1, -1):
 		var item: Item = items_parent.get_child(index)
-		if item.can_pick_up(global_position, pickup_radius) and item.contains_point(world_position):
-			held_items.append(item.data)
-			print("拾取 ", item.data.item_name)
-			item.hide()
-			item.queue_free()
+		if item.contains_point(world_position) and try_pick_up(item):
 			return true
 	return false
+
+
+func used_slots() -> int:
+	var total := 0
+	for data in held_items:
+		total += data.slots
+	return total
+
+
+func cart_weight() -> float:
+	var total := empty_cart_weight
+	for data in held_items:
+		total += data.weight
+	return total
+
+
+func savings_cents() -> int:
+	var total := 0
+	for data in held_items:
+		total += data.savings_cents()
+	return total
+
+
+func can_fit(data: ItemData) -> bool:
+	return slot_limit == 0 or used_slots() + data.slots <= slot_limit
+
+
+func try_pick_up(item: Item) -> bool:
+	if not is_instance_valid(item) or item.get_parent() != items_parent:
+		return false
+	if not item.can_pick_up(global_position, pickup_radius) or not can_fit(item.data):
+		return false
+	held_items.append(item.data)
+	item.hide()
+	item.queue_free()
+	if show_item_info:
+		print("拾取 ", item.data.item_name)
+	inventory_changed.emit()
+	return true
+
+
+func throw_last(direction: Vector2) -> Item:
+	if held_items.is_empty() or direction.is_zero_approx():
+		return null
+	var item := spawn_item(held_items.pop_back(), global_position)
+	item.thrower = get_parent() as CollisionObject2D
+	item.ground_bounds = ground_bounds
+	item.launch(direction.normalized(), preview_line.throw_distance, preview_line.throw_height, preview_line.flight_seconds)
+	inventory_changed.emit()
+	return item
+
+
+func spill_all() -> void:
+	var cargo := held_items.duplicate()
+	held_items.clear()
+	press_started_ms = -1
+	preview_line.clear_points()
+	for index in cargo.size():
+		var offset := Vector2.RIGHT.rotated(TAU * index / cargo.size()) * 36.0
+		var point := global_position + offset
+		if ground_bounds.has_area():
+			point = point.clamp(ground_bounds.position, ground_bounds.end)
+		spawn_item(cargo[index], point)
+	inventory_changed.emit()
 
 
 func begin_use() -> void:
@@ -64,14 +137,11 @@ func finish_use() -> void:
 	var throwing := is_aiming()
 	press_started_ms = -1
 	preview_line.clear_points()
-	var data: ItemData = held_items.pop_back()
 	if throwing:
-		var item := spawn_item(data, global_position)
-		item.launch(
-			aim_direction(), preview_line.throw_distance, preview_line.throw_height, preview_line.flight_seconds
-		)
-	else:
-		spawn_item(data, global_position + drop_offset)
+		throw_last(aim_direction())
+	elif not held_items.is_empty():
+		spawn_item(held_items.pop_back(), global_position + drop_offset)
+		inventory_changed.emit()
 
 
 func aim_direction() -> Vector2:

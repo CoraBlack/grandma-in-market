@@ -25,3 +25,7 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://icon.svg")
 
 ## 单件商品占用的购物车格数。测试场景会在商品上方显示此值。
 @export_range(1, 10, 1, "or_greater") var slots: int = 1
+
+
+func savings_cents() -> int:
+	return roundi(price * discount_percent)
