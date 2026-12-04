@@ -208,8 +208,17 @@ func test_attack_preferences() -> void:
 	preference.aggression = 1
 	preference.throw_bias = 0
 	shopper.attack_cooldown = 3.0
+	shopper.min_attack_score = 8.0
 	shopper.decide()
-	check(shopper.action == Npc.Action.DASH and shopper.best_target == near_rival,
+	check(shopper.action == Npc.Action.PICK, "Raising the attack score threshold rules out an otherwise attractive ram")
+	shopper.min_attack_score = 0.4
+	shopper.dash_distance = 70.0
+	shopper.decide()
+	check(shopper.action == Npc.Action.CHASE and shopper.target == near_rival, "Chase until the configured dash distance")
+	shopper.dash_distance = 124.0
+	shopper.dash_seconds = 0.55
+	shopper.decide()
+	check(shopper.action == Npc.Action.DASH and shopper.best_target == near_rival and is_equal_approx(shopper.lock_left, 0.55),
 		"An eager rammer can pass up a pickup for the closer cart")
 	check(is_equal_approx(shopper.cooldown, shopper.attack_cooldown), "Ram uses the configured attack interval")
 	shopper.set_action(Npc.Action.WAIT)
@@ -226,10 +235,12 @@ func test_attack_preferences() -> void:
 	shopper.decide()
 	check(shopper.action == Npc.Action.PICK, "Ram cooldown also prevents a throw")
 	shopper.cooldown = 0
+	shopper.throw_action_seconds = 0.75
 	shopper.decide()
 	check(shopper.action == Npc.Action.THROW and shopper.best_target == rich_rival and shopper.cart.held_items.is_empty(),
 		"Value preference also selects the more valuable target for an actual throw")
 	check(is_equal_approx(shopper.cooldown, shopper.attack_cooldown), "Throw uses the same configured attack interval")
+	check(is_equal_approx(shopper.lock_left, 0.75), "Throw uses its own action duration")
 	arena.free()
 
 
@@ -278,6 +289,15 @@ func test_cart_contacts(with_player: bool) -> void:
 	var radius_sum := 23.0 if with_player else 26.0
 	await approach(a, b, Vector2(32, radius_sum - 1.0), 330, 0, 12)
 	check(b.position.y > 300 + radius_sum - 1.0 and a.stun_left == 0, "Fast grazing contact transfers momentum without a high normal speed")
+	b.ram_min_closing_speed = 600.0
+	await approach(a, b, Vector2(40, 0), 400, 65, 12)
+	check(a.stun_left == 0 and a.cart.held_items == [apple], "The heavier cart sets the speed needed for a stun")
+	b.ram_min_closing_speed = 200.0
+	a.ram_min_closing_speed = 600.0
+	a.ram_stun_seconds = 0.0
+	await approach(a, b, Vector2(40, 0), 400, 65, 12)
+	check(a.stun_left == 0 and a.cart.held_items == [apple], "Zero impact stun keeps the lighter cart's cargo")
+	a.ram_stun_seconds = 0.65
 	if with_player:
 		Keyboard.send_key(KEY_SPACE, true)
 		a.set_physics_process(true)
@@ -286,8 +306,8 @@ func test_cart_contacts(with_player: bool) -> void:
 		check(a.pull_indicator.visible, "Player is charging before impact")
 		a.set_physics_process(false)
 	await approach(a, b, Vector2(40, 0), 400, 65, 12)
-	check(a.stun_left > 0 and b.stun_left == 0 and a.cart.held_items.is_empty() and b.cart.held_items.size() == 2,
-		"A high closing speed in a rear-end collision stuns only the lighter cart, even outside an attack")
+	check(is_equal_approx(a.stun_left, 0.65) and b.stun_left == 0 and a.cart.held_items.is_empty() and b.cart.held_items.size() == 2,
+		"A fast impact uses the lighter cart's configured stun duration, even outside an attack")
 	if with_player:
 		for tick in 12:
 			await physics_frame
@@ -361,6 +381,12 @@ func test_combat(arena: Arena) -> void:
 	a.cart.spill_all()
 	check("空车" in a.caption.text and "5.00 kg" in a.caption.text, "Spill updates head label")
 	check(give(a, rice) and give(b, apple), "Prepare unequal carts")
+	b.item_stun_max_seconds = 0.0
+	b.hit_by_item(apple)
+	check(b.vulnerable() and b.action != Npc.Action.STUN and b.cart.held_items == [apple], "Zero throw stun keeps cargo and control")
+	b.item_stun_base_seconds = 0.65
+	b.item_stun_seconds_per_kg = 0.8
+	b.item_stun_max_seconds = 1.6
 	# The projectile follows its configured directional arc, ignoring the thrower.
 	a.position = Vector2(320, 270)
 	b.position = Vector2(400, 234)
@@ -374,7 +400,8 @@ func test_combat(arena: Arena) -> void:
 	check(b.action == Npc.Action.STUN and b.cart.held_items.is_empty(), "Actual flight hits and spills the opponent")
 	check(not thrown.in_flight and thrown.can_pick_up(thrown.position, 1), "The projectile lands and can be picked up")
 	check(a.action != Npc.Action.STUN and a.cart.held_items == [rice], "The thrower is excluded")
-	check(is_equal_approx(b.stun_left, Npc.stun_seconds(apple.weight)) and Npc.stun_seconds(rice.weight) > b.stun_left, "Stun duration uses projectile weight")
+	check(is_equal_approx(b.stun_left, 0.65 + 0.8 * apple.weight) and is_equal_approx(b.stun_seconds(rice.weight), 1.6),
+		"Real projectile hits use the target's base duration, weight scaling and maximum")
 	# A zero preference disables that action, even when an opponent is in range.
 	a.preference = a.preference.duplicate()
 	a.preference.ram_bias = 0
@@ -409,8 +436,12 @@ func test_recovery(arena: Arena) -> void:
 	check(victim.position.distance_to(wake_position) > 20, "Recovering shopper actually leaves the clash")
 	for tick in ceili(victim.recovery_seconds * Engine.physics_ticks_per_second):
 		await physics_frame
+	victim.recovery_seconds = 0.0
 	victim.hit_by_item(rice)
 	check(victim.action == Npc.Action.STUN and victim.cart.held_items.is_empty(), "Attacks can stun and spill again after protection expires")
+	for tick in ceili(victim.stun_left * Engine.physics_ticks_per_second) + 2:
+		await physics_frame
+	check(victim.vulnerable(), "Zero recovery makes the target vulnerable as soon as the stun ends")
 
 
 func test_opportunistic_combat(arena: Arena) -> void:

@@ -24,8 +24,22 @@ const CRUISE_RESPONSE_SECONDS := 0.12
 @export_range(1.0, 2000.0, 1.0, "or_greater", "suffix:px/s") var launch_speed := 600.0
 ## 每秒自然滑行减少的速度，越小滑得越远。
 @export_range(1.0, 3000.0, 1.0, "or_greater", "suffix:px/s²") var deceleration := 450.0
-## 解晕后免于再次击晕的秒数。保护期间可以移动和拾取。
-@export_range(0.1, 10.0, 0.1, "or_greater", "suffix:s") var recovery_seconds := 2.5
+
+@export_group("冲撞攻击")
+## 本车较重时，能撞晕轻车所需的最低法向相对速度。两车等重时，达到双方门槛才会相互弹开。
+@export_range(0.0, 2000.0, 5.0, "or_greater", "suffix:px/s") var ram_min_closing_speed: float = ProjectSettings.get_setting("market/cart/stun_closing_speed", 180.0)
+
+@export_group("受击")
+## 本车被更重的购物车撞晕的时长。设为 0 时，此类碰撞不会导致眩晕或散落商品。
+@export_range(0.0, 10.0, 0.05, "or_greater", "suffix:s") var ram_stun_seconds := 1.0
+## 被投掷商品击中时的基础眩晕时间。商品重量带来的额外时间在此基础上累加。
+@export_range(0.0, 10.0, 0.05, "or_greater", "suffix:s") var item_stun_base_seconds := 0.4
+## 投掷商品每重 1 千克，本车额外眩晕多少秒。
+@export_range(0.0, 10.0, 0.01, "or_greater", "suffix:s/kg") var item_stun_seconds_per_kg := 0.35
+## 本车被单件商品击中时的眩晕时长上限。设为 0 时，投掷命中不会导致眩晕或散落商品。
+@export_range(0.0, 10.0, 0.05, "or_greater", "suffix:s") var item_stun_max_seconds := 2.5
+## 解晕后免于再次击晕的秒数。保护期间可以移动和拾取，设为 0 即可在解晕后立刻再次受击。
+@export_range(0.0, 10.0, 0.1, "or_greater", "suffix:s") var recovery_seconds := 2.5
 
 var stun_left := 0.0
 var recovery_left := 0.0
@@ -86,16 +100,18 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		var normal := state.get_contact_local_normal(index)
 		var relative := state.get_contact_collider_velocity_at_position(index) - state.get_contact_local_velocity_at_position(index)
 		var closing_speed := relative.dot(normal)
-		if closing_speed <= 0.0 or closing_speed < float(ProjectSettings.get_setting("market/cart/stun_closing_speed")):
+		if closing_speed <= 0.0:
 			continue
 		# Spilling cargo creates physics bodies; finish the physics callback first.
 		if is_equal_approx(mass, other.mass):
-			var impulse := normal * mass * minf(closing_speed * 0.25, 160.0)
-			_repel_pair.call_deferred(other, impulse)
-		elif mass < other.mass:
-			stun.call_deferred(1.0)
+			if closing_speed >= maxf(ram_min_closing_speed, other.ram_min_closing_speed):
+				var impulse := normal * mass * minf(closing_speed * 0.25, 160.0)
+				_repel_pair.call_deferred(other, impulse)
 		else:
-			other.stun.call_deferred(1.0)
+			var heavier := self if mass > other.mass else other
+			var lighter := other if heavier == self else self
+			if closing_speed >= heavier.ram_min_closing_speed:
+				lighter.stun.call_deferred(lighter.ram_stun_seconds)
 	_previous_contacts = contacts
 
 
@@ -109,8 +125,8 @@ func vulnerable() -> bool:
 	return not freeze and stun_left <= 0.0 and recovery_left <= 0.0
 
 
-static func stun_seconds(weight: float) -> float:
-	return clampf(0.4 + 0.35 * weight, 0.4, 2.5)
+func stun_seconds(weight: float) -> float:
+	return minf(item_stun_base_seconds + item_stun_seconds_per_kg * maxf(weight, 0.0), item_stun_max_seconds)
 
 
 func hit_by_item(data: ItemData) -> void:
@@ -118,7 +134,7 @@ func hit_by_item(data: ItemData) -> void:
 
 
 func stun(seconds: float) -> void:
-	if vulnerable():
+	if seconds > 0.0 and vulnerable():
 		stun_left = seconds
 		stun_started.emit()
 		cart.spill_all()

@@ -8,11 +8,8 @@ enum Action { WAIT, PICK, CHASE, DASH, THROW, STUN, DONE, RETREAT, PATROL }
 const DECISION_INTERVAL := 0.2
 const REFERENCE_SPEED := 140.0
 const WAYPOINT_RADIUS := 8.0
-const DASH_SECONDS := 0.31
-const DASH_DISTANCE := 124.0
 const PERSONAL_SPACE := 80.0
 const RETREAT_DISTANCE := 120.0
-const MIN_ATTACK_SCORE := 0.4
 
 ## 此角色使用的抢货、对撞和投掷偏好。
 @export var preference: Profile
@@ -24,6 +21,14 @@ const MIN_ATTACK_SCORE := 0.4
 @export_group("交战节奏")
 ## 每次主动冲撞或投掷后，到下次可以攻击的间隔（秒）。两种攻击共享冷却，期间仍可抢货。
 @export_range(0.1, 20.0, 0.1, "or_greater", "suffix:s") var attack_cooldown := 4.0
+## 冲撞或投掷的评分超过此值，才会与抢货竞争。数值越高，NPC 越挑剔。
+@export_range(0.0, 3.0, 0.05, "or_greater") var min_attack_score := 0.4
+## 距对手多少像素时发动冲撞。最远从此距离的 1.5 倍开始追车。
+@export_range(1.0, 500.0, 1.0, "or_greater", "suffix:px") var dash_distance := 124.0
+## 冲撞起步后保持当前动作多少秒，再决定下一步。
+@export_range(0.0, 5.0, 0.01, "or_greater", "suffix:s") var dash_seconds := 0.31
+## 投出商品后保持当前动作多少秒，再决定下一步。商品的飞行时间由投掷轨迹设置。
+@export_range(0.0, 5.0, 0.01, "or_greater", "suffix:s") var throw_action_seconds := 0.35
 
 @export_group("AI 驾驶")
 ## 距到达范围的边缘还剩多少像素时进入慢速微调。寻货时从商品的拾取范围边缘算起。
@@ -275,11 +280,11 @@ func decide() -> void:
 		for rival in rivals:
 			if rival != self and rival.vulnerable() and not rival.cart.held_items.is_empty():
 				consider_opponent(rival)
-	if best_action == Action.CHASE and global_position.distance_to(best_target.global_position) <= DASH_DISTANCE:
+	if best_action == Action.CHASE and global_position.distance_to(best_target.global_position) <= dash_distance:
 		begin_dash(global_position.direction_to(best_target.global_position))
 	elif best_action == Action.THROW:
 		set_action(Action.THROW)
-		lock_left = 0.35
+		lock_left = throw_action_seconds
 		cooldown = attack_cooldown
 		cart.throw_last(best_throw_direction)
 	elif best_action != Action.WAIT:
@@ -294,12 +299,12 @@ func decide() -> void:
 
 func consider_opponent(rival: MarketCharacter) -> void:
 	var distance := global_position.distance_to(rival.global_position)
-	var proximity := 1.0 / (1.0 + distance / DASH_DISTANCE)
+	var proximity := 1.0 / (1.0 + distance / dash_distance)
 	var loot := clampf(rival.cart.savings_cents() / 1500.0, 0.0, 1.0)
 	var target_value := lerpf(proximity, loot, preference.target_value_bias)
 	var advantage := cart.cart_weight() / rival.cart.cart_weight() - 1.0
-	if distance <= DASH_DISTANCE * 1.5 and preference.ram_bias > 0 and advantage > 0 and advantage + 0.00001 >= preference.ram_margin:
-		var approach := maxf(0.0, distance - DASH_DISTANCE) / REFERENCE_SPEED
+	if distance <= dash_distance * 1.5 and preference.ram_bias > 0 and rival.ram_stun_seconds > 0 and advantage > 0 and advantage + 0.00001 >= preference.ram_margin:
+		var approach := maxf(0.0, distance - dash_distance) / REFERENCE_SPEED
 		var score := preference.ram_bias * (0.45 + target_value + minf(advantage, 0.5)) / (1.0 + approach)
 		if rival.cart.held_items.any(cart.can_fit):
 			consider_attack(Action.CHASE, rival, score)
@@ -322,8 +327,11 @@ func consider_opponent(rival: MarketCharacter) -> void:
 	if miss > 14 or direction.is_zero_approx():
 		return
 	var ammo: ItemData = cart.held_items.back()
+	var stun_time := rival.stun_seconds(ammo.weight)
+	if stun_time <= 0.0:
+		return
 	var chance := 1.0 - miss / 28.0
-	var benefit := (0.35 + target_value + stun_seconds(ammo.weight) * 0.3) * chance
+	var benefit := (0.35 + target_value + stun_time * 0.3) * chance
 	var cost := preference.throw_cost_aversion * ammo.savings_cents() / 850.0
 	var throw_score := preference.throw_bias * (benefit - cost)
 	if consider_attack(Action.THROW, rival, throw_score):
@@ -332,11 +340,11 @@ func consider_opponent(rival: MarketCharacter) -> void:
 
 func consider_attack(candidate_action: Action, rival: MarketCharacter, base_score: float) -> bool:
 	var score := base_score * (2.0 * preference.aggression)
-	return score > MIN_ATTACK_SCORE and consider(candidate_action, rival, score)
+	return score > min_attack_score and consider(candidate_action, rival, score)
 
 
 func begin_dash(direction: Vector2) -> void:
 	set_action(Action.DASH)
 	launch(direction, 1.0)
-	lock_left = DASH_SECONDS
+	lock_left = dash_seconds
 	cooldown = attack_cooldown
