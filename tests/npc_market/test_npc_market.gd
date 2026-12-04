@@ -302,6 +302,101 @@ func test_loaded_defense() -> void:
 	arena.free()
 
 
+func test_independent_item_race() -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
+	arena.set_physics_process(false)
+	var first := arena.contestants[0]
+	var second := arena.contestants[1]
+	for shopper in [first, second]:
+		shopper.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+		shopper.preference = shopper.preference.duplicate()
+		shopper.preference.aggression = 0
+		shopper.preference.value_bias = 0
+		shopper.preference.crowd_bias = 0
+		shopper.preference.switch_margin = 0
+	first.position = Vector2(320, 300)
+	second.position = Vector2(680, 300)
+	var apple := first.cart.spawn_item(arena.products[0], Vector2(500, 300))
+	var spare := first.cart.spawn_item(arena.products[0], Vector2(500, 500))
+	await physics_frame
+	await physics_frame
+	first.active = true
+	second.active = true
+	first.decide()
+	second.decide()
+	check(first.target == apple and second.target == apple, "A later decider can compete for the exact same apple")
+	var score := second.best_score
+	first.set_action(Npc.Action.PICK, spare)
+	second.decide()
+	check(second.target == apple and is_equal_approx(second.best_score, score), "Another shopper changing its mind has no effect on my item score")
+	first.set_action(Npc.Action.WAIT)
+	second.set_action(Npc.Action.WAIT)
+	second.decide()
+	first.decide()
+	check(first.target == apple and second.target == apple, "Reversing decision order does not reserve a product")
+	# Give the first selector a head start in choosing, and the second a head start in speed.
+	first.set_action(Npc.Action.WAIT)
+	second.set_action(Npc.Action.WAIT)
+	first.decide()
+	second.decide()
+	second.linear_velocity = second.position.direction_to(apple.position) * 240.0
+	for tick in 120:
+		await physics_frame
+		if not second.cart.held_items.is_empty():
+			break
+	check(second.cart.held_items.size() == 1 and first.cart.held_items.is_empty() and (not is_instance_valid(apple) or apple.is_queued_for_deletion()),
+		"The shopper arriving first takes the contested item exactly once")
+	for tick in 15:
+		await physics_frame
+		if first.target == spare:
+			break
+	check(first.target == spare and not spare.is_queued_for_deletion(), "The runner-up retargets the remaining goods")
+	arena.free()
+
+
+func test_independent_combat_observations() -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
+	var observer := arena.contestants[0]
+	var carrier := arena.contestants[1]
+	var third := arena.contestants[2]
+	for npc in [observer, carrier, third]:
+		npc.active = true
+	observer.position = Vector2(170, 300)
+	carrier.position = Vector2(630, 300)
+	third.position = Vector2(960, 300)
+	observer.preference = observer.preference.duplicate()
+	observer.preference.switch_margin = 0
+	give(carrier, arena.products[0])
+	observer.decide()
+	var score := observer.best_score
+	third.set_action(Npc.Action.HUNT, carrier)
+	observer.decide()
+	check(observer.action == Npc.Action.SHADOW and observer.target == carrier and is_equal_approx(observer.best_score, score),
+		"A stationary third shopper privately choosing the same raid target cannot affect my assessment")
+
+	observer.preference.aggression = 0
+	give(observer, arena.products[0])
+	observer.position = Vector2(440, 264)
+	carrier.position = Vector2(360, 300)
+	carrier.set_action(Npc.Action.THROW, observer)
+	observer.decide()
+	check(observer.incoming_rival() == null and not observer.recently_fighting(carrier),
+		"Selecting a throw target without releasing an item is not observable")
+	carrier.set_action(Npc.Action.WAIT)
+	carrier.linear_velocity = carrier.position.direction_to(observer.position) * 160.0
+	observer.decide()
+	check(observer.incoming_rival() == carrier, "A cart physically approaching is a threat regardless of its chosen action")
+	carrier.linear_velocity = Vector2.ZERO
+	carrier.cart.throw_last(Vector2.LEFT)
+	observer.decide()
+	check(observer.recently_fighting(carrier) and observer.incoming_rival() == null, "A visible throw going away marks activity but poses no incoming threat")
+	give(carrier, arena.products[0])
+	carrier.cart.throw_last(Vector2.RIGHT)
+	observer.decide()
+	check(observer.incoming_rival() == carrier, "Recognize an actual incoming projectile from its flight path")
+	arena.free()
+
+
 func test_spill_competition() -> void:
 	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
 	var early := arena.contestants[0]
@@ -316,11 +411,10 @@ func test_spill_competition() -> void:
 	give(victim, arena.products[1])
 	victim.stun(1.0)
 	var left: Item = arena.items.get_child(-1)
-	var right: Item = arena.items.get_child(-2)
 	early.position = left.position + Vector2.UP * 10
 	late.position = center + Vector2.LEFT * 300
-	incoming.position = center + Vector2.DOWN * 145
-	incoming.set_action(Npc.Action.PICK, right)
+	incoming.position = center + Vector2.DOWN * 90
+	incoming.linear_velocity = Vector2.UP * 80
 	var alternative := late.cart.spawn_item(arena.products[0], late.position + Vector2.LEFT * 350)
 	early.decide()
 	check(early.action == Npc.Action.PICK and early.target == left, "A nearby shopper still takes part in the scramble")
@@ -875,6 +969,8 @@ func run_tests() -> void:
 	await test_pickup_behind_obstacle()
 	test_upgrade_cart()
 	await test_loaded_defense()
+	await test_independent_item_race()
+	test_independent_combat_observations()
 	test_spill_competition()
 	await test_pickup_approach(false)
 	await test_pickup_approach(true)

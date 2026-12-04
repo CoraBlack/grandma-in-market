@@ -7,8 +7,7 @@ const NO_ENTRY := 9223372036854775807
 
 var mode := Mode.CLEAR
 var blocker: MarketCharacter
-var route_heading := Vector2.ZERO
-var entered_lane := NO_ENTRY
+var _observed_lane_entries: Dictionary[int, int] = {}
 var _axis := Vector2.ZERO
 var _side := 0.0
 var _squeeze_deadlines: Dictionary[int, float] = {}
@@ -79,21 +78,29 @@ func _pass_point(npc: MarketGrandma, side: Vector2, width: float) -> Vector2:
 	return point
 
 
+func _observe_lane_entries(npc: MarketGrandma, road_heading: Vector2) -> void:
+	# 各车自行记录附近车身何时进入单车道；停车时用当前道路方向探测两侧余量。
+	for car in npc.rivals:
+		var id := car.get_instance_id()
+		if car.freeze or npc.global_position.distance_squared_to(car.global_position) > 256.0 * 256.0:
+			_observed_lane_entries.erase(id)
+			continue
+		var heading := car.linear_velocity.normalized() if car.linear_velocity.length_squared() > 225.0 else road_heading
+		var side := heading.orthogonal() * (2.0 * car.cart_radius() + 8.0)
+		if not _clear(npc, car.global_position, car.global_position + side) and not _clear(npc, car.global_position, car.global_position - side):
+			_observed_lane_entries.get_or_add(id, Engine.get_physics_frames())
+		else:
+			_observed_lane_entries.erase(id)
+
+
 func _other_first(npc: MarketGrandma) -> bool:
 	if not blocker is MarketGrandma:
 		return true
-	var other := blocker as MarketGrandma
-	if other.traffic.blocker == npc and other.traffic._priority_set:
-		return not other.traffic._yield_to_front
-	var other_entry := other.traffic.entered_lane
-	# Both drivers may reach a lane on the same tick in different physics callback order.
-	if other_entry == NO_ENTRY:
-		var right := Vector2(-_axis.y, _axis.x) * (2.0 * other.cart_radius() + 8.0)
-		if not _clear(npc, other.global_position, other.global_position + right) and not _clear(npc, other.global_position, other.global_position - right):
-			other_entry = Engine.get_physics_frames()
-	if entered_lane != other_entry:
-		return other_entry < entered_lane
-	return npc.rivals.find(other) < npc.rivals.find(npc)
+	var own_entry: int = _observed_lane_entries.get(npc.get_instance_id(), NO_ENTRY)
+	var other_entry: int = _observed_lane_entries.get(blocker.get_instance_id(), NO_ENTRY)
+	if own_entry != other_entry:
+		return other_entry < own_entry
+	return npc.rivals.find(blocker) < npc.rivals.find(npc)
 
 
 func _yield_point(npc: MarketGrandma, right: Vector2, width: float) -> Vector2:
@@ -110,14 +117,10 @@ func _yield_point(npc: MarketGrandma, right: Vector2, width: float) -> Vector2:
 
 func _track_encounter(npc: MarketGrandma, next: Vector2, travel_speed: float, reach: float) -> bool:
 	var pos := npc.global_position
-	route_heading = pos.direction_to(next)
+	var route_heading := pos.direction_to(next)
 	var drive_distance := maxf(0.0, pos.distance_to(next) - reach)
 	var width := 2.0 * npc.cart_radius() + 8.0
-	var right := Vector2(-route_heading.y, route_heading.x)
-	if not _clear(npc, pos, pos + right * width) and not _clear(npc, pos, pos - right * width):
-		entered_lane = mini(entered_lane, Engine.get_physics_frames())
-	else:
-		entered_lane = NO_ENTRY
+	_observe_lane_entries(npc, route_heading)
 	if is_instance_valid(blocker):
 		var offset := blocker.global_position - pos
 		var ahead := offset.dot(_axis)
@@ -179,9 +182,7 @@ func guide(npc: MarketGrandma, next: Vector2, travel_speed: float, reach: float,
 	var width := npc.cart_radius() + blocker.cart_radius() + 8.0
 	var ahead := (blocker.global_position - npc.global_position).dot(_axis)
 	var front_speed := blocker.linear_velocity.dot(_axis)
-	var oncoming := front_speed < -15.0
-	if blocker is MarketGrandma and blocker.active and blocker.stun_left <= 0 and blocker.traffic.route_heading.dot(_axis) < -0.65:
-		oncoming = true
+	var oncoming := front_speed < -15.0 or _priority_set
 	npc.travel_charge = 0.0
 	if not oncoming and _try_squeeze(npc, ahead, width, front_speed, travel_speed, delta):
 		return true

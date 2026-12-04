@@ -95,6 +95,8 @@ var retry_distance := INF
 var backoff_left := 0.0
 var backoff_point: Vector2
 var ignored_until := {}
+var _visible_throwers: Dictionary[int, bool] = {}
+var _incoming_thrower: MarketCharacter
 
 
 func _ready() -> void:
@@ -357,7 +359,47 @@ func guard_distance() -> float:
 	return lerpf(PERSONAL_SPACE, CONTEST_RADIUS * 1.5, preference.guard_bias)
 
 
+# 用已经飞出的商品预测下一小段轨迹，不需要知道投掷者当时瞄准了谁。
+func _observe_throws() -> void:
+	_visible_throwers.clear()
+	_incoming_thrower = null
+	var soonest := INF
+	for item: Item in cart.items_parent.get_children():
+		if not item.in_flight or item.is_queued_for_deletion() or not is_instance_valid(item.thrower):
+			continue
+		var shooter := item.thrower as MarketCharacter
+		if not shooter or shooter == self:
+			continue
+		_visible_throwers[shooter.get_instance_id()] = true
+		var horizon := minf(0.35, item.flight_duration - item.flight_elapsed)
+		var previous := item.icon.global_position - global_position
+		for step in range(1, 5):
+			var time := horizon * step / 4.0
+			if time >= soonest:
+				break
+			var fraction := (item.flight_elapsed + time) / item.flight_duration
+			var point := item.flight_origin + Item.arc_offset(item.flight_direction, fraction, item.flight_distance, item.flight_height)
+			var offset := point - (global_position + linear_velocity * time)
+			var closest := offset if previous.is_equal_approx(offset) else Geometry2D.get_closest_point_to_segment(Vector2.ZERO, previous, offset)
+			if closest.length() <= cart_radius():
+				_incoming_thrower = shooter
+				soonest = time
+				break
+			previous = offset
+
+
+func approaching_cart(driver: MarketCharacter, other: MarketCharacter) -> bool:
+	var offset := other.global_position - driver.global_position
+	if driver.linear_velocity.dot(offset.normalized()) < 60.0:
+		return false
+	var relative := driver.linear_velocity - other.linear_velocity
+	var t := clampf(offset.dot(relative) / maxf(relative.length_squared(), 1.0), 0.0, 0.8)
+	return t > 0.0 and (offset - relative * t).length() <= 40.0
+
+
 func incoming_rival() -> MarketCharacter:
+	if is_instance_valid(_incoming_thrower):
+		return _incoming_thrower
 	var threat: MarketCharacter
 	var nearest := guard_distance()
 	for rival in rivals:
@@ -367,23 +409,14 @@ func incoming_rival() -> MarketCharacter:
 		var distance := offset.length()
 		if distance >= nearest:
 			continue
-		var aim := offset.normalized()
-		var approaching := rival.linear_velocity.dot(aim)
-		var targeting_us: bool = rival is MarketGrandma and rival.target == self and rival.action in [Action.CHASE, Action.DASH, Action.THROW]
-		# Ignore cross traffic: predict the closest point of the two carts' current paths.
-		var relative := rival.linear_velocity - linear_velocity
-		var t := clampf(offset.dot(relative) / maxf(relative.length_squared(), 1.0), 0.0, 0.8)
-		if (targeting_us and approaching >= 0.0) or (approaching >= 60.0 and t > 0.0 and (offset - relative * t).length() <= 40.0):
-			var throwing_at_us: bool = targeting_us and rival.action == Action.THROW
-			if not throwing_at_us and navigation and not navigation.clear_segment(global_position, rival.global_position):
-				continue
+		if approaching_cart(rival, self) and (not navigation or navigation.clear_segment(global_position, rival.global_position)):
 			threat = rival
 			nearest = distance
 	return threat
 
 
 func recently_fighting(rival: MarketCharacter) -> bool:
-	return rival.stun_left > 0 or rival.recovery_left > 0 or (rival is MarketGrandma and rival.action in [Action.DASH, Action.THROW])
+	return rival.stun_left > 0 or rival.recovery_left > 0 or _visible_throwers.has(rival.get_instance_id())
 
 
 func conflict_ahead() -> MarketCharacter:
@@ -486,6 +519,7 @@ func consider(candidate_action: Action, candidate: Node2D, score: float) -> bool
 
 
 func decide() -> void:
+	_observe_throws()
 	best_action = Action.WAIT
 	best_target = null
 	best_score = 0.0
@@ -493,7 +527,7 @@ func decide() -> void:
 	if not cart.held_items.is_empty() and recovery_left <= 0:
 		threat = incoming_rival()
 	if threat:
-		if preference.aggression > preference.guard_bias and cooldown <= 0:
+		if preference.aggression > preference.guard_bias and cooldown <= 0 and threat.vulnerable():
 			consider_opponent(threat, true)
 		if best_action == Action.WAIT:
 			make_space(threat)
@@ -565,10 +599,7 @@ func consider_goods() -> bool:
 		var near := 1.0 / (1.0 + distance / REFERENCE_SPEED)
 		var value := minf(gain / 1000.0, 1.0)
 		var crowd := 0
-		var contenders := 0
-		var claimed := false
 		var fighting := false
-		var arrival := travel / speed_at_current_load(cruise_speed)
 		for rival in rivals:
 			if rival == self or rival.freeze:
 				continue
@@ -578,26 +609,17 @@ func consider_goods() -> bool:
 				nearby = route_distance(rival.global_position, item.global_position, rival.cart.pickup_radius) <= CONTEST_RADIUS - rival.cart.pickup_radius
 			if nearby:
 				crowd += 1
-				contenders += 1
 				fighting = fighting or recently_fighting(rival)
-			if rival is MarketGrandma and rival.action in [Action.PICK, Action.SWAP] and is_instance_valid(rival.target):
-				if rival.target.global_position.distance_to(item.global_position) > CONTEST_RADIUS:
-					continue
-				var rival_eta := route_distance(rival.global_position, item.global_position, rival.cart.pickup_radius) / rival.speed_at_current_load(rival.cruise_speed)
-				if rival_eta <= arrival:
-					claimed = claimed or rival.target == item
-					if not nearby:
-						contenders += 1
 		var score := lerpf(near, value, preference.value_bias) + 0.5 * preference.crowd_bias * minf(crowd / 3.0, 1.0)
 		if distance <= cart.pickup_radius:
 			score += 0.6
 		else:
-			if claimed:
-				score -= 0.35
 			var exposure := clampf((distance - cart.pickup_radius) / CONTEST_RADIUS, 0.0, 1.0)
-			score -= exposure * maxi(0, contenders - 1) * (0.6 - 0.2 * preference.crowd_bias)
+			var risk := maxi(0, crowd - 1) * (0.6 - 0.2 * preference.crowd_bias)
 			if fighting:
-				score -= exposure * (0.4 + preference.guard_bias * cargo_value)
+				risk += 0.4 + preference.guard_bias * cargo_value
+			# 人多会影响相对吸引力，最后一件可拿的货仍然可以争抢。
+			score = maxf(0.01 * near, score) / (1.0 + exposure * risk)
 		consider(pick, item, score)
 	return has_ground_goods
 
@@ -705,16 +727,19 @@ func consider_raid(rival: MarketCharacter) -> void:
 	if prize == 0:
 		return
 	var shadow := opportunity * desire <= min_attack_score
-	var pursuers := 0
-	var attack_expected := false
+	var nearby_carts := 0
+	var clash := recently_fighting(rival)
 	for other in rivals:
-		if other != self and other is MarketGrandma and other.target == rival and other.action in [Action.HUNT, Action.SHADOW, Action.CHASE, Action.DASH, Action.THROW]:
-			pursuers += 1
-			attack_expected = attack_expected or other.action != Action.SHADOW
+		if other == self or other == rival or other.freeze or other.global_position.distance_to(rival.global_position) > CONTEST_RADIUS:
+			continue
+		if navigation and not navigation.clear_segment(other.global_position, rival.global_position, false):
+			continue
+		nearby_carts += 1
+		clash = clash or recently_fighting(other) or approaching_cart(other, rival)
 	var reward := 0.5 + target_reward(rival, road) + 0.15 * prize
-	var score := desire * reward / (1.0 + road / speed_at_current_load(cruise_speed) + pursuers)
+	var score := desire * reward / (1.0 + road / speed_at_current_load(cruise_speed) + nearby_carts)
 	if shadow:
-		score *= 0.45 if attack_expected else 0.15
+		score *= 0.45 if clash else 0.15
 	else:
 		score *= 1.0 + opportunity
 	if consider(Action.SHADOW if shadow else Action.HUNT, rival, score):
