@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bkr52pbhq4jhf"]
 
 [ext_resource type="Script" uid="uid://cxu4iy2lslsq3" path="res://scripts/characters/market_character.gd" id="1_character"]
-[ext_resource type="Texture2D" uid="uid://ra2dkreqgqmd" path="res://asserts/granny_cart_test.png" id="2_ea03q"]
+[ext_resource type="Texture2D" uid="uid://ra2dkreqgqmd" path="res://asserts/texture/granny_cart_test.png" id="2_ea03q"]
 [ext_resource type="Script" uid="uid://buge7uamedn6o" path="res://scripts/characters/shop_interaction/shop_interaction.gd" id="3_interaction"]
 [ext_resource type="Script" uid="uid://86t6kaa4geji" path="res://scripts/characters/cart_ram_rules.gd" id="4_rules"]
 [ext_resource type="Script" uid="uid://dpnqox7tlpb8o" path="res://scripts/characters/shop_interaction/throw_rules.gd" id="5_throw"]
