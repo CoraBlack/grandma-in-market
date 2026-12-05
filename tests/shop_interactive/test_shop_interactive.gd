@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 
 const FIXTURE := preload("shop_interactive.tscn")
 const Keyboard := preload("res://tests/keyboard_input.gd")
@@ -575,4 +575,4 @@ func run_tests() -> void:
 	check(interaction.try_pick_up_at(dropped.global_position), "Can pick up a dropped item again")
 	if failures == 0:
 		print("shop_interactive: all checks passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

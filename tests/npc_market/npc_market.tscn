@@ -14,6 +14,7 @@
 [ext_resource type="Resource" uid="uid://v7o5vq47gmvx" path="res://resources/npc_preferences/steady.res" id="p6"]
 [ext_resource type="Resource" uid="uid://qpyfxupoxjfl" path="res://resources/npc_preferences/off_peak.res" id="p7"]
 [ext_resource type="Resource" uid="uid://bxssif0y1srwa" path="res://resources/items/rice.res" id="rice"]
+[ext_resource type="AudioStream" uid="uid://b2c4keey5cens" path="res://asserts/audio/bgm/bgm_battle.wav" id="battle_music"]
 
 [sub_resource type="StyleBoxFlat" id="ResultsPanel"]
 content_margin_left = 24.0
@@ -26,7 +27,7 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "obstacles", "items", "clock_label", "results", "camera")]
+[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "obstacles", "items", "clock_label", "results", "camera", "round_music")]
 script = ExtResource("1_market")
 arena_size = Vector2i(1920, 1080)
 product_count = 30
@@ -38,6 +39,7 @@ items = NodePath("Items")
 clock_label = NodePath("Hud/Clock")
 results = NodePath("Hud/Results")
 camera = NodePath("Camera")
+round_music = NodePath("RoundMusic")
 
 [node name="Camera" type="Camera2D" parent="." unique_id=551675379]
 
@@ -117,3 +119,7 @@ position = Vector2(1154, 569)
 
 [node name="NorthWest5" parent="Obstacles" unique_id=2125898716 instance=ExtResource("block")]
 position = Vector2(791, 207)
+
+[node name="RoundMusic" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("battle_music")
+bus = &"BGM"

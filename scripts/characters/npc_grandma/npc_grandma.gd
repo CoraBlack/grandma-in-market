@@ -60,6 +60,7 @@ var active := false:
 		active = value
 		freeze = not value
 		if not value:
+			travel_charge = 0.0
 			linear_velocity = Vector2.ZERO
 			if action == Action.AIM_THROW:
 				set_action(Action.WAIT)
@@ -68,7 +69,11 @@ var target: Node2D
 var decision_left := 0.0
 var lock_left := 0.0
 var cooldown := 0.0
-var travel_charge := 0.0
+var travel_charge := 0.0:
+	set(value):
+		if is_node_ready() and (travel_charge > 0.0) != (value > 0.0):
+			cart.sfx.set_charge(Sound.Cue.DRIVE_CHARGE, value > 0.0)
+		travel_charge = value
 var travel_boost_used := false
 var retreat_point: Vector2
 var patrol_leg := 0
@@ -145,6 +150,8 @@ func set_action(next: Action, next_target: Node2D = null, counter := false) -> v
 		travel_charge = 0.0
 		travel_boost_used = false
 		reset_route()
+	if action == Action.AIM_THROW and next != action:
+		cart.sfx.set_charge(Sound.Cue.THROW_CHARGE, false)
 	if next != Action.AIM_THROW:
 		pending_ammo = null
 	action = next
@@ -360,6 +367,7 @@ func steer(point: Vector2, travel_speed: float, arrival_radius: float, delta: fl
 		if aligned and braking_distance > 0.0 and boosted_velocity.length() <= safe_speed and (not navigation or navigation.clear_segment(global_position, stop)):
 			travel_charge += delta
 			if travel_charge >= charge_seconds:
+				travel_charge = 0.0
 				launch(heading, 1.0)
 				travel_boost_used = true
 				return
@@ -942,6 +950,7 @@ func advance_throw(delta: float) -> void:
 		var rules := cart.throw_rules
 		if throw_held_seconds < rules.hold_seconds:
 			return
+		cart.sfx.set_charge(Sound.Cue.THROW_CHARGE, true)
 		var charge := rules.charge_at(throw_held_seconds)
 		var aim := throw_solution(rival, pending_ammo, charge)
 		if aim:

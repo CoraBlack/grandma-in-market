@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 
 const Market := preload("npc_market.tscn")
 const Arena := preload("npc_market.gd")
@@ -127,4 +127,4 @@ func run() -> void:
 		push_error("Expected both shopping and combat in the last 40 seconds of each round")
 	if total_seconds / 3.0 > 16.0:
 		push_error("Mean crowded time exceeded 16 seconds")
-	quit(0 if total_swaps > 0 and conserved and active_rounds and total_seconds / 3.0 <= 16.0 else 1)
+	await finish_suite(0 if total_swaps > 0 and conserved and active_rounds and total_seconds / 3.0 <= 16.0 else 1)

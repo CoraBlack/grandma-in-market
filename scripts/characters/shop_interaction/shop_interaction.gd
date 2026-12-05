@@ -4,6 +4,7 @@ signal inventory_changed
 ## 在已有商品之间切换选中项时发出，库存增减由 inventory_changed 通知。
 signal selection_changed
 
+const Sound := preload("res://scripts/characters/character_audio.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Grid := preload("cart_grid.gd")
@@ -21,6 +22,8 @@ const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd
 
 ## 共用的出手、眩晕与按重量掉落参数。
 @export var throw_rules: Rules
+## 本车的拾取、掉落与动作声源。
+@export var sfx: Sound
 
 ## 由本地玩家控制附近商品的悬浮信息。NPC 关闭此项。
 @export var show_item_info := true
@@ -171,6 +174,7 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 	item.hide()
 	item.queue_free()
 	drop_cargo(removed)
+	sfx.play(Sound.Cue.PICKUP)
 	if show_item_info:
 		print("拾取 ", item.data.item_name)
 	inventory_changed.emit()
@@ -189,6 +193,7 @@ func throw_at(index: int, direction: Vector2, charge: float) -> Item:
 	item.thrower = get_parent() as CollisionObject2D
 	item.ground_bounds = ground_bounds
 	item.launch(velocity, throw_rules)
+	sfx.play(Sound.Cue.THROW)
 	inventory_changed.emit()
 	return item
 
@@ -221,9 +226,12 @@ func spill_items(count: int) -> void:
 
 
 func drop_cargo(cargo: Array[ItemData]) -> void:
+	if cargo.is_empty():
+		return
 	for index in cargo.size():
 		var offset := Vector2.RIGHT.rotated(TAU * index / cargo.size()) * SPILL_RADIUS
 		drop_at(cargo[index], global_position + offset)
+	sfx.play(Sound.Cue.DROP)
 
 
 func drop_at(data: ItemData, point: Vector2) -> void:
@@ -231,6 +239,7 @@ func drop_at(data: ItemData, point: Vector2) -> void:
 
 
 func cancel_use() -> void:
+	sfx.set_charge(Sound.Cue.THROW_CHARGE, false)
 	press_started_ms = -1
 	preview_line.clear_points()
 
@@ -249,6 +258,7 @@ func finish_use() -> void:
 		throw_at(selected_index, aim_direction(), throw_rules.charge_at(held))
 	elif not held_items.is_empty():
 		drop_at(_take_at(selected_index), global_position)
+		sfx.play(Sound.Cue.DROP)
 		inventory_changed.emit()
 
 
@@ -267,6 +277,7 @@ func is_aiming() -> bool:
 
 func _process(_delta: float) -> void:
 	if is_aiming():
+		sfx.set_charge(Sound.Cue.THROW_CHARGE, true)
 		preview_line.points = preview_points()
 
 

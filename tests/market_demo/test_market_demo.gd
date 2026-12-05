@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 
 const DEMO := preload("market_demo.tscn")
 const NPC_DEMO := preload("res://tests/npc_market/npc_market.tscn")
@@ -252,6 +252,15 @@ func run_tests() -> void:
 	var simulation: Arena = NPC_DEMO.instantiate()
 	root.add_child(simulation)
 	check_roster(simulation)
+	var track := simulation.round_music.stream as AudioStreamWAV
+	check(track != null and track.resource_path == "res://asserts/audio/bgm/bgm_battle.wav"
+		and track.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Use the looping battle track")
+	check(AudioServer.get_bus_index(&"BGM") > 0 and simulation.round_music.bus == &"BGM"
+		and not simulation.round_music.playing, "Keep the music bus silent during the countdown")
+	simulation._physics_process(simulation.remaining)
+	check(simulation.round_music.playing, "NPC-only play starts round music")
+	simulation.finish_round()
+	check(not simulation.round_music.playing, "Closing stops the spectator music")
 	simulation.free()
 	await test_facing()
 	await test_inventory_bar()
@@ -314,6 +323,7 @@ func run_tests() -> void:
 		if arena.phase == Arena.Phase.SHOPPING:
 			break
 		await physics_frame
+	check(arena.round_music.playing, "The player hears the music at the start of shopping")
 	check(not player.freeze and player.pull_indicator.visible and player.linear_velocity.is_zero_approx()
 		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction.distance_to(Vector2.DOWN) < 0.001,
 		"Keep mouse aim independent of WASD across the countdown without auto-launching")
@@ -357,6 +367,7 @@ func run_tests() -> void:
 		for shopper in arena.shoppers:
 			stayed_inside = stayed_inside and arena.floor_rect.has_point(shopper.position)
 	check(stayed_inside and arena.phase == Arena.Phase.FINISHED, "All eight carts stay inside for the full round")
+	check(not arena.round_music.playing, "The standings stop the music")
 	var rank := 1
 	for shopper in arena.shoppers:
 		check(shopper.freeze, "Every cart freezes at closing time")
@@ -376,6 +387,10 @@ func run_tests() -> void:
 		and next.player.cart.held_items.is_empty(), "R starts a fresh eight-player round")
 	if is_instance_valid(next):
 		check_roster(next)
+		check(not next.round_music.playing, "Replay begins with a fresh countdown")
+		next._physics_process(next.remaining)
+		check(next.round_music.playing and next.round_music.get_playback_position() < 0.5, "Replay restarts the track from its beginning")
+		next.finish_round()
 	if failures == 0:
 		print("market_demo: eight shoppers, player controls, walls, ranking and replay passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

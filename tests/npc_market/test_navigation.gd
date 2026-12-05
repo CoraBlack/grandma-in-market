@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 
 const Arena := preload("npc_market.gd")
 const MARKET := preload("npc_market.tscn")
@@ -388,4 +388,4 @@ func run() -> void:
 	await test_stopped_cart_in_lane()
 	if failures == 0:
 		print("navigation: obstacle scenarios passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

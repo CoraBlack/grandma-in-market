@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 
 const DEMO := preload("market_demo.tscn")
 const Arena := preload("res://tests/npc_market/npc_market.gd")
@@ -187,4 +187,4 @@ func run() -> void:
 		"Start replays the finished round without a keyboard")
 	if failures == 0:
 		print("gamepad: driving, twin-stick aim, inventory, disconnect cancellation, remapping and replay passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

@@ -5,6 +5,7 @@ signal stun_started
 signal stun_ended
 signal recovery_ended
 
+const Sound := preload("res://scripts/characters/character_audio.gd")
 const Interaction := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
@@ -169,7 +170,9 @@ func drive(input: Vector2, delta: float, target_speed := INF) -> void:
 func launch(direction: Vector2, strength: float) -> void:
 	if not freeze and stun_left <= 0.0:
 		var speed_change := speed_at_current_load(launch_speed) * clampf(strength, 0.0, 1.0)
-		apply_central_impulse(direction.normalized() * speed_change * mass)
+		if speed_change > 0.0 and not direction.is_zero_approx():
+			apply_central_impulse(direction.normalized() * speed_change * mass)
+			cart.sfx.play(Sound.Cue.DASH)
 
 
 func _update_facing(horizontal_speed: float) -> void:
@@ -221,7 +224,7 @@ func _ram_into(defender: MarketCharacter, axis: Vector2, before: Vector2, defend
 	var result := ram_rules.outcome(closing, ratio)
 	match result:
 		RamRules.Outcome.STUN:
-			defender.stun.call_deferred(ram_rules.stun_duration(closing, ratio))
+			defender.stun.call_deferred(ram_rules.stun_duration(closing, ratio), self)
 		RamRules.Outcome.BOTH_SLIDE, RamRules.Outcome.ATTACKER_SLIDES:
 			_slide_apart.call_deferred(defender, axis, before, defender_before, closing, result)
 
@@ -230,6 +233,7 @@ func _slide_apart(other: MarketCharacter, axis: Vector2, before: Vector2, other_
 		closing: float, result: RamRules.Outcome) -> void:
 	if not is_instance_valid(other) or not vulnerable() or not other.vulnerable():
 		return
+	_play_contact(other, Sound.Cue.SIDE_PUSH)
 	var tangent := axis.orthogonal()
 	var sideways := (before - other_before).dot(tangent)
 	if absf(sideways) < 0.01:
@@ -267,8 +271,15 @@ func hit_by_item(data: ItemData, item_velocity: Vector2, rules: Interaction.Rule
 		cart.spill_items(count)
 
 
-func stun(seconds: float) -> void:
+func _play_contact(other: MarketCharacter, cue: Sound.Cue) -> void:
+	var source := other.cart.sfx if other.cart.sfx.local_player else cart.sfx
+	source.play(cue)
+
+
+func stun(seconds: float, rammer: MarketCharacter = null) -> void:
 	if _start_stun(seconds):
+		if is_instance_valid(rammer):
+			_play_contact(rammer, Sound.Cue.RAM_HIT)
 		cart.spill_all()
 
 
