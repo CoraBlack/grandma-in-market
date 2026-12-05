@@ -3,18 +3,20 @@
 [ext_resource type="Script" uid="uid://p3ufobbivndu" path="res://tests/shop_interactive/shop_interactive.gd" id="1_test"]
 [ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
 [ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="4_data"]
-[ext_resource type="Resource" path="res://resources/items/apple.res" id="6_apple"]
-[ext_resource type="Resource" path="res://resources/items/rice.res" id="7_rice"]
+[ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="5_7hj0g"]
+[ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="6_apple"]
+[ext_resource type="Resource" uid="uid://bxssif0y1srwa" path="res://resources/items/rice.res" id="7_rice"]
 
 [node name="ShopInteractive" type="Node2D" unique_id=89968319 node_paths=PackedStringArray("player", "items")]
 script = ExtResource("1_test")
-samples = Array[ExtResource("4_data")]([ExtResource("6_apple"), ExtResource("7_rice")])
+samples = Array[ExtResource("4_data")]([ExtResource("6_apple"), ExtResource("7_rice"), ExtResource("5_7hj0g")])
 player = NodePath("Player")
 items = NodePath("Items")
 
 [node name="Items" type="Node2D" parent="." unique_id=1797893603]
 
 [node name="Player" parent="." unique_id=1715940118 instance=ExtResource("2_player")]
+ram_rules = null
 
 [node name="Controls" type="CanvasLayer" parent="." unique_id=2139557399]
 
@@ -23,4 +25,3 @@ offset_left = 14.0
 offset_top = 10.0
 theme_override_constants/outline_size = 3
 text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，长按投掷　·　G 生成测试商品"
-mouse_filter = 2
