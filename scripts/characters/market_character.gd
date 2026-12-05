@@ -148,7 +148,7 @@ func _ground_goods_at(space: PhysicsDirectSpaceState2D, pose: Transform2D) -> Ar
 			if hit.rid in excluded:
 				continue
 			excluded.append(hit.rid)
-			if item and not item.in_flight and not item.is_queued_for_deletion():
+			if item and not item.in_flight and not item.is_queued_for_deletion() and not item.shelf_bound:
 				goods.append(item)
 		if hits.size() < 32:
 			break

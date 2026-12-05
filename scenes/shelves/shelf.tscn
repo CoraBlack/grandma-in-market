@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/shelves/shelf/shelf.gd" id="1_shelf"]
+[ext_resource type="Resource" path="res://resources/shelves/fresh_shelf.tres" id="2_data"]
+
+[node name="Shelf" type="Node2D"]
+script = ExtResource("1_shelf")
+data = ExtResource("2_data")

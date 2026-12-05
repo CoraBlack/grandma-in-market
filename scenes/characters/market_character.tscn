@@ -9,7 +9,7 @@ radius = 13.0
 
 [node name="MarketCharacter" type="RigidBody2D" unique_id=1189121186 node_paths=PackedStringArray("icon", "cart", "body_shape")]
 collision_layer = 4
-collision_mask = 5
+collision_mask = 21
 gravity_scale = 0.0
 can_sleep = false
 lock_rotation = true

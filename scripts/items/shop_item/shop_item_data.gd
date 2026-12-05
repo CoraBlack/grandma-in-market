@@ -3,10 +3,16 @@ class_name ShopItemData
 extends Resource
 ## 一种商品的共享属性。每种商品保存为一份资源，可供多个场景和商品实例使用。
 
+## 商品所属的货架区。货架生成器按这个类别把商品摆到对应板块的货架上。
+enum Category { FRESH, DAILY, BAKERY, APPLIANCE }
+
 const DEFAULT_TEXTURE: Texture2D = preload("res://icon.svg")
 
 ## 商品名称，显示在商品上方的提示和拾取时的控制台消息中。
 @export var item_name: String
+
+## 商品所属的货架区：生鲜、日用、烘焙、家电。
+@export var category: Category = Category.FRESH
 
 ## 商品在地面和投掷时显示的贴图。留空时使用 Godot 图标，贴图会按原比例缩放到碰撞形状内。
 @export var texture: Texture2D = DEFAULT_TEXTURE:

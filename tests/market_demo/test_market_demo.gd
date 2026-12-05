@@ -158,7 +158,12 @@ func run_tests() -> void:
 		check(is_equal_approx(player.get(property), standalone.get(property)), "Inherit the player scene's %s" % property)
 	standalone.free()
 	check(arena.contestants.size() == 7 and arena.shoppers.size() == 8 and player in arena.shoppers, "One player joins seven NPCs")
-	check(arena.items.get_child_count() == arena.product_count, "Scatter the configured goods")
+	# 演示场景的货物来自四区货架，随机撒货已关掉，所以总数 = 撒货数 + 货架存货。
+	var generator := arena.get_node_or_null("ShelfGenerator")
+	var shelf_goods: int = generator.goods_count() if generator else 0
+	check(shelf_goods > 0, "Stock the supermarket shelves at the start of the round")
+	check(arena.items.get_child_count() == arena.product_count + shelf_goods,
+		"Scatter the configured goods on top of the shelf stock")
 	check(root.get_camera_2d() == player.camera and player.is_ancestor_of(player.camera), "Use the player's own camera")
 	check(arena.visible_field().get_center().distance_to(player.global_position) < 1.0, "Center the countdown on the player")
 	var sprite_size := player.icon.texture.get_size()

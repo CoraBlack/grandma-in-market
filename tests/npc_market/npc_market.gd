@@ -31,6 +31,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var perimeter: CollisionPolygon2D
 ## 场内静态障碍物的父节点。可在编辑器中移动方块，越界或进入底部出发区的方块在开局时停用。
 @export var obstacles: Node2D
+## 是否启用上面那些静态方块。演示场景改用货架时关掉，方块会被隐藏并不参与碰撞和寻路。
+@export var obstacles_enabled := true
 ## 额外参与寻路的静态几何根节点，可拖入带碰撞的 TileMapLayer 或货架。场内有效方块自动加入。
 @export var navigation_sources: Array[Node2D]
 ## 地面商品和飞行中商品的父节点。
@@ -156,7 +158,7 @@ func configure_obstacles() -> void:
 	for collider: CollisionShape2D in obstacles.find_children("*", "CollisionShape2D", true, false):
 		var transform_in_arena := global_transform.affine_inverse() * collider.global_transform
 		var bounds := transform_in_arena * collider.shape.get_rect()
-		var enabled := allowed.encloses(bounds)
+		var enabled := obstacles_enabled and allowed.encloses(bounds)
 		(collider.get_parent() as StaticBody2D).visible = enabled
 		collider.disabled = not enabled
 		if enabled:

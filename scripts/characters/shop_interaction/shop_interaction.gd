@@ -55,10 +55,17 @@ func _physics_process(_delta: float) -> void:
 
 
 func spawn_item(data: ItemData, world_position: Vector2) -> Item:
+	return spawn_in(items_parent, data, world_position)
+
+
+## 不依赖角色实例的生成入口：把商品挂到 parent 下，供货架生成器等系统复用。
+static func spawn_in(parent: Node2D, data: ItemData, world_position: Vector2) -> Item:
+	if not parent:
+		return null
 	var item: Item = ITEM_SCENE.instantiate()
 	item.data = data
-	item.position = items_parent.to_local(world_position)
-	items_parent.add_child(item)
+	item.position = parent.to_local(world_position)
+	parent.add_child(item)
 	return item
 
 
