@@ -81,6 +81,7 @@ func test_inventory_bar() -> void:
 	rice.width = 1
 	var soap := apple.duplicate() as ShopItemData
 	soap.item_name = "肥皂"
+	soap.weight = 20.0
 	soap.texture = GradientTexture2D.new()
 	var pickup := player.position + Vector2.UP * 32
 	var point := player.get_canvas_transform() * pickup
@@ -114,12 +115,17 @@ func test_inventory_bar() -> void:
 	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
 	check_inventory(bar, 1)
 	mouse(MOUSE_BUTTON_RIGHT, true, point)
-	var aim_ready := Time.get_ticks_msec() + cart.AIM_DELAY_MS + 10
+	var aim_ready := Time.get_ticks_msec() + ceili(cart.throw_rules.hold_seconds * 1000) + 10
 	while Time.get_ticks_msec() < aim_ready:
 		await process_frame
 	check(cart.is_aiming(), "Right hold reaches the throw preview")
+	cart.preview_line.preview_percent = 100
+	var previous_reach := cart.preview_points()[-1].length()
+	var pressed_at := cart.press_started_ms
 	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
 	check_inventory(bar, 2)
+	check(cart.press_started_ms == pressed_at and cart.preview_points()[-1].length() < previous_reach,
+		"Switching to a 20 kg product shortens the preview without restarting the charge")
 	mouse(MOUSE_BUTTON_RIGHT, false, point)
 	var thrown := arena.items.get_child(-1) as Item
 	check(thrown.in_flight and thrown.data == soap and cart.held_items == [apple, apple, rice],
@@ -127,10 +133,10 @@ func test_inventory_bar() -> void:
 	check_inventory(bar, 0)
 	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
 	check_inventory(bar, 2)
-	player.item_hit_drop_min = 1
-	player.item_hit_drop_max = 1
+	var rules := cart.throw_rules.duplicate() as ThrowRules
+	rules.light_drops = Vector2i.ONE
 	cart.begin_use()
-	player.hit_by_item(apple)
+	player.hit_by_item(apple, Vector2.RIGHT * rules.base_speed, rules)
 	check_inventory(bar, cart.held_items.find(rice) if rice in cart.held_items else 1)
 	var spilled: Item = arena.items.get_child(-1)
 	var survivors := [apple, apple, rice]
@@ -158,8 +164,8 @@ func run_tests() -> void:
 	var standalone: MarketCharacter = PLAYER.instantiate()
 	check(player.ram_rules == standalone.ram_rules and player.ram_rules == arena.contestants[0].ram_rules,
 		"Share editor-authored ram rules across player and NPC scenes")
-	for property in [&"deceleration", &"item_stun_base_seconds", &"item_stun_max_seconds"]:
-		check(is_equal_approx(player.get(property), standalone.get(property)), "Inherit the player scene's %s" % property)
+	check(is_equal_approx(player.deceleration, standalone.deceleration), "Inherit the player scene deceleration")
+	check(player.cart.throw_rules == arena.contestants[0].cart.throw_rules, "The player and NPCs share throw tuning")
 	standalone.free()
 	check(arena.contestants.size() == 7 and arena.shoppers.size() == 8 and player in arena.shoppers, "One player joins seven NPCs")
 	check(arena.items.get_child_count() == arena.product_count, "Scatter the configured goods")

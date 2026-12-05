@@ -24,4 +24,4 @@ ram_rules = null
 offset_left = 14.0
 offset_top = 10.0
 theme_override_constants/outline_size = 3
-text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，长按投掷　·　G 生成测试商品"
+text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，按住蓄力，松开投掷　·　G 生成测试商品"

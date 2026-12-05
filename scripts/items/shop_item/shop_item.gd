@@ -2,9 +2,7 @@
 extends RigidBody2D
 
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
-const THROW_DISTANCE := 160.0
-const THROW_HEIGHT := 36.0
-const FLIGHT_SECONDS := 0.45
+const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd")
 ## 玩家与 NPC 购物车共用第 3 物理层，飞行商品只检测这一层。
 const TARGET_MASK := 1 << 2
 
@@ -30,9 +28,9 @@ const TARGET_MASK := 1 << 2
 
 var in_flight := false
 var flight_origin: Vector2
-var flight_direction: Vector2
+var flight_velocity: Vector2
+var flight_rules: Rules
 var flight_elapsed := 0.0
-var flight_distance: float
 var flight_height: float
 var flight_duration: float
 var thrower: CollisionObject2D
@@ -86,22 +84,17 @@ func contains_point(world_point: Vector2) -> bool:
 	return icon.get_rect().has_point(icon.to_local(world_point))
 
 
-static func arc_offset(direction: Vector2, progress: float, distance := THROW_DISTANCE, peak_height := THROW_HEIGHT) -> Vector2:
-	var height := 4.0 * peak_height * progress * (1.0 - progress)
-	return direction * distance * progress + Vector2.UP * height
-
-
-func launch(direction: Vector2, distance := THROW_DISTANCE, peak_height := THROW_HEIGHT, duration := FLIGHT_SECONDS) -> void:
+func launch(velocity: Vector2, rules: Rules) -> void:
 	in_flight = true
 	freeze = true
 	collision_shape.disabled = true
 	info.hide()
 	icon.rotation = 0.0
 	flight_origin = global_position
-	flight_direction = direction
-	flight_distance = distance
-	flight_height = peak_height
-	flight_duration = maxf(duration, 0.001)
+	flight_velocity = velocity
+	flight_rules = rules
+	flight_height = rules.peak_height
+	flight_duration = rules.flight_seconds
 	flight_elapsed = 0.0
 	_hit_query.shape = collision_shape.shape
 	_hit_query.collision_mask = TARGET_MASK
@@ -110,7 +103,7 @@ func launch(direction: Vector2, distance := THROW_DISTANCE, peak_height := THROW
 
 
 func flight_position(progress: float, height: float) -> Vector2:
-	return flight_origin + arc_offset(flight_direction, progress, flight_distance, height)
+	return flight_origin + Rules.arc_offset(flight_velocity * flight_duration, progress, height)
 
 
 # 使用商品自身的形状。cast_motion 会略过起点已重叠的物体，所以先检查一次起点。
@@ -158,7 +151,7 @@ func _physics_process(delta: float) -> void:
 		if not hit.is_empty():
 			flight_elapsed = lerpf(previous, next, hit.fraction) * flight_duration
 			global_position = hit.position
-			hit.target.hit_by_item(data)
+			hit.target.hit_by_item(data, flight_velocity, flight_rules)
 			land()
 			return
 		previous = next
@@ -171,8 +164,7 @@ func _physics_process(delta: float) -> void:
 
 
 func land() -> void:
-	if ground_bounds.has_area():
-		global_position = global_position.clamp(ground_bounds.position, ground_bounds.end)
+	global_position = Rules.ground_point(global_position, ground_bounds)
 	icon.position = Vector2.ZERO
 	icon.rotation = 0.0
 	icon.reset_physics_interpolation()

@@ -18,7 +18,7 @@ theme_override_font_sizes/font_size = 20
 [node name="Controls" type="Label" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="4" unique_id=226525327]
 offset_left = 24.0
 offset_top = 48.0
-text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 按住蓄力，松开弹射（准备时可蓄力）　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，长按投掷"
+text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 按住蓄力，松开弹射（准备时可蓄力）　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，按住蓄力，松开投掷"
 
 [node name="Player" parent="." index="4" unique_id=1350364533 instance=ExtResource("2_player")]
 freeze = true

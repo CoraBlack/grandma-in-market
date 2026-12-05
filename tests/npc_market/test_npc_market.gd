@@ -323,6 +323,9 @@ func test_loaded_defense() -> void:
 	guard.position = fighter.position + Vector2(80, -36)
 	guard.linear_velocity = guard.position.direction_to(fighter.position) * 160.0
 	fighter.decide()
+	check(fighter.action == Npc.Action.AIM_THROW and fighter.countering and fighter.cart.used_slots() == 9,
+		"The defender commits to a counterthrow while keeping its ammo through windup")
+	fighter.advance_throw(fighter.cart.throw_rules.hold_seconds + fighter.cart.throw_rules.charge_seconds)
 	check(fighter.action == Npc.Action.THROW and fighter.countering and fighter.cart.used_slots() == 8
 		and (arena.items.get_child(-1) as Item).in_flight, "A full defender can also counter with a real aimed throw")
 	arena.free()
@@ -533,8 +536,6 @@ func test_attack_preferences() -> void:
 	rich_rival.position = shopper.position + Vector2(-120, -27)
 	for npc in [shopper, near_rival, rich_rival]:
 		npc.active = true
-		# Compare target preferences under the same, fixed cost/benefit assumptions.
-		npc.item_stun_base_seconds = 0.4
 	var apple := arena.products[0]
 	var valuable: Data = apple.duplicate()
 	valuable.price = 20
@@ -592,7 +593,10 @@ func test_attack_preferences() -> void:
 	shopper.cooldown = 0
 	shopper.throw_action_seconds = 0.75
 	shopper.decide()
-	check(shopper.action == Npc.Action.THROW and shopper.best_target == rich_rival and shopper.cart.held_items.is_empty(),
+	check(shopper.action == Npc.Action.AIM_THROW and shopper.target == rich_rival and not shopper.cart.held_items.is_empty(),
+		"Choose the more valuable throw target before releasing")
+	shopper.advance_throw(shopper.cart.throw_rules.hold_seconds + shopper.cart.throw_rules.charge_seconds)
+	check(shopper.action == Npc.Action.THROW and shopper.target == rich_rival and shopper.cart.held_items.is_empty(),
 		"Value preference also selects the more valuable target for an actual throw")
 	check(is_equal_approx(shopper.cooldown, shopper.attack_cooldown), "Throw uses the same configured attack interval")
 	check(is_equal_approx(shopper.lock_left, 0.75), "Throw uses its own action duration")
@@ -684,7 +688,7 @@ func test_cart_contacts(with_player: bool) -> void:
 		use.pressed = true
 		root.push_input(use, true)
 		check(a.cart.press_started_ms >= 0, "Begin aiming before the contact")
-		a.cart.press_started_ms = Time.get_ticks_msec() - a.cart.AIM_DELAY_MS - 1
+		a.cart.press_started_ms = Time.get_ticks_msec() - ceili(a.cart.throw_rules.hold_seconds * 1000) - 1
 		await approach(a, b, Vector2(36, 0), 190, 0, 7)
 		var after_hit := a.linear_velocity
 		a.set_physics_process(true)
@@ -889,6 +893,90 @@ func test_ram_estimates(seed_value: int, contact_speed: float, expect_attack: bo
 	arena.free()
 
 
+func test_throw_windup(distance: float, interrupt: bool) -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
+	arena.set_physics_process(false)
+	var shooter := arena.contestants[0]
+	var rival := arena.contestants[1]
+	for npc in [shooter, rival]:
+		npc.active = true
+		npc.set_physics_process(false)
+	shooter.preference = shooter.preference.duplicate()
+	shooter.preference.ram_bias = 0
+	shooter.preference.throw_bias = 1
+	shooter.preference.aggression = 1
+	shooter.min_attack_score = 0
+	var ammo := arena.products[0]
+	give(shooter, ammo)
+	give(rival, ammo)
+	shooter.position = Vector2(250, 300)
+	rival.position = shooter.position + Vector2.RIGHT * distance
+	await physics_frame
+	await physics_frame
+	shooter.decide()
+	check(shooter.action == Npc.Action.AIM_THROW and "投掷蓄力" in shooter.caption.text
+		and shooter.cart.held_items == [ammo], "Announce windup before the chosen projectile leaves the cart")
+	var rules := shooter.cart.throw_rules
+	shooter.set_physics_process(true)
+	for tick in 12:
+		await physics_frame
+	check(shooter.action == Npc.Action.AIM_THROW and arena.items.get_child_count() == 0, "Even the closest throw waits for the hold threshold")
+	if interrupt:
+		shooter.hit_by_item(ammo, Vector2.LEFT * rules.base_speed, rules)
+		for tick in 20:
+			await physics_frame
+		check(shooter.action == Npc.Action.STUN and arena.items.get_child_count() == 1 and not (arena.items.get_child(0) as Item).in_flight,
+			"Stunning a charging NPC spills the ammo on the ground without a throw")
+	else:
+		for tick in 60:
+			if shooter.action == Npc.Action.THROW:
+				break
+			await physics_frame
+		check(shooter.action == Npc.Action.THROW and shooter.cart.held_items.is_empty(), "Release the actual projectile after charging")
+		if shooter.action == Npc.Action.THROW:
+			var shot := arena.items.get_child(-1) as Item
+			if distance <= 80:
+				check(shooter.throw_held_seconds < 0.29, "A nearby target only needs the initial windup")
+			else:
+				check(shooter.throw_held_seconds > 0.50, "A distant target requires additional charge time")
+			check(is_equal_approx(shot.flight_velocity.length(), rules.speed(ammo.weight, rules.charge_at(shooter.throw_held_seconds))),
+				"NPC launch speed uses the charge actually accumulated")
+			shooter.set_physics_process(false)
+			for tick in 30:
+				await physics_frame
+			check(rival.stun_left > 0.0, "Aimed near and far shots hit a real cart")
+	arena.free()
+
+
+func test_moving_throw_target(target_speed: float) -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
+	arena.set_physics_process(false)
+	var shooter := arena.contestants[0]
+	var rival := arena.contestants[1]
+	for npc in [shooter, rival]:
+		npc.active = true
+		npc.deceleration = 0
+		npc.set_physics_process(false)
+	shooter.position = Vector2(300, 300)
+	rival.position = shooter.position + Vector2.RIGHT * 44
+	var melon: Data = preload("res://resources/items/watermelon.res")
+	give(shooter, melon)
+	await physics_frame
+	await physics_frame
+	rival.linear_velocity = Vector2.RIGHT * target_speed
+	var shot := shooter.cart.throw_last(Vector2.RIGHT)
+	var base := shooter.cart.throw_rules.base_speed
+	var relative := absf(0.75 * base / 1.36 - target_speed) / base
+	var expected := (0.35 + 0.75 * log(6.0)) * (0.75 + 0.25 * clampf(relative, 0.3, 1.5))
+	for tick in 30:
+		await physics_frame
+		if not shot.in_flight:
+			break
+	check(is_equal_approx(rival.stun_left, expected) and arena.items.get_child_count() == 1,
+		"The same watermelon uses the empty victim's actual approach or retreat speed at impact")
+	arena.free()
+
+
 func test_airborne_hit(duration: float, drop_count: int) -> void:
 	var arena := make_arena(19, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
@@ -914,14 +1002,15 @@ func test_airborne_hit(duration: float, drop_count: int) -> void:
 	give(shooter, apple)
 	for product in cargo:
 		give(near_cart, product)
-	near_cart.item_hit_drop_min = drop_count
-	near_cart.item_hit_drop_max = drop_count
+	shooter.cart.throw_rules = shooter.cart.throw_rules.duplicate()
+	var rules := shooter.cart.throw_rules
+	rules.light_drops = Vector2i(drop_count, drop_count)
 	var kept := maxi(0, cargo.size() - drop_count)
 	check(shooter.loot_count(near_cart, true) == cargo.size() - kept and shooter.loot_count(near_cart) == cargo.size(),
 		"Estimate the haul separately for a throw and a ram")
-	shooter.cart.preview_line.throw_distance = 200.0
-	shooter.cart.preview_line.throw_height = 64.0
-	shooter.cart.preview_line.flight_seconds = duration
+	rules.base_speed *= 200.0 / (rules.speed(apple.weight, 0.0) * duration)
+	rules.peak_height = 64.0
+	rules.flight_seconds = duration
 	var shot := shooter.cart.throw_last(Vector2.RIGHT)
 	var airborne_hits: Array[bool] = []
 	near_cart.stun_started.connect(func(): airborne_hits.append(shot.in_flight), CONNECT_ONE_SHOT)
@@ -933,7 +1022,7 @@ func test_airborne_hit(duration: float, drop_count: int) -> void:
 	check(airborne_hits == [true] and remaining.size() == kept,
 		"An airborne graze stuns and drops the configured number of pieces (count %d)" % drop_count)
 	var rng_state := near_cart.cart.spill_rng.state
-	near_cart.hit_by_item(apple)
+	near_cart.hit_by_item(apple, shot.flight_velocity, rules)
 	check(near_cart.cart.held_items == remaining and near_cart.cart.spill_rng.state == rng_state,
 		"A protected cart skips the drop roll")
 	var on_floor: Array[Data] = []
@@ -954,7 +1043,7 @@ func test_airborne_hit(duration: float, drop_count: int) -> void:
 	arena.free()
 
 
-func test_random_item_spill() -> void:
+func test_random_item_spill(weight: float, minimum: int, maximum: int) -> void:
 	var arena := make_arena(39, Vector2i(1112, 542), 0, false)
 	var victim := arena.contestants[0]
 	var shopper := arena.contestants[1]
@@ -964,7 +1053,9 @@ func test_random_item_spill() -> void:
 		cargo.append(arena.products[0].duplicate())
 	var counts := {}
 	var dropped_products := {}
-	give(shopper, arena.products[0])
+	var ammo: Data = arena.products[0].duplicate()
+	ammo.weight = weight
+	give(shopper, ammo)
 	for trial in 32:
 		victim.cart.spill_rng.seed = trial
 		victim.stun_left = 0.0
@@ -974,15 +1065,13 @@ func test_random_item_spill() -> void:
 		for item in arena.items.get_children():
 			item.free()
 		victim.cart.cycle_selection(1 - victim.cart.selected_index)
-		victim.item_hit_drop_min = 3
-		victim.item_hit_drop_max = 1
 		var rng_state := victim.cart.spill_rng.state
-		check(shopper.loot_count(victim, true) == 2.0 and victim.cart.spill_rng.state == rng_state,
+		check(shopper.loot_count(victim, true) == 0.5 * (minimum + maximum) and victim.cart.spill_rng.state == rng_state,
 			"Estimate the average haul without rolling the victim's drops")
-		victim.hit_by_item(cargo[0])
+		victim.hit_by_item(ammo, Vector2.UP * 300, shopper.cart.throw_rules)
 		var amount := arena.items.get_child_count()
 		counts[amount] = true
-		check(amount >= 1 and amount <= 3, "Use inclusive drop bounds in either order")
+		check(amount >= minimum and amount <= maximum, "Use inclusive projectile-weight drop bounds")
 		var survivors := cargo.duplicate()
 		for item: Item in arena.items.get_children():
 			check(item.data in survivors, "Each random drop comes from a different carried piece")
@@ -1026,12 +1115,12 @@ func test_combat(arena: Arena) -> void:
 	a.cart.spill_all()
 	check("空车" in a.caption.text and "5.00 kg" in a.caption.text, "Spill updates head label")
 	check(give(a, rice) and give(b, apple), "Prepare unequal carts")
-	b.item_stun_max_seconds = 0.0
-	b.hit_by_item(apple)
+	a.cart.throw_rules = a.cart.throw_rules.duplicate()
+	var rules := a.cart.throw_rules
+	rules.stun_limits = Vector2.ZERO
+	b.hit_by_item(apple, Vector2.RIGHT * 300, rules)
 	check(b.vulnerable() and b.action != Npc.Action.STUN and b.cart.held_items == [apple], "Zero throw stun keeps cargo and control")
-	b.item_stun_base_seconds = 0.65
-	b.item_stun_seconds_per_kg = 0.8
-	b.item_stun_max_seconds = 1.6
+	rules.stun_limits = Vector2(0.5, 2.5)
 	# The projectile follows its configured directional arc, ignoring the thrower.
 	a.position = Vector2(320, 270)
 	b.position = Vector2(400, 234)
@@ -1048,8 +1137,8 @@ func test_combat(arena: Arena) -> void:
 	check(not thrown.in_flight and thrown.can_pick_up(thrown.position, 1), "The projectile lands and can be picked up")
 	check(thrown.flight_elapsed < thrown.flight_duration and is_zero_approx(thrown.icon.rotation), "Hitting a cart immediately ends the spin")
 	check(a.action != Npc.Action.STUN and a.cart.held_items == [rice], "The thrower is excluded")
-	check(is_equal_approx(b.stun_left, 0.65 + 0.8 * apple.weight) and is_equal_approx(b.stun_seconds(rice.weight), 1.6),
-		"Real projectile hits use the target's base duration, weight scaling and maximum")
+	check(is_equal_approx(b.stun_left, rules.stun_seconds(apple.weight, thrown.flight_velocity - b.linear_velocity)),
+		"Real projectile hits use the projectile velocity and weight")
 	# A zero preference disables that action, even when an opponent is in range.
 	a.preference = a.preference.duplicate()
 	a.preference.ram_bias = 0
@@ -1070,14 +1159,14 @@ func test_recovery(arena: Arena) -> void:
 	var stun_time := victim.stun_left
 	for tick in 8:
 		await physics_frame
-	victim.hit_by_item(rice)
+	victim.hit_by_item(rice, Vector2.RIGHT * 350, attacker.cart.throw_rules)
 	check(victim.action == Npc.Action.STUN and victim.stun_left < stun_time - 0.05, "A projectile cannot refresh an existing stun")
 	for tick in ceili(stun_time * Engine.physics_ticks_per_second):
 		await physics_frame
 	check(victim.recovery_left > 0 and victim.action == Npc.Action.RETREAT, "Protection starts on waking and the crowded victim moves away")
 	var wake_position := victim.position
 	check(give(victim, arena.products[0]), "Can collect goods during recovery")
-	victim.hit_by_item(rice)
+	victim.hit_by_item(rice, Vector2.RIGHT * 350, attacker.cart.throw_rules)
 	check(victim.action != Npc.Action.STUN and not victim.cart.held_items.is_empty(), "Recovery blocks hits and retains cargo")
 	for tick in 30:
 		await physics_frame
@@ -1086,8 +1175,8 @@ func test_recovery(arena: Arena) -> void:
 		await physics_frame
 	victim.recovery_seconds = 0.0
 	var cargo_before := victim.cart.held_items.size()
-	var limits := victim.item_hit_drop_range()
-	victim.hit_by_item(rice)
+	var limits := attacker.cart.throw_rules.drop_range(rice.weight, cargo_before)
+	victim.hit_by_item(rice, Vector2.RIGHT * 350, attacker.cart.throw_rules)
 	var lost := cargo_before - victim.cart.held_items.size()
 	check(victim.action == Npc.Action.STUN and lost >= limits.x and lost <= limits.y and lost > 0,
 		"Attacks can stun and spill cargo again after protection expires")
@@ -1130,8 +1219,8 @@ func test_sold_out_pursuit(ranged: bool) -> void:
 	attacker.preference.aggression = 0.65
 	attacker.preference.ram_bias = 0.0 if ranged else 0.8
 	attacker.preference.throw_bias = 0.8 if ranged else 0.0
-	victim.item_hit_drop_min = 2
-	victim.item_hit_drop_max = 2
+	attacker.cart.throw_rules = attacker.cart.throw_rules.duplicate()
+	attacker.cart.throw_rules.light_drops = Vector2i(2, 2)
 	give(attacker, arena.products[0 if ranged else 1])
 	var loot := arena.products[1 if ranged else 0]
 	give(victim, loot)
@@ -1287,11 +1376,17 @@ func run_tests() -> void:
 	await test_empty_cart_cutoff()
 	await test_ram_estimates(3, 190.0, true)
 	await test_ram_estimates(19, 380.0, false)
+	await test_throw_windup(80, false)
+	await test_throw_windup(180, false)
+	await test_throw_windup(180, true)
+	await test_moving_throw_target(100)
+	await test_moving_throw_target(-100)
 	await test_airborne_hit(0.6, 2)
 	await test_airborne_hit(0.01, 1)
 	await test_airborne_hit(0.6, 0)
 	await test_airborne_hit(0.01, 9)
-	test_random_item_spill()
+	test_random_item_spill(4.99, 1, 3)
+	test_random_item_spill(5.0, 2, 4)
 	await test_sold_out_pursuit(false)
 	await test_sold_out_pursuit(true)
 	test_raid_motivation()

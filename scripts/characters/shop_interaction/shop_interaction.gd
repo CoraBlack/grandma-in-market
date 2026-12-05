@@ -10,7 +10,7 @@ const Grid := preload("cart_grid.gd")
 const ThrowPreview := preload("res://scripts/characters/shop_interaction/throw_preview.gd")
 const ITEM_SCENE := preload("res://scenes/items/shop_item.tscn")
 const THROW_PREVIEW_SCENE := preload("res://scenes/characters/throw_preview.tscn")
-const AIM_DELAY_MS := 250
+const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd")
 
 ## 指定场景中专门存放商品的节点。商品会生成在它下面，拾取也只检查它的直接子节点。
 @export var items_parent: Node2D
@@ -18,8 +18,8 @@ const AIM_DELAY_MS := 250
 ## 从交互节点中心到商品中心的最大拾取距离，单位为像素。范围内的地面商品会显示信息，可点击拾取。
 @export var pickup_radius := 64.0
 
-## 短按使用物品时，商品相对交互节点的放下位置，单位为像素。X 正值向右，Y 正值向下。
-@export var drop_offset := Vector2(0, 24)
+## 共用的出手、眩晕与按重量掉落参数。
+@export var throw_rules: Rules
 
 ## 由本地玩家控制附近商品的悬浮信息。NPC 关闭此项。
 @export var show_item_info := true
@@ -210,19 +210,24 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 	return true
 
 
-func throw_last(direction: Vector2) -> Item:
-	return _throw_at(held_items.size() - 1, direction)
+func throw_last(direction: Vector2, charge := 0.0) -> Item:
+	return throw_at(held_items.size() - 1, direction, charge)
 
 
-func _throw_at(index: int, direction: Vector2) -> Item:
+func throw_at(index: int, direction: Vector2, charge: float) -> Item:
 	if index < 0 or index >= held_items.size() or direction.is_zero_approx():
 		return null
+	var velocity := throw_velocity(held_items[index], direction, charge)
 	var item := spawn_item(_take_at(index), global_position)
 	item.thrower = get_parent() as CollisionObject2D
 	item.ground_bounds = ground_bounds
-	item.launch(direction.normalized(), preview_line.throw_distance, preview_line.throw_height, preview_line.flight_seconds)
+	item.launch(velocity, throw_rules)
 	inventory_changed.emit()
 	return item
+
+
+func throw_velocity(ammo: ItemData, direction: Vector2, charge: float) -> Vector2:
+	return throw_rules.velocity(direction, ammo.weight, charge, (get_parent() as RigidBody2D).linear_velocity)
 
 
 func spill_all() -> void:
@@ -255,9 +260,7 @@ func drop_cargo(cargo: Array[ItemData]) -> void:
 
 
 func drop_at(data: ItemData, point: Vector2) -> void:
-	if ground_bounds.has_area():
-		point = point.clamp(ground_bounds.position, ground_bounds.end)
-	spawn_item(data, point)
+	spawn_item(data, Rules.ground_point(point, ground_bounds))
 
 
 func cancel_use() -> void:
@@ -273,12 +276,12 @@ func begin_use() -> void:
 func finish_use() -> void:
 	if press_started_ms < 0:
 		return
-	var throwing := is_aiming()
+	var held := held_seconds()
 	cancel_use()
-	if throwing:
-		_throw_at(selected_index, aim_direction())
+	if held >= throw_rules.hold_seconds:
+		throw_at(selected_index, aim_direction(), throw_rules.charge_at(held))
 	elif not held_items.is_empty():
-		drop_at(_take_at(selected_index), global_position + drop_offset)
+		drop_at(_take_at(selected_index), global_position)
 		inventory_changed.emit()
 
 
@@ -287,8 +290,12 @@ func aim_direction() -> Vector2:
 	return Vector2.RIGHT if direction.is_zero_approx() else direction
 
 
+func held_seconds() -> float:
+	return (Time.get_ticks_msec() - press_started_ms) / 1000.0 if press_started_ms >= 0 else -1.0
+
+
 func is_aiming() -> bool:
-	return press_started_ms >= 0 and Time.get_ticks_msec() - press_started_ms >= AIM_DELAY_MS
+	return held_seconds() >= throw_rules.hold_seconds
 
 
 func _process(_delta: float) -> void:
@@ -297,9 +304,10 @@ func _process(_delta: float) -> void:
 
 
 func preview_points() -> PackedVector2Array:
-	if not is_aiming():
+	if not is_aiming() or selected_index < 0:
 		return PackedVector2Array()
-	return preview_line.points_for_throw(global_position, aim_direction())
+	var velocity := throw_velocity(held_items[selected_index], aim_direction(), throw_rules.charge_at(held_seconds()))
+	return preview_line.points_for_throw(global_position, velocity * throw_rules.flight_seconds, throw_rules.peak_height, ground_bounds)
 
 
 func _notification(what: int) -> void:
