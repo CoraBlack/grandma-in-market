@@ -117,10 +117,6 @@ restart_round={
 ]
 }
 
-[market]
-
-cart/stun_closing_speed=180.0
-
 [physics]
 
 3d/physics_engine="Jolt Physics"

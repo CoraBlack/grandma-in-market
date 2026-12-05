@@ -545,6 +545,7 @@ func test_attack_preferences() -> void:
 	shopper.preference = shopper.preference.duplicate()
 	var preference := shopper.preference
 	preference.switch_margin = 0
+	preference.ram_weight_error = 0
 	preference.value_bias = 0
 	preference.crowd_bias = 0
 	preference.ram_margin = 0
@@ -647,42 +648,71 @@ func test_cart_contacts(with_player: bool) -> void:
 		"Loading one character leaves the other character's inventory and mass independent")
 	give(b, apple)
 	await approach(a, b, Vector2(48, 0), 230, -230, 10)
-	check(a.stun_left == 0 and b.stun_left == 0 and a.linear_velocity.x < 0 and b.linear_velocity.x > 0,
-		"Equal-weight head-on impact separates both carts without a stun")
+	check(a.stun_left == 0 and b.stun_left == 0 and a.linear_velocity.y * b.linear_velocity.y < 0
+		and a.linear_velocity.x < b.linear_velocity.x, "A balanced head-on contact sends both carts to opposite sides")
 	check(a.cart.held_items == [apple] and b.cart.held_items == [apple], "Equal carts keep their cargo")
 
 	var ballast: Data = arena.products[1].duplicate()
 	ballast.weight = 5.0
 	give(b, ballast)
-	check(a.mass == 5.0 and b.mass == 10.0 and a.ram_speed_required(b.mass) == 200.0,
-		"A five-kilogram cart needs 200 px/s against a ten-kilogram cart")
+	check(a.mass == 5.0 and b.mass == 10.0, "Set up the 1:2 weight matchup")
 	var sides := {}
-	for seed_value in [1, 2]:
+	for seed_value in range(1, 9):
 		a.cart.spill_rng.seed = seed_value
-		await approach(a, b, Vector2(36, 0), 199, 0, 7)
+		b.cart.spill_rng = a.cart.spill_rng
+		await approach(a, b, Vector2(36, 0), 190, 0, 7)
 		var state_after_contact := a.cart.spill_rng.state
-		for tick in 23:
+		for tick in 8:
 			await physics_frame
-		check(a.cart.spill_rng.state == state_after_contact, "Following the heavy cart's side never rerolls the deflection")
-		var side_speed := absf(a.linear_velocity.y)
+		check(a.cart.spill_rng.state == state_after_contact, "A contact only chooses its side once")
 		sides[signf(a.linear_velocity.y)] = true
 		check(a.stun_left == 0 and b.stun_left == 0 and a.cart.held_items == [apple] and b.cart.held_items == [apple, ballast],
-			"An underpowered light attacker and its target both keep control and cargo")
-		check(a.position.x > b.position.x and absf(a.linear_velocity.x - 199.0 * 0.85) < 5.0
-			and side_speed >= 199.0 * 0.39 and side_speed <= 199.0 * 0.61,
-			"The light cart clears the target and resumes forward travel with the configured lateral kick")
-		check(b.position.distance_to(Vector2(436, 300)) < 8.0 and absf(b.linear_velocity.x) < 2.0
-			and absf(b.linear_velocity.y + 0.1 * a.linear_velocity.y) < 2.0, "Only a slight opposite drift reaches the heavy cart")
-	check(sides.size() == 2, "Different seeds can deflect the same failed ram to either side")
+			"An underpowered attacker and its target both keep control and cargo")
+		check(absf(a.linear_velocity.y) > 80.0 and a.linear_velocity.x < b.linear_velocity.x,
+			"The weaker attacker gets a tangential kick and separates along the normal")
+		check(b.linear_velocity.length() < 2.0, "The defender stays stable")
+	check(sides.size() == 2, "Centered hits can choose either side")
+	for offset_y: float in [-6.0, 6.0]:
+		var state_before := a.cart.spill_rng.state
+		await approach(a, b, Vector2(36, offset_y), 190, 0, 12)
+		check(a.linear_velocity.y * offset_y < 0 and a.cart.spill_rng.state == state_before,
+			"Offset hits follow the original passing side without drawing a random direction")
+	if with_player:
+		# Hold the actual throw input across a losing collision, steer, then release to throw.
+		var use := InputEventAction.new()
+		use.action = &"use_item"
+		use.pressed = true
+		root.push_input(use, true)
+		check(a.cart.press_started_ms >= 0, "Begin aiming before the contact")
+		a.cart.press_started_ms = Time.get_ticks_msec() - a.cart.AIM_DELAY_MS - 1
+		await approach(a, b, Vector2(36, 0), 190, 0, 7)
+		var after_hit := a.linear_velocity
+		a.set_physics_process(true)
+		Keyboard.send_key(KEY_W, true)
+		for tick in 4:
+			await physics_frame
+		Keyboard.send_key(KEY_W, false)
+		a.set_physics_process(false)
+		use = use.duplicate()
+		use.pressed = false
+		root.push_input(use, true)
+		var thrown := arena.items.get_child(-1) as Item
+		check(a.linear_velocity.y < after_hit.y and is_instance_valid(thrown) and thrown.in_flight,
+			"The player can steer and complete a held throw while sliding")
+		for tick in 90:
+			if not is_instance_valid(thrown) or not thrown.in_flight:
+				break
+			await physics_frame
+		check(collect_spilled_item(a, arena.items, apple), "Recover the thrown apple")
+		await process_frame
 	await approach(a, b, Vector2(32, a.cart_radius() + b.cart_radius() - 0.5), 330, 0, 15)
 	check(a.stun_left == 0 and b.stun_left == 0 and a.linear_velocity.x > 0, "Tangential speed cannot turn a graze into a stun")
 	await approach(a, b, Vector2(30, 0), 0, -70, 15)
 	check(a.position.x < 400 and is_zero_approx(a.linear_velocity.y) and is_zero_approx(b.linear_velocity.y)
 		and a.stun_left == 0, "A slow heavy attacker pushes normally without a random kick")
-	a.ram_stun_seconds = 0.0
-	await approach(a, b, Vector2(40, 0), -65, -400, 12)
-	check(a.stun_left == 0 and a.cart.held_items == [apple], "Zero impact stun keeps the lighter cart's cargo")
-	a.ram_stun_seconds = 0.65
+	await approach(a, b, Vector2(36, 0), 450, 310, 15)
+	check(a.stun_left == 0 and b.stun_left == 0 and a.cart.held_items == [apple] and b.cart.held_items.size() == 2,
+		"A fast rear-end contact with only 140 px/s of closing speed is a graze")
 	if with_player:
 		Keyboard.send_key(KEY_SPACE, true)
 		a.set_physics_process(true)
@@ -693,8 +723,9 @@ func test_cart_contacts(with_player: bool) -> void:
 		await approach(a, b, Vector2(36, 0), 150, 0, 30)
 		check(a.pull_indicator.visible and a.stun_left == 0 and b.stun_left == 0, "A glancing failure preserves the player's charge")
 	await approach(a, b, Vector2(40, 0), -65, -400, 12)
-	check(is_equal_approx(a.stun_left, 0.65) and b.stun_left == 0 and a.cart.held_items.is_empty() and b.cart.held_items.size() == 2,
-		"A fast impact uses the lighter cart's configured stun duration, even outside an attack")
+	var expected_stun := 0.5 + 0.55 * log(10.0 * (0.6 + 400.0 / 450.0) / (5.0 * 0.6)) + 0.6 * 335.0 / 450.0
+	check(is_equal_approx(a.stun_left, expected_stun) and b.stun_left == 0 and a.cart.held_items.is_empty() and b.cart.held_items.size() == 2,
+		"A rear-end hit uses both closing speed and the attacker's inward speed for the stun")
 	if with_player:
 		for tick in 12:
 			await physics_frame
@@ -759,54 +790,102 @@ func test_attack_launch() -> void:
 	arena.free()
 
 
-func test_light_ram_threshold() -> void:
-	var arena := make_arena(18, Vector2i(1112, 542), 0, false)
+func test_ram_boundaries() -> void:
+	var rules := Character.RamRules.new()
+	var result := Character.RamRules.Outcome
+	check(rules.outcome(157.49, 2.0) == result.GRAZE and rules.outcome(157.5, 2.0) == result.STUN,
+		"The speed cutoff includes exactly 0.35 of the reference speed")
+	check(rules.outcome(250.0, 0.86999) == result.ATTACKER_SLIDES and rules.outcome(250.0, 0.87) == result.BOTH_SLIDE
+		and rules.outcome(250.0, 1.14999) == result.BOTH_SLIDE and rules.outcome(250.0, 1.15) == result.STUN,
+		"Resolve both power-ratio boundaries inclusively")
+	check(is_equal_approx(rules.power_ratio(5, 10, 900, -100), 5.0 * 2.1 / 6.0)
+		and is_equal_approx(rules.stun_duration(900, 2.0), 0.5 + 0.55 * log(2.0) + 0.9)
+		and rules.stun_duration(900, 100) == 2.5, "Cap the inward and relative speeds and the final stun duration")
+
+
+func test_empty_cart_cutoff() -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
-	var light := arena.contestants[0]
-	var heavy := arena.contestants[1]
-	for npc in [light, heavy]:
+	var a := arena.contestants[0]
+	var b := arena.contestants[1]
+	for npc in [a, b]:
+		npc.active = true
+		npc.deceleration = 0.0
+		npc.set_physics_process(false)
+	await approach(a, b, Vector2(36, 0), 157.4, 0, 12)
+	check(b.stun_left == 0.0, "A graze just below the cutoff keeps the defender in control")
+	await approach(a, b, Vector2(36, 0), 157.5, 0, 12)
+	check(b.stun_left > 0.0 and a.stun_left == 0.0 and arena.items.get_child_count() == 0,
+		"An equal-mass attacker at the exact cutoff can stun an empty cart without creating goods")
+	arena.free()
+
+
+func test_ram_estimates(seed_value: int, contact_speed: float, expect_attack: bool) -> void:
+	var arena := make_arena(seed_value, Vector2i(1112, 542), 0, false)
+	arena.set_physics_process(false)
+	var attacker := arena.contestants[0]
+	var rival := arena.contestants[1]
+	for npc in [attacker, rival]:
 		npc.active = true
 		npc.set_physics_process(false)
 		npc.deceleration = 0.0
-	var ballast: Data = arena.products[0].duplicate()
-	ballast.weight = 5.0
-	for speed in [200, 201, 250]:
-		if heavy.cart.held_items.is_empty():
-			give(heavy, ballast)
-		heavy.stun_left = 0.0
-		light.ram_double_mass_speed = 300.0 if speed == 250 else 200.0
-		await approach(light, heavy, Vector2(36, 0), speed, 0, 30)
-		var succeeded: bool = speed >= light.ram_double_mass_speed
-		check(light.stun_left == 0.0 and (heavy.stun_left > 0.0) == succeeded and heavy.cart.held_items.is_empty() == succeeded,
-			"Resolve a real light-on-heavy hit at %d px/s against the configured cutoff" % speed)
-	# Same two occupied carts and same target. Only the attacker's predicted speed changes.
-	for item in arena.items.get_children():
-		item.free()
-	light.preference = light.preference.duplicate()
-	light.preference.aggression = 1.0
-	light.preference.ram_bias = 1.0
-	light.preference.throw_bias = 0.0
-	light.preference.ram_margin = 0.2
-	light.ram_double_mass_speed = 200.0
-	light.launch_speed = 180.0
-	light.position = Vector2(300, 300)
-	heavy.position = Vector2(370, 300)
-	light.linear_velocity = Vector2.RIGHT * 59.0
-	heavy.linear_velocity = Vector2.ZERO
-	light.decide()
-	check(light.action != Npc.Action.DASH and light.cooldown == 0.0, "Decline 239 px/s when the personality wants a 20 percent margin")
-	light.linear_velocity = Vector2.RIGHT * 61.0
-	heavy.linear_velocity = Vector2.DOWN * 240.0
-	check(not light.can_raid_by_ram(heavy), "A fast crossing target outside the swept path is a poor ram")
-	heavy.linear_velocity = Vector2.ZERO
-	light.deceleration = 240.0
-	check(not light.can_raid_by_ram(heavy), "Account for lost speed over the remaining distance")
-	light.deceleration = 0.0
-	light.decide()
-	check(light.action == Npc.Action.DASH and light.target == heavy, "A light NPC commits when predicted contact exceeds 240 px/s")
-	for tick in 25:
+	attacker.preference = attacker.preference.duplicate()
+	attacker.preference.aggression = 1.0
+	attacker.preference.ram_bias = 1.0
+	attacker.preference.throw_bias = 0.0
+	attacker.preference.ram_margin = 0.0
+	attacker.launch_speed = contact_speed
+	var cargo: Data = arena.products[0].duplicate()
+	cargo.weight = 2.5
+	give(rival, cargo)
+	give(rival, cargo)
+	await approach(attacker, rival, Vector2(70, 0), 0, 0, 2)
+
+	# With exact weights, this 5 kg attacker needs 351 px/s to stun the stationary 10 kg target.
+	attacker.preference.ram_weight_error = 0.0
+	var actual_win := contact_speed >= 351.0
+	check(attacker.can_raid_by_ram(rival) == actual_win, "An accurate estimate predicts the real hit")
+	if actual_win:
+		rival.linear_velocity = Vector2.DOWN * 450
+		check(not attacker.can_raid_by_ram(rival), "Reject a crossing target outside the predicted contact path")
+		rival.linear_velocity = Vector2.ZERO
+		attacker.deceleration = 500
+		check(not attacker.can_raid_by_ram(rival), "Account for speed lost on the approach")
+		attacker.deceleration = 0
+		attacker.preference.ram_margin = 0.2
+		check(not attacker.can_raid_by_ram(rival), "Cautious drivers reserve speed even with accurate weights")
+		attacker.preference.ram_margin = 0.0
+	attacker.preference.ram_weight_error = 0.3
+	var estimate := attacker.estimated_ram_weight(rival)
+	var rng_state := attacker.ram_rng.state
+	check(attacker.can_raid_by_ram(rival) == expect_attack and expect_attack != actual_win,
+		"A mistaken weight estimate reverses the decision (seed %d, estimate %.2f kg)" % [seed_value, estimate])
+	attacker.drive_time += attacker.attack_cooldown - 0.01
+	check(attacker.estimated_ram_weight(rival) == estimate, "Retain the estimate for the entire cooldown")
+	attacker.set_action(Npc.Action.CHASE, rival)
+	attacker.drive_time += 1.0
+	check(attacker.estimated_ram_weight(rival) == estimate and attacker.ram_rng.state == rng_state,
+		"Re-evaluation during pursuit uses the same estimate after the cooldown")
+	attacker.decide()
+	check((attacker.action == Npc.Action.DASH) == expect_attack, "The estimate changes the actual dash decision")
+	if not expect_attack:
+		# Replay the declined opportunity as a real contact to verify that it would have won.
+		attacker.linear_velocity = Vector2.RIGHT * contact_speed
+	for tick in 30:
 		await physics_frame
-	check(heavy.stun_left > 0 and light.stun_left == 0, "The predicted winning light-cart dash stuns its real target")
+	check((rival.stun_left > 0.0) == actual_win and attacker.stun_left == 0.0,
+		"Real contact resolves with true mass regardless of the estimate")
+	if actual_win:
+		check(rival.cart.held_items.is_empty() and rival.cart.used_slots() == 0 and is_equal_approx(rival.mass, 5.0)
+			and arena.items.get_child_count() == 2, "A winning hit empties all slots, restores empty mass and drops every piece")
+		for item: Item in arena.items.get_children():
+			check(item.data == cargo and not item.in_flight, "All spilled cargo becomes ordinary ground goods")
+	else:
+		check(rival.cart.held_items.size() == 2 and arena.items.get_child_count() == 0 and absf(attacker.linear_velocity.y) > 60,
+			"The overconfident attacker slides aside while the defender keeps both items")
+	attacker.set_action(Npc.Action.WAIT)
+	attacker.estimated_ram_weight(rival)
+	check(attacker.ram_rng.state != rng_state, "Refresh an expired estimate after pursuit ends")
 	arena.free()
 
 
@@ -1159,15 +1238,13 @@ func test_raid_opportunities() -> void:
 
 
 func test_patrol() -> void:
-	var arena := make_arena(7)
+	var arena := make_arena(7, Vector2i(1112, 542), 0)
 	arena.set_physics_process(false)
 	var shoppers := arena.contestants
-	# Distribute all 20 goods without creating or deleting any inventory.
-	for index in arena.items.get_child_count():
-		var owner := shoppers[index % shoppers.size()]
-		var item: Item = arena.items.get_child(index)
-		item.global_position = owner.global_position
-		check(owner.cart.try_pick_up(item), "Prepare a sold-out floor")
+	# Use one-cell goods so all 20 fit, independently of the live product pool.
+	arena.product_count = 20
+	for index in arena.product_count:
+		check(give(shoppers[index % shoppers.size()], preload("res://resources/items/apple.res")), "Prepare a sold-out floor")
 	var shopper := shoppers[0]
 	shopper.active = true
 	var start := shopper.global_position
@@ -1206,7 +1283,10 @@ func run_tests() -> void:
 	await test_cart_contacts(true)
 	test_attack_preferences()
 	await test_attack_launch()
-	await test_light_ram_threshold()
+	test_ram_boundaries()
+	await test_empty_cart_cutoff()
+	await test_ram_estimates(3, 190.0, true)
+	await test_ram_estimates(19, 380.0, false)
 	await test_airborne_hit(0.6, 2)
 	await test_airborne_hit(0.01, 1)
 	await test_airborne_hit(0.6, 0)

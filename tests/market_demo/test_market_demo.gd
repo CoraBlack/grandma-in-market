@@ -154,7 +154,9 @@ func run_tests() -> void:
 	await physics_frame
 	var player := arena.player
 	var standalone: MarketCharacter = PLAYER.instantiate()
-	for property in [&"deceleration", &"ram_min_closing_speed", &"item_stun_base_seconds", &"item_stun_max_seconds"]:
+	check(player.ram_rules == standalone.ram_rules and player.ram_rules == arena.contestants[0].ram_rules,
+		"Share editor-authored ram rules across player and NPC scenes")
+	for property in [&"deceleration", &"item_stun_base_seconds", &"item_stun_max_seconds"]:
 		check(is_equal_approx(player.get(property), standalone.get(property)), "Inherit the player scene's %s" % property)
 	standalone.free()
 	check(arena.contestants.size() == 7 and arena.shoppers.size() == 8 and player in arena.shoppers, "One player joins seven NPCs")

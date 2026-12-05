@@ -97,6 +97,13 @@ var backoff_point: Vector2
 var ignored_until := {}
 var _visible_throwers: Dictionary[int, bool] = {}
 var _incoming_thrower: MarketCharacter
+var ram_rng := RandomNumberGenerator.new()
+var _weight_estimates: Dictionary[int, WeightEstimate] = {}
+
+
+class WeightEstimate:
+	var weight: float
+	var expires_at: float
 
 
 func _ready() -> void:
@@ -640,11 +647,12 @@ func consider_goods() -> bool:
 
 
 ## 针对一辆对手车实时计算；件数衡量缺货程度，空格衡量还能带走多少，车重优势和已持有的收益影响风险。
-func attack_desire(rival: MarketCharacter, sold_out: bool) -> float:
+func attack_desire(rival: MarketCharacter, sold_out: bool, by_ram := false) -> float:
 	var mine := cart.held_items.size()
 	var theirs := rival.cart.held_items.size()
 	var stock_gap := float(theirs - mine) / maxi(1, theirs + mine)
-	var weight_edge := (mass - rival.mass) / maxf(mass, rival.mass)
+	var other_mass := estimated_ram_weight(rival) if by_ram else rival.mass
+	var weight_edge := (mass - other_mass) / maxf(mass, other_mass)
 	var at_risk := preference.guard_bias * clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
 	var incentive := 1.0 + 0.15 * stock_gap + 0.35 * weight_edge - 0.2 * at_risk
 	if sold_out:
@@ -654,8 +662,24 @@ func attack_desire(rival: MarketCharacter, sold_out: bool) -> float:
 	return 2.0 * preference.aggression * maxf(0.0, incentive)
 
 
+func estimated_ram_weight(rival: MarketCharacter) -> float:
+	if preference.ram_weight_error <= 0.0:
+		return rival.mass
+	var id := rival.get_instance_id()
+	var estimate: WeightEstimate = _weight_estimates.get(id)
+	var pursuing := target == rival and (action in [Action.CHASE, Action.DASH] or (action == Action.HUNT and not raid_by_throw))
+	if estimate and (drive_time < estimate.expires_at or pursuing):
+		return estimate.weight
+	estimate = WeightEstimate.new()
+	var error := ram_rng.randf_range(-preference.ram_weight_error, preference.ram_weight_error)
+	estimate.weight = rival.mass * (1.0 + error)
+	estimate.expires_at = drive_time + attack_cooldown
+	_weight_estimates[id] = estimate
+	return estimate.weight
+
+
 func can_raid_by_ram(rival: MarketCharacter) -> bool:
-	if preference.ram_bias <= 0.0 or rival.ram_stun_seconds <= 0.0 or is_equal_approx(mass, rival.mass):
+	if preference.ram_bias <= 0.0:
 		return false
 	# 远处的抢货目标从冲刺距离估算，进入射程后按实距和此刻双方的速度重新判断。
 	var offset := (rival.global_position - global_position).limit_length(dash_distance)
@@ -673,9 +697,15 @@ func can_raid_by_ram(rival: MarketCharacter) -> bool:
 	var normal := (offset - path * travel).normalized()
 	var own_approach := launch_velocity.move_toward(Vector2.ZERO, deceleration * seconds).dot(normal)
 	var other_approach := -rival.linear_velocity.move_toward(Vector2.ZERO, rival.deceleration * seconds).dot(normal)
+	if own_approach <= 0.0:
+		return false
+	own_approach /= 1.0 + preference.ram_margin
+	var other_mass := estimated_ram_weight(rival)
+	if not ram_rules.leads(mass, other_mass, own_approach, other_approach):
+		return false
 	var closing := own_approach + other_approach
-	var required := ram_speed_required(rival.mass) * (1.0 + preference.ram_margin)
-	return closing > 0.0 and closing >= required and leads_impact(rival, own_approach, other_approach)
+	var ratio := ram_rules.power_ratio(mass, other_mass, own_approach, other_approach)
+	return ram_rules.outcome(closing, ratio) == RamRules.Outcome.STUN and ram_rules.stun_duration(closing, ratio) > 0.0
 
 
 func follow_raid_target(rival: MarketCharacter, delta: float) -> void:
@@ -732,7 +762,7 @@ func target_reward(rival: MarketCharacter, distance: float) -> float:
 
 
 func ram_score(rival: MarketCharacter, road: float, prize: float) -> float:
-	var advantage := clampf(mass / rival.mass - 1.0, -0.25, 0.5)
+	var advantage := clampf(mass / estimated_ram_weight(rival) - 1.0, -0.25, 0.5)
 	var approach := maxf(0.0, road - dash_distance) / REFERENCE_SPEED
 	var haul_bonus := 0.35 * preference.scarcity_pressure * prize
 	return preference.ram_bias * (0.45 + target_reward(rival, road) + advantage + haul_bonus) / (1.0 + approach)
@@ -753,7 +783,6 @@ func consider_raid(rival: MarketCharacter) -> void:
 	if is_inf(road):
 		return
 	var prize := loot_count(rival)
-	var desire := attack_desire(rival, true)
 	var opportunity := 0.0
 	var by_throw := false
 	if prize > 0 and can_raid_by_ram(rival):
@@ -766,10 +795,11 @@ func consider_raid(rival: MarketCharacter) -> void:
 			if shot > opportunity:
 				opportunity = shot
 				by_throw = true
-				if shot * desire > min_attack_score:
+				if shot * attack_desire(rival, true) > min_attack_score:
 					prize = after_throw
 	if prize == 0:
 		return
+	var desire := attack_desire(rival, true, not by_throw and preference.ram_bias > 0.0)
 	var shadow := opportunity * desire <= min_attack_score
 	var nearby_carts := 0
 	var clash := recently_fighting(rival)
@@ -795,12 +825,12 @@ func consider_raid(rival: MarketCharacter) -> void:
 
 func consider_opponent(rival: MarketCharacter, defending := false, sold_out := false) -> void:
 	var distance := global_position.distance_to(rival.global_position)
-	var desire := attack_desire(rival, sold_out)
 	if distance <= dash_distance * 1.5 and can_raid_by_ram(rival):
 		var road := route_distance(global_position, rival.global_position)
 		if road <= dash_distance * 1.5 and ignored_until.get(rival.get_instance_id(), 0.0) <= drive_time:
 			if (defending and road <= dash_distance and (not navigation or navigation.clear_segment(global_position, rival.global_position))) or (not defending and rival.cart.held_items.any(cart.can_fit)):
-				consider_attack(Action.CHASE, rival, ram_score(rival, road, loot_count(rival) if sold_out else 0.0), desire)
+				var score := ram_score(rival, road, loot_count(rival) if sold_out else 0.0)
+				consider_attack(Action.CHASE, rival, score, attack_desire(rival, sold_out, true))
 	if preference.throw_bias <= 0 or cart.held_items.is_empty():
 		return
 	var line := cart.preview_line
@@ -826,7 +856,7 @@ func consider_opponent(rival: MarketCharacter, defending := false, sold_out := f
 	if rival.stun_seconds(ammo.weight) <= 0.0:
 		return
 	var chance := 1.0 - miss / 28.0
-	if consider_attack(Action.THROW, rival, throw_score(rival, ammo, distance, chance, prize), desire):
+	if consider_attack(Action.THROW, rival, throw_score(rival, ammo, distance, chance, prize), attack_desire(rival, sold_out)):
 		best_throw_direction = direction
 
 
