@@ -27,7 +27,7 @@ extends Resource
 @export_group("对撞")
 ## 主动冲撞的倾向，0 表示从不主动冲撞。
 @export_range(0.0, 1.0, 0.01) var ram_bias := 0.4
-## 启动冲锋所需的相对车重优势。0.2 表示至少重 20%，且必须严格重于对方。
+## 主动冲撞所需的预计速度余量。0.2 表示预计命中速度至少比按双方车重算出的撞晕门槛高 20%。
 @export_range(0.0, 0.5, 0.01) var ram_margin := 0.2
 
 @export_group("投掷")

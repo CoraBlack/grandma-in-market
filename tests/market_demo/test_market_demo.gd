@@ -224,6 +224,7 @@ func run_tests() -> void:
 
 	var attacker := arena.contestants[0]
 	attacker.position = player.position + Vector2.LEFT * 60
+	attacker.linear_velocity = Vector2.ZERO # Start the ram from this lane, after teleporting out of traffic.
 	tap(player.get_canvas_transform() * dropped.global_position)
 	check(player.cart.used_slots() == 1, "Pick up at the cursor after the camera moves")
 	attacker.cart.try_pick_up(attacker.cart.spawn_item(arena.products[1], attacker.position))

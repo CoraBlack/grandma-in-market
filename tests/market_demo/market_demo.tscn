@@ -61,6 +61,7 @@ offset_top = 48.0
 text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 按住蓄力，松开弹射（准备时可蓄力）　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，长按投掷"
 
 [node name="InventoryBar" type="Control" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="5" unique_id=1797727964 node_paths=PackedStringArray("player")]
+layout_mode = 3
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0

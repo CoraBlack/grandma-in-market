@@ -655,8 +655,27 @@ func attack_desire(rival: MarketCharacter, sold_out: bool) -> float:
 
 
 func can_raid_by_ram(rival: MarketCharacter) -> bool:
-	var advantage := mass / rival.mass - 1.0
-	return preference.ram_bias > 0 and rival.ram_stun_seconds > 0 and advantage > 0 and advantage + 0.00001 >= preference.ram_margin
+	if preference.ram_bias <= 0.0 or rival.ram_stun_seconds <= 0.0 or is_equal_approx(mass, rival.mass):
+		return false
+	# 远处的抢货目标从冲刺距离估算，进入射程后按实距和此刻双方的速度重新判断。
+	var offset := (rival.global_position - global_position).limit_length(dash_distance)
+	var heading := offset.normalized()
+	var launch_velocity := linear_velocity + heading * speed_at_current_load(launch_speed)
+	var relative := launch_velocity - rival.linear_velocity
+	var path := relative.normalized()
+	var along := offset.dot(path)
+	var radii := cart_radius() + rival.cart_radius()
+	var chord_squared := radii * radii - offset.cross(path) ** 2
+	if along <= 0.0 or chord_squared < 0.0:
+		return false
+	var travel := maxf(0.0, along - sqrt(chord_squared))
+	var seconds := travel / relative.length()
+	var normal := (offset - path * travel).normalized()
+	var own_approach := launch_velocity.move_toward(Vector2.ZERO, deceleration * seconds).dot(normal)
+	var other_approach := -rival.linear_velocity.move_toward(Vector2.ZERO, rival.deceleration * seconds).dot(normal)
+	var closing := own_approach + other_approach
+	var required := ram_speed_required(rival.mass) * (1.0 + preference.ram_margin)
+	return closing > 0.0 and closing >= required and leads_impact(rival, own_approach, other_approach)
 
 
 func follow_raid_target(rival: MarketCharacter, delta: float) -> void:
@@ -713,10 +732,10 @@ func target_reward(rival: MarketCharacter, distance: float) -> float:
 
 
 func ram_score(rival: MarketCharacter, road: float, prize: float) -> float:
-	var advantage := mass / rival.mass - 1.0
+	var advantage := clampf(mass / rival.mass - 1.0, -0.25, 0.5)
 	var approach := maxf(0.0, road - dash_distance) / REFERENCE_SPEED
 	var haul_bonus := 0.35 * preference.scarcity_pressure * prize
-	return preference.ram_bias * (0.45 + target_reward(rival, road) + minf(advantage, 0.5) + haul_bonus) / (1.0 + approach)
+	return preference.ram_bias * (0.45 + target_reward(rival, road) + advantage + haul_bonus) / (1.0 + approach)
 
 
 func throw_score(rival: MarketCharacter, ammo: ItemData, distance: float, chance: float, prize: float) -> float:

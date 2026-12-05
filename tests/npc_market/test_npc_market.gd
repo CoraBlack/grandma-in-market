@@ -392,6 +392,7 @@ func test_independent_combat_observations() -> void:
 	third.position = Vector2(960, 300)
 	observer.preference = observer.preference.duplicate()
 	observer.preference.switch_margin = 0
+	observer.preference.ram_bias = 0 # Observe the rival without initiating a ram.
 	give(carrier, arena.products[0])
 	observer.decide()
 	var score := observer.best_score
@@ -635,8 +636,12 @@ func test_cart_contacts(with_player: bool) -> void:
 	# Pause decisions and timers. Real bodies continue to collide and coast.
 	a.set_physics_process(false)
 	b.set_physics_process(false)
-	b.ram_min_closing_speed = 180.0
 	var apple := arena.products[0]
+	a.cart.empty_cart_weight = 5.0 - apple.weight
+	b.cart.empty_cart_weight = a.cart.empty_cart_weight
+	a.deceleration = 0.0
+	b.deceleration = 0.0
+	b.cart.inventory_changed.emit()
 	give(a, apple)
 	check(b.cart.held_items.is_empty() and is_equal_approx(b.mass, b.cart.empty_cart_weight),
 		"Loading one character leaves the other character's inventory and mass independent")
@@ -646,19 +651,36 @@ func test_cart_contacts(with_player: bool) -> void:
 		"Equal-weight head-on impact separates both carts without a stun")
 	check(a.cart.held_items == [apple] and b.cart.held_items == [apple], "Equal carts keep their cargo")
 
-	give(b, arena.products[1])
-	await approach(a, b, Vector2(30, 0), 115, 0, 10)
-	check(b.position.x > 430 and a.stun_left == 0, "Low-speed contact pushes the heavier cart without stunning")
-	var radius_sum := (a.get_node("CollisionShape2D").shape as CircleShape2D).radius + (b.get_node("CollisionShape2D").shape as CircleShape2D).radius
-	await approach(a, b, Vector2(32, radius_sum - 1.0), 330, 0, 12)
-	check(b.position.y > 300 + radius_sum - 1.0 and a.stun_left == 0, "Fast grazing contact transfers momentum without a high normal speed")
-	b.ram_min_closing_speed = 600.0
-	await approach(a, b, Vector2(40, 0), 400, 65, 12)
-	check(a.stun_left == 0 and a.cart.held_items == [apple], "The heavier cart sets the speed needed for a stun")
-	b.ram_min_closing_speed = 200.0
-	a.ram_min_closing_speed = 600.0
+	var ballast: Data = arena.products[1].duplicate()
+	ballast.weight = 5.0
+	give(b, ballast)
+	check(a.mass == 5.0 and b.mass == 10.0 and a.ram_speed_required(b.mass) == 200.0,
+		"A five-kilogram cart needs 200 px/s against a ten-kilogram cart")
+	var sides := {}
+	for seed_value in [1, 2]:
+		a.cart.spill_rng.seed = seed_value
+		await approach(a, b, Vector2(36, 0), 199, 0, 7)
+		var state_after_contact := a.cart.spill_rng.state
+		for tick in 23:
+			await physics_frame
+		check(a.cart.spill_rng.state == state_after_contact, "Following the heavy cart's side never rerolls the deflection")
+		var side_speed := absf(a.linear_velocity.y)
+		sides[signf(a.linear_velocity.y)] = true
+		check(a.stun_left == 0 and b.stun_left == 0 and a.cart.held_items == [apple] and b.cart.held_items == [apple, ballast],
+			"An underpowered light attacker and its target both keep control and cargo")
+		check(a.position.x > b.position.x and absf(a.linear_velocity.x - 199.0 * 0.85) < 5.0
+			and side_speed >= 199.0 * 0.39 and side_speed <= 199.0 * 0.61,
+			"The light cart clears the target and resumes forward travel with the configured lateral kick")
+		check(b.position.distance_to(Vector2(436, 300)) < 8.0 and absf(b.linear_velocity.x) < 2.0
+			and absf(b.linear_velocity.y + 0.1 * a.linear_velocity.y) < 2.0, "Only a slight opposite drift reaches the heavy cart")
+	check(sides.size() == 2, "Different seeds can deflect the same failed ram to either side")
+	await approach(a, b, Vector2(32, a.cart_radius() + b.cart_radius() - 0.5), 330, 0, 15)
+	check(a.stun_left == 0 and b.stun_left == 0 and a.linear_velocity.x > 0, "Tangential speed cannot turn a graze into a stun")
+	await approach(a, b, Vector2(30, 0), 0, -70, 15)
+	check(a.position.x < 400 and is_zero_approx(a.linear_velocity.y) and is_zero_approx(b.linear_velocity.y)
+		and a.stun_left == 0, "A slow heavy attacker pushes normally without a random kick")
 	a.ram_stun_seconds = 0.0
-	await approach(a, b, Vector2(40, 0), 400, 65, 12)
+	await approach(a, b, Vector2(40, 0), -65, -400, 12)
 	check(a.stun_left == 0 and a.cart.held_items == [apple], "Zero impact stun keeps the lighter cart's cargo")
 	a.ram_stun_seconds = 0.65
 	if with_player:
@@ -668,7 +690,9 @@ func test_cart_contacts(with_player: bool) -> void:
 			await physics_frame
 		check(a.pull_indicator.visible, "Player is charging before impact")
 		a.set_physics_process(false)
-	await approach(a, b, Vector2(40, 0), 400, 65, 12)
+		await approach(a, b, Vector2(36, 0), 150, 0, 30)
+		check(a.pull_indicator.visible and a.stun_left == 0 and b.stun_left == 0, "A glancing failure preserves the player's charge")
+	await approach(a, b, Vector2(40, 0), -65, -400, 12)
 	check(is_equal_approx(a.stun_left, 0.65) and b.stun_left == 0 and a.cart.held_items.is_empty() and b.cart.held_items.size() == 2,
 		"A fast impact uses the lighter cart's configured stun duration, even outside an attack")
 	if with_player:
@@ -680,7 +704,7 @@ func test_cart_contacts(with_player: bool) -> void:
 			"The NPC can collect the apple spilled by the player onto the arena floor")
 		await process_frame
 		await process_frame
-		check(arena.items.get_child_count() == 0 and b.cart.held_items == [apple, arena.products[1], apple]
+		check(arena.items.get_child_count() == 0 and b.cart.held_items == [apple, ballast, apple]
 			and a.cart.held_items.is_empty(), "All three products are now in the NPC cart")
 	# Repeat the physical impact during the lighter character's recovery window.
 	a.stun_left = 0
@@ -690,16 +714,20 @@ func test_cart_contacts(with_player: bool) -> void:
 	check(a.stun_left == 0 and a.cart.held_items == [apple], "A protected cart keeps its cargo through another physical impact")
 	a.recovery_left = 0.0
 	await approach(a, b, Vector2(55, 0), 250, -250, 12)
-	check(a.stun_left > 0 and a.cart.held_items.is_empty(), "Lighter cart spills again after protection expires")
+	check(a.stun_left > 0 and a.cart.held_items.is_empty(), "An equal-speed head-on gives priority to the heavier cart after recovery")
 	if with_player:
 		a.stun_left = 0
 		b.cart.spill_all()
-		var rice := arena.products[1]
+		var rice := ballast
 		check(collect_spilled_item(a, arena.items, rice), "The player can pick up rice spilled by the NPC")
 		await process_frame
 		await process_frame
 		check(arena.items.get_child_count() == 3 and a.cart.held_items == [rice] and b.cart.held_items.is_empty(),
 			"Four products remain across the common floor and both carts")
+		# The player is carrying the ballast now. A light NPC can win the reverse matchup.
+		await approach(a, b, Vector2(36, 0), 0, -400, 18)
+		check(a.stun_left > 0 and a.cart.held_items.is_empty() and b.stun_left == 0,
+			"A fast light NPC can stun a heavy player and spill the player's cargo")
 	arena.free()
 
 
@@ -728,6 +756,57 @@ func test_attack_launch() -> void:
 		await physics_frame
 	check(b.stun_left > 0 and b.cart.held_items.is_empty() and is_equal_approx(b.mass, b.cart.empty_cart_weight),
 		"An actual AI dash hits the lighter cart and spilling restores its empty mass")
+	arena.free()
+
+
+func test_light_ram_threshold() -> void:
+	var arena := make_arena(18, Vector2i(1112, 542), 0, false)
+	arena.set_physics_process(false)
+	var light := arena.contestants[0]
+	var heavy := arena.contestants[1]
+	for npc in [light, heavy]:
+		npc.active = true
+		npc.set_physics_process(false)
+		npc.deceleration = 0.0
+	var ballast: Data = arena.products[0].duplicate()
+	ballast.weight = 5.0
+	for speed in [200, 201, 250]:
+		if heavy.cart.held_items.is_empty():
+			give(heavy, ballast)
+		heavy.stun_left = 0.0
+		light.ram_double_mass_speed = 300.0 if speed == 250 else 200.0
+		await approach(light, heavy, Vector2(36, 0), speed, 0, 30)
+		var succeeded: bool = speed >= light.ram_double_mass_speed
+		check(light.stun_left == 0.0 and (heavy.stun_left > 0.0) == succeeded and heavy.cart.held_items.is_empty() == succeeded,
+			"Resolve a real light-on-heavy hit at %d px/s against the configured cutoff" % speed)
+	# Same two occupied carts and same target. Only the attacker's predicted speed changes.
+	for item in arena.items.get_children():
+		item.free()
+	light.preference = light.preference.duplicate()
+	light.preference.aggression = 1.0
+	light.preference.ram_bias = 1.0
+	light.preference.throw_bias = 0.0
+	light.preference.ram_margin = 0.2
+	light.ram_double_mass_speed = 200.0
+	light.launch_speed = 180.0
+	light.position = Vector2(300, 300)
+	heavy.position = Vector2(370, 300)
+	light.linear_velocity = Vector2.RIGHT * 59.0
+	heavy.linear_velocity = Vector2.ZERO
+	light.decide()
+	check(light.action != Npc.Action.DASH and light.cooldown == 0.0, "Decline 239 px/s when the personality wants a 20 percent margin")
+	light.linear_velocity = Vector2.RIGHT * 61.0
+	heavy.linear_velocity = Vector2.DOWN * 240.0
+	check(not light.can_raid_by_ram(heavy), "A fast crossing target outside the swept path is a poor ram")
+	heavy.linear_velocity = Vector2.ZERO
+	light.deceleration = 240.0
+	check(not light.can_raid_by_ram(heavy), "Account for lost speed over the remaining distance")
+	light.deceleration = 0.0
+	light.decide()
+	check(light.action == Npc.Action.DASH and light.target == heavy, "A light NPC commits when predicted contact exceeds 240 px/s")
+	for tick in 25:
+		await physics_frame
+	check(heavy.stun_left > 0 and light.stun_left == 0, "The predicted winning light-cart dash stuns its real target")
 	arena.free()
 
 
@@ -1044,8 +1123,8 @@ func test_raid_opportunities() -> void:
 	var rice := arena.products[1]
 	give(rival, apple)
 	hunter.decide()
-	check(hunter.action == Npc.Action.SHADOW and hunter.target == rival and hunter.cooldown == 0,
-		"An empty cart without ammo shadows a stocked rival from a safe distance")
+	check(hunter.action == Npc.Action.HUNT and hunter.target == rival and hunter.cooldown == 0,
+		"A light cart without ammo can approach a stocked rival for a winnable ram")
 	give(hunter, rice)
 	var oversized: Data = apple.duplicate()
 	oversized.length = 5
@@ -1127,6 +1206,7 @@ func run_tests() -> void:
 	await test_cart_contacts(true)
 	test_attack_preferences()
 	await test_attack_launch()
+	await test_light_ram_threshold()
 	await test_airborne_hit(0.6, 2)
 	await test_airborne_hit(0.01, 1)
 	await test_airborne_hit(0.6, 0)

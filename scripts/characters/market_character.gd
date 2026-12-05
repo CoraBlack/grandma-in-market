@@ -37,11 +37,21 @@ const CRUISE_RESPONSE_SECONDS := 0.12
 @export_range(0.0, 500.0, 5.0, "or_greater") var goods_side_impulse := 150.0
 
 @export_group("冲撞攻击")
-## 本车较重时，能撞晕轻车所需的最低法向相对速度。两车等重时，达到双方门槛才会相互弹开。
+## 主动撞击较轻目标时所需的法向接近速度。等重相撞达到双方门槛时相互弹开。
 @export_range(0.0, 2000.0, 5.0, "or_greater", "suffix:px/s") var ram_min_closing_speed: float = ProjectSettings.get_setting("market/cart/stun_closing_speed", 180.0)
+## 目标重达本车两倍时的撞晕门槛。按重量比线性插值或外推，最低使用基础门槛。
+@export_range(0.0, 2000.0, 5.0, "or_greater", "suffix:px/s") var ram_double_mass_speed := 200.0
+## 轻车主动冲撞失败后保留的前向速度比例。正面受阻时先沿车身滑开，再回到出射方向。
+@export_range(0.0, 1.0, 0.01) var ram_forward_retention := 0.85
+## 侧滑速度与法向接近速度之比的下限。每次接触只抽取一次方向和强度。
+@export_range(0.0, 1.0, 0.01) var ram_side_ratio_min := 0.4
+## 侧滑速度与法向接近速度之比的上限。
+@export_range(0.0, 1.0, 0.01) var ram_side_ratio_max := 0.6
+## 本车作为重车排挤轻车时，自身向反方向偏移的速度与轻车侧滑速度之比。
+@export_range(0.0, 1.0, 0.01) var ram_heavy_drift := 0.1
 
 @export_group("受击")
-## 本车被更重的购物车撞晕的时长。设为 0 时，此类碰撞不会导致眩晕或散落商品。
+## 本车被成功冲撞后的眩晕时长。设为 0 时，冲撞不会使本车眩晕或散落商品。
 @export_range(0.0, 10.0, 0.05, "or_greater", "suffix:s") var ram_stun_seconds := 1.0
 ## 被投掷商品击中时的基础眩晕时间。商品重量带来的额外时间在此基础上累加。
 @export_range(0.0, 10.0, 0.05, "or_greater", "suffix:s") var item_stun_base_seconds := 0.4
@@ -65,6 +75,10 @@ var item_hit_drop_count: int:
 		item_hit_drop_min = maxi(0, value)
 		item_hit_drop_max = item_hit_drop_min
 var _previous_contacts: Array[int] = []
+var _slide_past: MarketCharacter
+var _slide_exit := Vector2.ZERO
+var _slide_course := Vector2.ZERO
+var _slide_speed := 0.0
 var _shoved_goods: Dictionary[int, bool] = {}
 var _next_center_side := 1.0
 var _previous_center := Vector2.INF
@@ -177,6 +191,7 @@ func launch(direction: Vector2, strength: float) -> void:
 
 
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
+	_follow_slide(state)
 	_cross_ground_goods(state)
 	state.linear_velocity = state.linear_velocity.move_toward(Vector2.ZERO, deceleration * state.step)
 	if state.get_contact_count() == 0:
@@ -195,21 +210,97 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 			continue
 		# Contact velocities describe the impact before the solver equalizes the speeds.
 		var normal := state.get_contact_local_normal(index)
-		var relative := state.get_contact_collider_velocity_at_position(index) - state.get_contact_local_velocity_at_position(index)
-		var closing_speed := relative.dot(normal)
-		if closing_speed <= 0.0:
-			continue
-		# Spilling cargo creates physics bodies; finish the physics callback first.
-		if is_equal_approx(mass, other.mass):
-			if closing_speed >= maxf(ram_min_closing_speed, other.ram_min_closing_speed):
-				var impulse := normal * mass * minf(closing_speed * 0.25, 160.0)
-				_repel_pair.call_deferred(other, impulse)
-		else:
-			var heavier := self if mass > other.mass else other
-			var lighter := other if heavier == self else self
-			if closing_speed >= heavier.ram_min_closing_speed:
-				lighter.stun.call_deferred(lighter.ram_stun_seconds)
+		_resolve_ram(other, -normal, state.get_contact_local_velocity_at_position(index),
+			state.get_contact_collider_velocity_at_position(index))
 	_previous_contacts = contacts
+
+
+func ram_speed_required(target_mass: float) -> float:
+	var excess_weight := maxf(0.0, target_mass / mass - 1.0)
+	return ram_min_closing_speed + excess_weight * maxf(0.0, ram_double_mass_speed - ram_min_closing_speed)
+
+
+func leads_impact(other: MarketCharacter, own_approach: float, other_approach: float) -> bool:
+	if is_equal_approx(own_approach, other_approach):
+		return mass > other.mass
+	return own_approach > other_approach
+
+
+func _resolve_ram(other: MarketCharacter, axis: Vector2, own_before: Vector2, other_before: Vector2) -> void:
+	var own_approach := own_before.dot(axis)
+	var other_approach := other_before.dot(-axis)
+	var closing := own_approach + other_approach
+	if closing <= 0.0:
+		return
+	if is_equal_approx(mass, other.mass):
+		if closing >= maxf(ram_min_closing_speed, other.ram_min_closing_speed):
+			_repel_pair.call_deferred(other, -axis * mass * minf(closing * 0.25, 160.0))
+		return
+	if leads_impact(other, own_approach, other_approach):
+		_ram_into(other, axis, own_before, other_before, closing)
+	else:
+		other._ram_into(self, -axis, other_before, own_before, closing)
+
+
+func _ram_into(defender: MarketCharacter, axis: Vector2, before: Vector2, defender_before: Vector2, closing: float) -> void:
+	if closing >= ram_speed_required(defender.mass):
+		defender.stun.call_deferred(defender.ram_stun_seconds)
+	elif mass < defender.mass:
+		_slide_by.call_deferred(defender, axis, before, defender_before, closing)
+
+
+func _slide_by(heavy: MarketCharacter, axis: Vector2, before: Vector2, heavy_before: Vector2, closing: float) -> void:
+	if not is_instance_valid(heavy) or not vulnerable() or not heavy.vulnerable():
+		return
+	var rng := cart.spill_rng
+	var ratio := rng.randf_range(minf(ram_side_ratio_min, ram_side_ratio_max), maxf(ram_side_ratio_min, ram_side_ratio_max))
+	var side := before.normalized().orthogonal() * (1.0 if rng.randi_range(0, 1) else -1.0)
+	var side_speed := side * closing * ratio
+	var heavy_delta := -side_speed * heavy.ram_heavy_drift
+	var relative_exit := before * ram_forward_retention + side_speed - (heavy_before + heavy_delta)
+	# 从两车实测速度变化中取共同的法向、切向冲量，只撤回这一对车传递的动量。
+	var tangent_axis := (before - heavy_before).slide(axis).normalized()
+	var given := (before - linear_velocity) * mass
+	var received := (heavy.linear_velocity - heavy_before) * heavy.mass
+	var normal_impulse := minf(closing / (1.0 / mass + 1.0 / heavy.mass), minf(given.dot(axis), received.dot(axis)))
+	var friction_impulse := minf(given.dot(tangent_axis), received.dot(tangent_axis))
+	var transfer := axis * maxf(0.0, normal_impulse) + tangent_axis * maxf(0.0, friction_impulse)
+	heavy.apply_central_impulse(heavy_delta * heavy.mass - transfer)
+	_slide_past = null
+	var course := relative_exit
+	if relative_exit.dot(axis) > 0.0:
+		course = relative_exit.slide(axis)
+		if not side_speed.is_zero_approx():
+			var tangent := axis.orthogonal()
+			if tangent.dot(relative_exit) < 0.0:
+				tangent = -tangent
+			_slide_past = heavy
+			_slide_exit = relative_exit.normalized()
+			_slide_course = tangent
+			_slide_speed = relative_exit.length()
+			course = tangent * _slide_speed
+	apply_central_impulse((heavy_before + heavy_delta + course - before) * mass + transfer)
+
+
+func _follow_slide(state: PhysicsDirectBodyState2D) -> void:
+	if not is_instance_valid(_slide_past):
+		return
+	var offset := state.transform.origin - _slide_past.global_position
+	var along := (state.linear_velocity - _slide_past.linear_velocity).dot(_slide_course)
+	var reach := cart_radius() + _slide_past.cart_radius() + 2.0
+	if not vulnerable() or _slide_past.freeze or along <= 0.0:
+		_slide_past = null
+		return
+	# 只有被车身挡住的这一小段沿圆形碰撞体转向，绕开后恢复带侧向分量的出射方向。
+	var direction := _slide_exit
+	if offset.dot(_slide_exit) < 0.0 and offset.length_squared() <= reach * reach:
+		direction = offset.normalized().orthogonal()
+		if direction.dot(_slide_course) < 0.0:
+			direction = -direction
+	else:
+		_slide_past = null
+	state.linear_velocity += (direction - _slide_course) * minf(along, _slide_speed)
+	_slide_course = direction
 
 
 func _repel_pair(other: MarketCharacter, impulse: Vector2) -> void:
@@ -247,6 +338,7 @@ func stun(seconds: float) -> void:
 func _start_stun(seconds: float) -> bool:
 	if seconds <= 0.0 or not vulnerable():
 		return false
+	_slide_past = null
 	stun_left = seconds
 	stun_started.emit()
 	return true
