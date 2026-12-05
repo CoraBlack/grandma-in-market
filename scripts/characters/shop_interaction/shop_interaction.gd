@@ -25,7 +25,7 @@ const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd
 @export var show_item_info := true
 
 ## 空购物车重量（千克）。碰撞和头顶标签均使用空车加全部商品的总重。
-@export_range(0.1, 100.0, 0.1, "or_greater") var empty_cart_weight := 5.0
+@export_range(0.1, 100.0, 0.1, "or_greater", "suffix:kg") var empty_cart_weight := 10.0
 
 var held_items: Array[ItemData] = []
 ## 每件商品独立占用一个矩形，下标与 held_items 相同。

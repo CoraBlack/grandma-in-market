@@ -840,12 +840,12 @@ func test_ram_estimates(seed_value: int, contact_speed: float, expect_attack: bo
 	attacker.preference.ram_margin = 0.0
 	attacker.launch_speed = contact_speed
 	var cargo: Data = arena.products[0].duplicate()
-	cargo.weight = 2.5
+	cargo.weight = attacker.cart.empty_cart_weight * 0.5
 	give(rival, cargo)
 	give(rival, cargo)
 	await approach(attacker, rival, Vector2(70, 0), 0, 0, 2)
 
-	# With exact weights, this 5 kg attacker needs 351 px/s to stun the stationary 10 kg target.
+	# With exact weights, the attacker needs 351 px/s against a stationary cart of twice its mass.
 	attacker.preference.ram_weight_error = 0.0
 	var actual_win := contact_speed >= 351.0
 	check(attacker.can_raid_by_ram(rival) == actual_win, "An accurate estimate predicts the real hit")
@@ -880,7 +880,7 @@ func test_ram_estimates(seed_value: int, contact_speed: float, expect_attack: bo
 	check((rival.stun_left > 0.0) == actual_win and attacker.stun_left == 0.0,
 		"Real contact resolves with true mass regardless of the estimate")
 	if actual_win:
-		check(rival.cart.held_items.is_empty() and rival.cart.used_slots() == 0 and is_equal_approx(rival.mass, 5.0)
+		check(rival.cart.held_items.is_empty() and rival.cart.used_slots() == 0 and is_equal_approx(rival.mass, rival.cart.empty_cart_weight)
 			and arena.items.get_child_count() == 2, "A winning hit empties all slots, restores empty mass and drops every piece")
 		for item: Item in arena.items.get_children():
 			check(item.data == cargo and not item.in_flight, "All spilled cargo becomes ordinary ground goods")
@@ -918,7 +918,7 @@ func test_throw_windup(distance: float, interrupt: bool) -> void:
 		and shooter.cart.held_items == [ammo], "Announce windup before the chosen projectile leaves the cart")
 	var rules := shooter.cart.throw_rules
 	shooter.set_physics_process(true)
-	for tick in 12:
+	for tick in maxi(0, ceili(rules.hold_seconds * Engine.physics_ticks_per_second) - 1):
 		await physics_frame
 	check(shooter.action == Npc.Action.AIM_THROW and arena.items.get_child_count() == 0, "Even the closest throw waits for the hold threshold")
 	if interrupt:
@@ -1108,12 +1108,12 @@ func test_combat(arena: Arena) -> void:
 		and a.cart.held_items == [box, rice] and a.mass == loaded_mass, "Refuse 8 + 2 without consuming the goods or changing cart mass")
 	var last := a.cart.spawn_item(apple, a.global_position)
 	check(a.cart.try_pick_up(last) and not b.cart.try_pick_up(last), "Allow 8 + 1 and only one claimant")
-	check(a.cart.used_slots() == 9 and "苹果×2" in a.caption.text and "7.50 kg" in a.caption.text, "Pickup updates head label")
+	check(a.cart.used_slots() == 9 and "苹果×2" in a.caption.text and "12.50 kg" in a.caption.text, "Pickup updates head label")
 	var thrown_apple := a.cart.throw_last(Vector2.UP)
 	check(thrown_apple.data == apple and a.cart.used_slots() == 8 and give(a, apple) and a.cart.used_slots() == 9,
 		"Throwing from a full NPC cart frees a slot for a new pickup")
 	a.cart.spill_all()
-	check("空车" in a.caption.text and "5.00 kg" in a.caption.text, "Spill updates head label")
+	check("空车" in a.caption.text and "10.00 kg" in a.caption.text, "Spill updates head label")
 	check(give(a, rice) and give(b, apple), "Prepare unequal carts")
 	a.cart.throw_rules = a.cart.throw_rules.duplicate()
 	var rules := a.cart.throw_rules
@@ -1128,7 +1128,7 @@ func test_combat(arena: Arena) -> void:
 	await physics_frame
 	check(give(a, apple), "Place a light projectile on top of the rice")
 	var thrown := a.cart.throw_last(Vector2.RIGHT)
-	check(thrown.data == apple and a.cart.held_items == [rice] and "7.00 kg" in a.caption.text, "LIFO throw updates total weight immediately")
+	check(thrown.data == apple and a.cart.held_items == [rice] and "12.00 kg" in a.caption.text, "LIFO throw updates total weight immediately")
 	for tick in 32:
 		await physics_frame
 		if not thrown.in_flight:
@@ -1345,9 +1345,15 @@ func test_patrol() -> void:
 	shopper.decide()
 	check(shopper.patrol_point == waypoint, "Keep the same destination between decision ticks")
 	var count := shopper.cart.held_items.size()
-	shoppers[1].global_position = shopper.global_position
+	# Spill the first apple into pickup range without overlapping the two cart bodies.
+	shoppers[1].global_position = shopper.global_position + Vector2.LEFT * 36
 	shoppers[1].cart.spill_all()
-	for tick in 35:
+	for tick in ceili(Npc.DECISION_INTERVAL * Engine.physics_ticks_per_second) + 1:
+		await physics_frame
+	check(shopper.action == Npc.Action.PICK or shopper.cart.held_items.size() > count, "Switch from patrol to shopping on the next decision")
+	for tick in Engine.physics_ticks_per_second:
+		if shopper.cart.held_items.size() > count:
+			break
 		await physics_frame
 	check(shopper.cart.held_items.size() > count, "Interrupt patrol to collect newly available goods")
 	check(round_is_consistent(arena), "Patrolling and returning to shopping conserve all goods")

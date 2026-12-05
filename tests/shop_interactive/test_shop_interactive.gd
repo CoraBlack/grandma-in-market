@@ -214,24 +214,24 @@ func test_cart_mass_and_impacts() -> void:
 	var player := scene.player
 	var cart := scene.player.cart
 	var ballast: ItemData = scene.samples[0].duplicate()
-	ballast.weight = 5.0
+	ballast.weight = cart.empty_cart_weight
 	await ticks(2)
-	check(is_equal_approx(player.mass, 5.0), "Default empty cart weighs five kilograms")
+	check(is_equal_approx(player.mass, 10.0), "Default empty cart weighs ten kilograms")
 	player.launch(Vector2.RIGHT, 1.0)
 	await ticks(1)
 	var empty_speed := player.linear_velocity.x
 	player.linear_velocity = Vector2.ZERO
 	cart.try_pick_up(cart.spawn_item(ballast, player.global_position))
-	check(is_equal_approx(player.mass, 10.0), "Pickup updates actual rigid-body mass")
+	check(is_equal_approx(player.mass, cart.empty_cart_weight + ballast.weight), "Pickup updates actual rigid-body mass")
 	await ticks(2)
 	player.launch(Vector2.RIGHT, 1.0)
 	await ticks(1)
 	var frame_loss := player.deceleration / Engine.physics_ticks_per_second
 	check(absf(empty_speed - player.launch_speed) <= frame_loss + 0.01
 		and absf(player.linear_velocity.x - player.launch_speed * 0.5) <= frame_loss + 0.01,
-		"The same full pull gives a ten-kilogram cart half the speed increment")
+		"Doubling total cart mass halves the launch speed increment")
 	cart.throw_last(Vector2.RIGHT)
-	check(is_equal_approx(player.mass, 5.0), "Throw immediately removes cargo mass")
+	check(is_equal_approx(player.mass, cart.empty_cart_weight), "Throw immediately removes cargo mass")
 	var light: ItemData = scene.samples[0].duplicate()
 	var heavy: ItemData = scene.samples[1].duplicate()
 	light.weight = 0.25
