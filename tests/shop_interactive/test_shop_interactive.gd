@@ -457,6 +457,9 @@ func run_tests() -> void:
 	rice.global_position = origin + Vector2(-40, 0)
 	tap(rice.global_position)
 	check(interaction.held_items == [light, heavy], "Each clicked item must enter inventory exactly once")
+	var bar: Control = player.get_node("Hud/InventoryBar")
+	check(bar.is_visible_in_tree() and bar.get_child_count() == 2 and (bar.get_child(1) as Button).button_pressed,
+		"The player brings its inventory HUD and highlights the latest pickup in the shop scene")
 	check(player.linear_velocity.is_zero_approx(), "A pickup tap does not launch")
 	await process_frame
 	await process_frame

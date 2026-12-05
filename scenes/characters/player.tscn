@@ -2,6 +2,46 @@
 
 [ext_resource type="Script" uid="uid://cxu4vt8nnd6h4" path="res://scripts/characters/player.gd" id="1_player"]
 [ext_resource type="PackedScene" uid="uid://bkr52pbhq4jhf" path="res://scenes/characters/market_character.tscn" id="2_base"]
+[ext_resource type="Script" uid="uid://vn5rcv58tvmb" path="res://scripts/characters/shop_interaction/inventory_bar.gd" id="3_bar"]
+
+[sub_resource type="StyleBoxFlat" id="Slot"]
+content_margin_left = 6.0
+content_margin_top = 5.0
+content_margin_right = 6.0
+content_margin_bottom = 5.0
+bg_color = Color(0.16, 0.24, 0.24, 0.74)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.42, 0.52, 0.5, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="SelectedSlot"]
+content_margin_left = 6.0
+content_margin_top = 5.0
+content_margin_right = 6.0
+content_margin_bottom = 5.0
+bg_color = Color(0.15, 0.32, 0.27, 0.8)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.7, 1, 0.84, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="Theme" id="BarTheme"]
+Button/colors/font_pressed_color = Color(0.83, 1, 0.9, 1)
+Button/constants/icon_max_width = 32
+Button/font_sizes/font_size = 16
+Button/styles/normal = SubResource("Slot")
+Button/styles/pressed = SubResource("SelectedSlot")
 
 [node name="Player" unique_id=27872511 node_paths=PackedStringArray("pull_indicator", "camera") instance=ExtResource("2_base")]
 script = ExtResource("1_player")
@@ -27,3 +67,24 @@ antialiased = true
 zoom = Vector2(3, 3)
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
+
+[node name="Hud" type="CanvasLayer" parent="." index="5"]
+layer = 2
+
+[node name="InventoryBar" type="Control" parent="Hud" unique_id=1797727964 node_paths=PackedStringArray("player")]
+layout_mode = 3
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -188.0
+offset_top = -188.0
+offset_right = -20.0
+offset_bottom = -20.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme = SubResource("BarTheme")
+script = ExtResource("3_bar")
+player = NodePath("../..")

@@ -4,7 +4,7 @@ const DEMO := preload("market_demo.tscn")
 const PLAYER := preload("res://scenes/characters/player.tscn")
 const Arena := preload("res://tests/npc_market/npc_market.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
-const InventoryBar := preload("inventory_bar.gd")
+const InventoryBar := preload("res://scripts/characters/shop_interaction/inventory_bar.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const Keyboard := preload("res://tests/keyboard_input.gd")
 
@@ -59,7 +59,9 @@ func test_inventory_bar() -> void:
 	var arena: Arena = DEMO.instantiate()
 	arena.product_count = 0
 	root.add_child(arena)
-	var bar: InventoryBar = arena.get_node("Hud/InventoryBar")
+	var bar: InventoryBar = arena.player.get_node("Hud/InventoryBar")
+	check(bar.player == arena.player and arena.find_children("InventoryBar", "Control", true, false).size() == 1,
+		"Only the local player's HUD displays its inventory")
 	check_inventory(bar, -1)
 	var original_size := root.size
 	root.size = Vector2i(1040, 720)
