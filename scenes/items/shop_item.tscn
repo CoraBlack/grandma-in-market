@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://kr8067fnuml7"]
 
 [ext_resource type="Script" uid="uid://bxdcwlqx6i758" path="res://scripts/items/shop_item/shop_item.gd" id="1_item"]
-[ext_resource type="Texture2D" uid="uid://bbgei47my5ai7" path="res://icon.svg" id="3_8f7au"]
+[ext_resource type="Texture2D" uid="uid://bbgei47my5ai7" path="res://asserts/texture/gd_icon.svg" id="3_8f7au"]
 [ext_resource type="Resource" uid="uid://8mui8yjpjdvo" path="res://resources/items/default_item.res" id="3_default"]
 
 [sub_resource type="RectangleShape2D" id="ItemShape"]
