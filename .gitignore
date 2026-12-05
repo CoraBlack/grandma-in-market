@@ -8,3 +8,7 @@ addons/.godot_ai_update
 # pack
 bin/
 output/
+
+# Agents
+AGENTS.md
+CLAUDE.md
