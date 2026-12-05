@@ -237,6 +237,10 @@ func run_tests() -> void:
 	attacker.linear_velocity = Vector2.ZERO # Start the ram from this lane, after teleporting out of traffic.
 	tap(player.get_canvas_transform() * dropped.global_position)
 	check(player.cart.used_slots() == 1, "Pick up at the cursor after the camera moves")
+	var premium: ShopItemData = arena.products[0].duplicate()
+	premium.price = 80
+	premium.discount_percent = 100
+	player.cart.try_pick_up(player.cart.spawn_item(premium, player.position))
 	attacker.cart.try_pick_up(attacker.cart.spawn_item(arena.products[1], attacker.position))
 	attacker.preference = attacker.preference.duplicate()
 	attacker.preference.aggression = 1.0

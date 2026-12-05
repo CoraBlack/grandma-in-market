@@ -220,10 +220,10 @@ func give(npc: Character, product: Data) -> bool:
 	return npc.cart.try_pick_up(npc.cart.spawn_item(product, npc.global_position))
 
 
-func test_upgrade_cart() -> void:
-	var arena := make_arena(23, Vector2i(1112, 542), 0)
-	var shopper := arena.contestants[1] # 精打细算
-	var rival := arena.contestants[0]
+func test_upgrade_cart(seat: int) -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
+	var shopper := arena.contestants[seat]
+	var rival := arena.contestants[(seat + 1) % arena.contestants.size()]
 	shopper.active = true
 	var apple := arena.products[0]
 	var rice := arena.products[1]
@@ -233,9 +233,10 @@ func test_upgrade_cart() -> void:
 		give(shopper, apple)
 	var before := shopper.cart.savings_cents()
 	var item := shopper.cart.spawn_item(rice, shopper.position + Vector2.UP * 100)
+	shopper.set_action(Npc.Action.PATROL)
 	shopper.decide()
 	check(shopper.action == Npc.Action.SWAP and shopper.target == item and "挑货换货" in shopper.caption.text,
-		"A value shopper pursues a profitable upgrade with a full cart")
+		"%s leaves patrol for a profitable upgrade" % shopper.preference.nickname)
 	check(not shopper.cart.try_pick_up(item, true) and shopper.cart.used_slots() == 9, "No advance payment for a distant item")
 	rival.position = item.position
 	rival.cart.try_pick_up(item)
@@ -265,11 +266,13 @@ func test_upgrade_cart() -> void:
 	give(shopper, apple)
 	give(rival, premium)
 	var offer := shopper.cart.spawn_item(premium, shopper.position)
-	check(shopper.loot_count(rival) == 0 and shopper.loot_count(rival, true) == 0,
-		"Neither four empty cells nor throwing a small apple can make two squares fit")
+	var upgrade_gain := premium.savings_cents() - box.savings_cents()
+	check(Npc.Loot.net_gain(shopper.cart, rival.cart, false, 1.0) == upgrade_gain
+		and Npc.Loot.net_gain(shopper.cart, rival.cart, true, 1.0) == upgrade_gain - apple.savings_cents(),
+		"A grid upgrade counts the displaced square and the thrown apple separately")
 	check(shopper.cart.exchange_indices(premium) == PackedInt32Array([0]) and shopper.cart.try_pick_up(offer, true)
-		and shopper.cart.held_items == [apple, premium] and shopper.loot_count(rival, true) == 1,
-		"Exchange the obstructing square and keep the apple; throwing the new square would free a usable footprint")
+		and shopper.cart.held_items == [apple, premium] and Npc.Loot.net_gain(shopper.cart, rival.cart, true, 1.0) == 0,
+		"Exchange the obstructing square and keep the apple; throwing the new square merely to recover its equal is unprofitable")
 	arena.free()
 
 
@@ -538,9 +541,8 @@ func test_attack_preferences() -> void:
 		npc.active = true
 	var apple := arena.products[0]
 	var valuable: Data = apple.duplicate()
-	valuable.price = 20
-	valuable.discount_percent = 100
-	check(give(near_rival, apple) and give(rich_rival, valuable) and give(shopper, arena.products[1]),
+	var near_loot: Data = apple.duplicate()
+	check(give(near_rival, near_loot) and give(rich_rival, valuable) and give(shopper, arena.products[1]),
 		"Prepare equal-weight rivals carrying different savings")
 	var nearby_item := shopper.cart.spawn_item(apple, shopper.position + Vector2(32, 0))
 	shopper.preference = shopper.preference.duplicate()
@@ -562,6 +564,12 @@ func test_attack_preferences() -> void:
 	shopper.decide()
 	check(shopper.action == Npc.Action.PICK, "A good pickup can outweigh an eligible attack")
 	preference.aggression = 1
+	shopper.decide()
+	check(shopper.action == Npc.Action.PICK, "Even eager drivers prefer accessible goods to an equally valuable, slower raid")
+	near_loot.price = 10
+	near_loot.discount_percent = 100
+	valuable.price = 20
+	valuable.discount_percent = 100
 	preference.throw_bias = 0
 	shopper.attack_cooldown = 3.0
 	shopper.min_attack_score = 8.0
@@ -588,6 +596,7 @@ func test_attack_preferences() -> void:
 	shopper.set_action(Npc.Action.WAIT)
 	preference.ram_bias = 0
 	preference.throw_bias = 1
+	valuable.price = 80
 	shopper.decide()
 	check(shopper.action == Npc.Action.PICK, "Ram cooldown also prevents a throw")
 	shopper.cooldown = 0
@@ -893,6 +902,83 @@ func test_ram_estimates(seed_value: int, contact_speed: float, expect_attack: bo
 	arena.free()
 
 
+func test_profitable_full_cart_raid() -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
+	arena.set_physics_process(false)
+	var hunter := arena.contestants[3]
+	var rival := arena.contestants[1]
+	hunter.position = Vector2(240, 300)
+	rival.position = Vector2(315, 300)
+	hunter.preference = hunter.preference.duplicate()
+	hunter.preference.ram_weight_error = 0
+	hunter.preference.ram_margin = 0
+	hunter.preference.aggression = 1
+	hunter.preference.ram_bias = 1
+	hunter.preference.throw_bias = 0
+	var apple := arena.products[0]
+	var rice := arena.products[1]
+	for i in 9:
+		give(hunter, apple)
+	give(rival, rice)
+	hunter.active = true
+	rival.active = true
+	rival.set_physics_process(false)
+	var before := hunter.cart.savings_cents()
+	hunter.decide()
+	check(hunter.action == Npc.Action.DASH and hunter.target == rival and hunter.cart.used_slots() == 9,
+		"A full cart can raid an isolated rival whose rice is a profitable upgrade")
+	for tick in 180:
+		await physics_frame
+		if rice in hunter.cart.held_items:
+			break
+	check(hunter.cart.savings_cents() == before + 700 and rice in hunter.cart.held_items
+		and rival.cart.held_items.is_empty(), "After the hit, take the spilled rice in exchange for two apples")
+	arena.free()
+
+
+func test_third_party_choice() -> void:
+	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
+	var shopper := arena.contestants[3]
+	var rival := arena.contestants[1]
+	var third := arena.contestants[2]
+	for npc in [shopper, rival, third]:
+		npc.active = true
+		npc.set_physics_process(false)
+	shopper.position = Vector2(240, 300)
+	rival.position = shopper.position + Vector2.RIGHT * 75
+	third.position = rival.position + Vector2.DOWN * 90
+	shopper.preference = shopper.preference.duplicate()
+	shopper.preference.aggression = 1
+	shopper.preference.ram_bias = 1
+	shopper.preference.throw_bias = 0
+	shopper.preference.ram_weight_error = 0
+	shopper.preference.ram_margin = 0
+	give(shopper, arena.products[1])
+	var premium: Data = arena.products[0].duplicate()
+	premium.price = 6
+	premium.discount_percent = 100
+	give(rival, premium)
+	var apple := shopper.cart.spawn_item(arena.products[0], shopper.position + Vector2.UP * 24)
+	third.set_action(Npc.Action.HUNT, rival)
+	check(shopper.assess_contest(rival).fight_weight == 1, "A passerby's private pursuit is not evidence of a fight")
+	shopper.decide()
+	check(shopper.action == Npc.Action.DASH and shopper.target == rival, "Take a clearly profitable opportunity beside a passerby")
+	shopper.cooldown = 0
+	shopper.linear_velocity = Vector2.ZERO
+	shopper.set_action(Npc.Action.WAIT)
+	third.stun_left = 0.5
+	check(is_equal_approx(shopper.assess_contest(rival).fight_weight, 0.5), "One visible third combatant halves the raid score")
+	shopper.decide()
+	check(shopper.action == Npc.Action.PICK and shopper.target == apple,
+		"Pick nearby ground goods instead of joining a fight over the same prize")
+	var fourth := arena.contestants[4]
+	fourth.active = true
+	fourth.position = rival.position + Vector2.UP * 50
+	fourth.recovery_left = 0.5
+	check(is_equal_approx(shopper.assess_contest(rival).fight_weight, 0.25), "Each additional observed fighter compounds the penalty")
+	arena.free()
+
+
 func test_throw_windup(distance: float, interrupt: bool) -> void:
 	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
@@ -908,7 +994,7 @@ func test_throw_windup(distance: float, interrupt: bool) -> void:
 	shooter.min_attack_score = 0
 	var ammo := arena.products[0]
 	give(shooter, ammo)
-	give(rival, ammo)
+	give(rival, arena.products[1])
 	shooter.position = Vector2(250, 300)
 	rival.position = shooter.position + Vector2.RIGHT * distance
 	await physics_frame
@@ -1006,7 +1092,10 @@ func test_airborne_hit(duration: float, drop_count: int) -> void:
 	var rules := shooter.cart.throw_rules
 	rules.light_drops = Vector2i(drop_count, drop_count)
 	var kept := maxi(0, cargo.size() - drop_count)
-	check(shooter.loot_count(near_cart, true) == cargo.size() - kept and shooter.loot_count(near_cart) == cargo.size(),
+	var total_value := apple.savings_cents() + 2 * rice.savings_cents()
+	var expected_prize := total_value * (float(cargo.size() - kept) / cargo.size()) - apple.savings_cents()
+	check(is_equal_approx(Npc.Loot.net_gain(shooter.cart, near_cart.cart, true, 1.0), expected_prize)
+		and Npc.Loot.net_gain(shooter.cart, near_cart.cart, false, 1.0) == total_value,
 		"Estimate the haul separately for a throw and a ram")
 	rules.base_speed *= 200.0 / (rules.speed(apple.weight, 0.0) * duration)
 	rules.peak_height = 64.0
@@ -1066,7 +1155,7 @@ func test_random_item_spill(weight: float, minimum: int, maximum: int) -> void:
 			item.free()
 		victim.cart.cycle_selection(1 - victim.cart.selected_index)
 		var rng_state := victim.cart.spill_rng.state
-		check(shopper.loot_count(victim, true) == 0.5 * (minimum + maximum) and victim.cart.spill_rng.state == rng_state,
+		check(Npc.Loot.net_gain(shopper.cart, victim.cart, true, 1.0) == 0.5 * (minimum + maximum) * cargo[0].savings_cents() - ammo.savings_cents() and victim.cart.spill_rng.state == rng_state,
 			"Estimate the average haul without rolling the victim's drops")
 		victim.hit_by_item(ammo, Vector2.UP * 300, shopper.cart.throw_rules)
 		var amount := arena.items.get_child_count()
@@ -1299,7 +1388,7 @@ func test_raid_opportunities() -> void:
 	oversized.width = 2
 	var ground := hunter.cart.spawn_item(oversized, hunter.position)
 	hunter.decide()
-	check(hunter.action == Npc.Action.PATROL, "An incompatible ground product is still stock on the floor")
+	check(hunter.action == Npc.Action.PATROL, "Remaining stock does not trigger a cross-map sellout raid")
 	ground.queue_free()
 	hunter.cooldown = 1.0
 	hunter.decide()
@@ -1321,8 +1410,10 @@ func test_raid_opportunities() -> void:
 	nearby.queue_free()
 	for i in 7:
 		give(hunter, apple)
+	rival.position = hunter.position + Vector2.RIGHT * 100
+	hunter.cooldown = 0.0
 	hunter.decide()
-	check(hunter.cart.used_slots() == 9 and hunter.action == Npc.Action.PATROL, "Full carts do not start a sellout raid")
+	check(hunter.cart.used_slots() == 9 and hunter.action == Npc.Action.PATROL, "A full cart leaves an isolated nearby rival alone when its apple cannot upgrade the cargo")
 	arena.free()
 
 
@@ -1366,7 +1457,8 @@ func run_tests() -> void:
 	test_arena_configuration()
 	await test_obstacles()
 	await test_pickup_behind_obstacle()
-	test_upgrade_cart()
+	for seat in Arena.SHOPPERS:
+		test_upgrade_cart(seat)
 	await test_loaded_defense()
 	await test_independent_item_race()
 	test_independent_combat_observations()
@@ -1377,6 +1469,8 @@ func run_tests() -> void:
 	await test_cart_contacts(false)
 	await test_cart_contacts(true)
 	test_attack_preferences()
+	await test_profitable_full_cart_raid()
+	test_third_party_choice()
 	await test_attack_launch()
 	test_ram_boundaries()
 	await test_empty_cart_cutoff()

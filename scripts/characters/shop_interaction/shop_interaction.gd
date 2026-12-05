@@ -10,6 +10,7 @@ const Grid := preload("cart_grid.gd")
 const ThrowPreview := preload("res://scripts/characters/shop_interaction/throw_preview.gd")
 const ITEM_SCENE := preload("res://scenes/items/shop_item.tscn")
 const THROW_PREVIEW_SCENE := preload("res://scenes/characters/throw_preview.tscn")
+const SPILL_RADIUS := 36.0
 const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd")
 
 ## 指定场景中专门存放商品的节点。商品会生成在它下面，拾取也只检查它的直接子节点。
@@ -147,37 +148,9 @@ func _take_at(index: int) -> ItemData:
 	return data
 
 
-func _layout_after_exchange(incoming: ItemData, indices: PackedInt32Array) -> Array[Rect2i]:
-	var goods := held_items.duplicate()
-	var rects := item_rects.duplicate()
-	for i in range(indices.size() - 1, -1, -1):
-		goods.remove_at(indices[i])
-		rects.remove_at(indices[i])
-	return Grid.with_item(goods, rects, incoming)
-
-
-## 找到能放入新商品且损失促销价值最少的换货组合。价值相同时优先少丢几件。
 func exchange_indices(incoming: ItemData) -> PackedInt32Array:
-	var best := PackedInt32Array()
-	if incoming.length > Grid.SIDE or incoming.width > Grid.SIDE or can_fit(incoming):
-		return best
-	var needed := used_slots() + incoming.slots - slot_limit
-	var best_cost := incoming.savings_cents()
-	for subset in range(1, 1 << held_items.size()):
-		var cost := 0
-		var freed := 0
-		var indices := PackedInt32Array()
-		for index in held_items.size():
-			if subset & (1 << index):
-				indices.append(index)
-				cost += held_items[index].savings_cents()
-				freed += held_items[index].slots
-		if freed < needed or cost > best_cost or (cost == best_cost and indices.size() >= best.size()):
-			continue
-		if not _layout_after_exchange(incoming, indices).is_empty():
-			best = indices
-			best_cost = cost
-	return best
+	var offer := Grid.offer(held_items, item_rects, incoming)
+	return offer.removed if offer else PackedInt32Array()
 
 
 func try_pick_up(item: Item, allow_exchange := false) -> bool:
@@ -185,20 +158,14 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 		return false
 	if not item.can_pick_up(global_position, pickup_radius):
 		return false
+	var offer := Grid.offer(held_items, item_rects, item.data, allow_exchange)
+	if not offer:
+		return false
 	var removed: Array[ItemData] = []
-	var layout := Grid.with_item(held_items, item_rects, item.data)
-	if layout.is_empty():
-		if not allow_exchange:
-			return false
-		var indices := exchange_indices(item.data)
-		if indices.is_empty():
-			return false
-		layout = _layout_after_exchange(item.data, indices)
-		indices.reverse()
-		for index in indices:
-			removed.append(_take_at(index))
+	for i in range(offer.removed.size() - 1, -1, -1):
+		removed.append(_take_at(offer.removed[i]))
 	held_items.append(item.data)
-	item_rects = layout
+	item_rects = offer.layout
 	if _follow_pickups:
 		selected_index = held_items.size() - 1
 	item.hide()
@@ -255,7 +222,7 @@ func spill_items(count: int) -> void:
 
 func drop_cargo(cargo: Array[ItemData]) -> void:
 	for index in cargo.size():
-		var offset := Vector2.RIGHT.rotated(TAU * index / cargo.size()) * 36.0
+		var offset := Vector2.RIGHT.rotated(TAU * index / cargo.size()) * SPILL_RADIUS
 		drop_at(cargo[index], global_position + offset)
 
 

@@ -7,7 +7,7 @@ extends Resource
 @export var color := Color.WHITE
 
 @export_group("抢货")
-## 0 优先选最近的货，1 优先选省钱最多的货。达到 0.7 时，空间不足也会寻找能提高整车收益的换货机会。
+## 0 优先选最近的货，1 优先选省钱最多的货。所有性格都会考虑能提高整车收益的换货机会。
 @export_range(0.0, 1.0, 0.01) var value_bias := 0.5
 ## 按商品附近实际已有的购物车评估拥挤程度。负值倾向避开人群，正值倾向参与争抢。
 @export_range(-1.0, 1.0, 0.01) var crowd_bias := 0.0
@@ -17,6 +17,10 @@ extends Resource
 @export_range(0.0, 0.3, 0.01) var switch_margin := 0.1
 
 @export_group("攻击偏好")
+## 有可获利地货时，抢夺预计每秒净收益至少要达到最佳地货的多少倍。
+@export_range(1.0, 5.0, 0.1, "or_greater") var raid_goods_ratio := 1.5
+## 每多一辆已在目标身边参战的第三方车辆，主动进攻评分乘以此值。
+@export_range(0.0, 1.0, 0.05) var third_party_factor := 0.5
 ## 同时影响冲撞和投掷与抢货竞争时的评分。0 从不主动攻击，0.5 使用原始评分，1 将攻击评分加倍。
 @export_range(0.0, 1.0, 0.01) var aggression := 0.5
 ## 地面售罄时，缺货会增加多少进攻意愿。1 为默认强度；0 只做原有范围内的机会攻击。主动攻击性为 0 时仍然避战。
