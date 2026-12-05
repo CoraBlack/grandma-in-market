@@ -163,6 +163,22 @@ func run() -> void:
 	for event in original:
 		InputMap.action_add_event(&"pick_up", event)
 
+	# Use the shoulder buttons on a grid with a newly filled hole in its first row.
+	cart.spill_all()
+	for i in 4:
+		cart.try_pick_up(cart.spawn_item(apple, player.position))
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
+	axis(JOY_AXIS_TRIGGER_RIGHT, 1)
+	axis(JOY_AXIS_TRIGGER_RIGHT, 0)
+	cart.try_pick_up(cart.spawn_item(apple, player.position))
+	check(cart.row_order() == [3, 0, 1, 2] and cart.selected_index == 0, "Refill the first cell and retain the selected copy")
+	tap(JOY_BUTTON_LEFT_SHOULDER)
+	check(cart.selected_index == 3, "LB moves to the first row's newest apple")
+	tap(JOY_BUTTON_LEFT_SHOULDER)
+	check(cart.selected_index == 2, "LB wraps to the last row")
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
+	check(cart.selected_index == 3, "RB wraps from the second row back to the first")
+
 	arena.finish_round()
 	tap(JOY_BUTTON_START)
 	await process_frame

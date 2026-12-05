@@ -9,7 +9,7 @@ content_margin_left = 6.0
 content_margin_top = 5.0
 content_margin_right = 6.0
 content_margin_bottom = 5.0
-bg_color = Color(0.1, 0.15, 0.16, 0.93)
+bg_color = Color(0.16, 0.24, 0.24, 0.74)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -25,7 +25,7 @@ content_margin_left = 6.0
 content_margin_top = 5.0
 content_margin_right = 6.0
 content_margin_bottom = 5.0
-bg_color = Color(0.15, 0.32, 0.27, 1)
+bg_color = Color(0.15, 0.32, 0.27, 0.8)
 border_width_left = 3
 border_width_top = 3
 border_width_right = 3
@@ -60,29 +60,20 @@ offset_left = 24.0
 offset_top = 48.0
 text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 按住蓄力，松开弹射（准备时可蓄力）　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，长按投掷"
 
-[node name="InventoryBar" type="ScrollContainer" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="5" unique_id=1797727964 node_paths=PackedStringArray("player", "row")]
-anchors_preset = 12
+[node name="InventoryBar" type="Control" parent="Hud" parent_id_path=PackedInt32Array(1981729570) index="5" unique_id=1797727964 node_paths=PackedStringArray("player")]
+anchors_preset = 3
+anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -88.0
-offset_right = -16.0
+offset_left = -188.0
+offset_top = -188.0
+offset_right = -20.0
 offset_bottom = -20.0
 mouse_filter = 2
 theme = SubResource("BarTheme")
-horizontal_scroll_mode = 3
-vertical_scroll_mode = 0
 script = ExtResource("3_bar")
 player = NodePath("../../Player")
-row = NodePath("Items")
-
-[node name="Items" type="HBoxContainer" parent="Hud/InventoryBar" index="0" unique_id=1200721347]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-theme_override_constants/separation = 8
-alignment = 1
 
 [node name="Player" parent="." index="4" unique_id=1350364533 instance=ExtResource("2_player")]
 freeze = true

@@ -135,7 +135,7 @@ func refresh_caption() -> void:
 		Action.THROW: verb = "反击（投掷）" if countering else "投掷"
 		Action.STUN: verb = "眩晕"
 		Action.RETREAT: verb = "护货避让" if is_instance_valid(target) else "拉开距离"
-		Action.PATROL: verb = "巡场找货" if cart.used_slots() < cart.slot_limit or cart.slot_limit == 0 else "护货巡场"
+		Action.PATROL: verb = "巡场找货" if cart.used_slots() < cart.slot_limit else "护货巡场"
 		Action.DONE: verb = "结束"
 	if recovery_left > 0 and active:
 		verb += "（保护）"
@@ -553,7 +553,7 @@ func decide() -> void:
 	var counter := best_action != Action.WAIT
 	if not counter:
 		var sold_out := not consider_goods()
-		if preference.aggression > 0 and vulnerable() and (cart.slot_limit == 0 or cart.used_slots() < cart.slot_limit):
+		if preference.aggression > 0 and vulnerable() and cart.used_slots() < cart.slot_limit:
 			var opponents: Array[MarketCharacter] = []
 			for rival in rivals:
 				if rival != self and rival.vulnerable() and not rival.cart.held_items.is_empty():
@@ -586,6 +586,8 @@ func decide() -> void:
 func consider_goods() -> bool:
 	var has_ground_goods := false
 	var cargo_value := clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
+	# 同一轮决策中，地上同款商品的换货组合相同。
+	var exchanges: Dictionary[ItemData, PackedInt32Array] = {}
 	for item: Item in cart.items_parent.get_children():
 		if not valid_item(item):
 			continue
@@ -597,7 +599,9 @@ func consider_goods() -> bool:
 		if not cart.can_fit(item.data):
 			if preference.value_bias < SWAP_VALUE_BIAS:
 				continue
-			var indices := cart.exchange_indices(item.data)
+			if not exchanges.has(item.data):
+				exchanges[item.data] = cart.exchange_indices(item.data)
+			var indices := exchanges[item.data]
 			if indices.is_empty():
 				continue
 			pick = Action.SWAP
@@ -644,7 +648,7 @@ func attack_desire(rival: MarketCharacter, sold_out: bool) -> float:
 	var at_risk := preference.guard_bias * clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
 	var incentive := 1.0 + 0.15 * stock_gap + 0.35 * weight_edge - 0.2 * at_risk
 	if sold_out:
-		var room := 1.0 if cart.slot_limit == 0 else clampf(1.0 - float(cart.used_slots()) / cart.slot_limit, 0.0, 1.0)
+		var room := clampf(1.0 - float(cart.used_slots()) / cart.slot_limit, 0.0, 1.0)
 		var shortage := (room + 1.0 / (1.0 + 0.3 * mine)) * 0.5
 		incentive += preference.scarcity_pressure * shortage * (1.5 + 0.5 * stock_gap)
 	return 2.0 * preference.aggression * maxf(0.0, incentive)
@@ -675,29 +679,31 @@ func follow_raid_target(rival: MarketCharacter, delta: float) -> void:
 
 
 # 冲撞按整车计算。投掷只估算随机掉落中有多少件适合自己的空格，决策不抽取实际掉落。
-func loot_count(rival: MarketCharacter, released_slots := 0) -> float:
+func loot_count(rival: MarketCharacter, after_throw := false) -> float:
 	var cargo := rival.cart.held_items
 	if cargo.is_empty():
 		return 0.0
 	var expected := float(cargo.size())
-	if released_slots > 0:
+	var goods := cart.held_items.duplicate()
+	var rects := cart.item_rects.duplicate()
+	if after_throw:
+		goods.pop_back()
+		rects.pop_back()
 		var limits := rival.item_hit_drop_range()
 		expected = (limits.x + limits.y) * 0.5
-	if cart.slot_limit == 0:
-		return expected
-	var room := cart.slot_limit - cart.used_slots() + released_slots
-	var sizes := PackedInt32Array()
+	var eligible: Array[ItemData] = []
 	for product in cargo:
-		if product.slots <= room:
-			sizes.append(product.slots)
-	sizes.sort()
+		if not Interaction.Grid.with_item(goods, rects, product).is_empty():
+			eligible.append(product)
+	eligible.sort_custom(func(a: ItemData, b: ItemData) -> bool: return a.slots < b.slots)
 	var count := 0
-	for size_in_slots in sizes:
-		if size_in_slots > room:
-			break
-		room -= size_in_slots
-		count += 1
-	return minf(count, expected * sizes.size() / cargo.size())
+	for product in eligible:
+		var layout := Interaction.Grid.with_item(goods, rects, product)
+		if not layout.is_empty():
+			goods.append(product)
+			rects = layout
+			count += 1
+	return minf(count, expected * eligible.size() / cargo.size())
 
 
 func target_reward(rival: MarketCharacter, distance: float) -> float:
@@ -735,7 +741,7 @@ func consider_raid(rival: MarketCharacter) -> void:
 		opportunity = ram_score(rival, dash_distance * 0.7, prize)
 	if preference.throw_bias > 0 and not cart.held_items.is_empty():
 		var ammo: ItemData = cart.held_items.back()
-		var after_throw := loot_count(rival, ammo.slots)
+		var after_throw := loot_count(rival, true)
 		if after_throw > 0 and rival.stun_seconds(ammo.weight) > 0:
 			var shot := throw_score(rival, ammo, cart.preview_line.throw_distance * 0.6, 1.0, after_throw)
 			if shot > opportunity:
@@ -795,7 +801,7 @@ func consider_opponent(rival: MarketCharacter, defending := false, sold_out := f
 	if miss > 14 or direction.is_zero_approx():
 		return
 	var ammo: ItemData = cart.held_items.back()
-	var prize := loot_count(rival, ammo.slots) if sold_out else 0.0
+	var prize := loot_count(rival, true) if sold_out else 0.0
 	if sold_out and (prize == 0 or is_inf(route_distance(global_position, rival.global_position, cart.pickup_radius))):
 		return
 	if rival.stun_seconds(ammo.weight) <= 0.0:

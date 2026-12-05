@@ -41,11 +41,16 @@ func wheel(button: MouseButton, point: Vector2) -> void:
 
 func check_inventory(bar: InventoryBar, selected: int) -> void:
 	var cart := bar.player.cart
-	check(bar.visible == (selected >= 0) and cart.selected_index == selected, "Match HUD visibility and cart selection")
-	check(bar.row.get_child_count() == cart.held_items.size(), "Display one entry for each individual product")
+	check(bar.is_visible_in_tree() and cart.selected_index == selected, "Keep the grid visible and match cart selection")
+	check(bar.size == Vector2(168, 168) and bar.get_global_rect().end == root.get_visible_rect().end - Vector2(20, 20),
+		"Anchor the square 3x3 grid to the bottom-right corner")
+	check(bar.get_child_count() == cart.held_items.size(), "Display one icon for each carried piece")
 	for index in cart.held_items.size():
-		var slot: Button = bar.row.get_child(index)
+		var slot: Button = bar.get_child(index)
 		var product := cart.held_items[index]
+		var rect := Rect2(cart.item_rects[index])
+		var pixels := Rect2(rect.position * 56.0, rect.size * 56.0).grow(-1.0)
+		check(slot.get_rect() == pixels and is_zero_approx(slot.rotation), "An upright product covers its exact cart footprint")
 		check(slot.text == product.item_name and slot.icon == product.texture, "Show the product's own name and texture")
 		check(slot.button_pressed == (index == selected), "Highlight exactly the item that will be used")
 
@@ -54,16 +59,24 @@ func test_inventory_bar() -> void:
 	var arena: Arena = DEMO.instantiate()
 	arena.product_count = 0
 	root.add_child(arena)
+	var bar: InventoryBar = arena.get_node("Hud/InventoryBar")
+	check_inventory(bar, -1)
+	var original_size := root.size
+	root.size = Vector2i(1040, 720)
+	await process_frame
+	check_inventory(bar, -1)
+	root.size = original_size
 	while arena.phase == Arena.Phase.READY:
 		await physics_frame
 	arena.set_physics_process(false)
 	for npc in arena.contestants:
 		npc.active = false
-	var bar: InventoryBar = arena.get_node("Hud/InventoryBar")
 	var player := arena.player
 	var cart := player.cart
 	var apple := arena.products[0]
-	var rice := arena.products[1]
+	var rice: ShopItemData = arena.products[1].duplicate()
+	rice.length = 2
+	rice.width = 1
 	var soap := apple.duplicate() as ShopItemData
 	soap.item_name = "肥皂"
 	soap.texture = GradientTexture2D.new()
@@ -77,12 +90,7 @@ func test_inventory_bar() -> void:
 	await process_frame
 	await process_frame
 	check_inventory(bar, 2)
-	var first: Button = bar.row.get_child(0)
-	var last: Button = bar.row.get_child(2)
-	var middle := (first.get_global_rect().position.x + last.get_global_rect().end.x) * 0.5
-	check(absf(middle - root.get_visible_rect().get_center().x) < 1 and last.get_global_rect().end.y == root.get_visible_rect().end.y - 20,
-		"Center the inventory at the bottom of the screen")
-	var over_bar := first.get_global_rect().get_center()
+	var over_bar := bar.get_global_rect().get_center()
 	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
 	check_inventory(bar, 0)
 	wheel(MOUSE_BUTTON_WHEEL_UP, point)
@@ -98,36 +106,30 @@ func test_inventory_bar() -> void:
 	check(cart.held_items == [apple, apple, soap] and dropped.data == rice, "A short click drops the selected middle item")
 	check_inventory(bar, 1)
 	tap(player.get_canvas_transform() * dropped.global_position)
-	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
-	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
-	check_inventory(bar, 3)
-	# Give the strip room for only two entries and verify both ends can be revealed.
-	bar.offset_left = root.get_visible_rect().size.x * 0.5 - 90
-	bar.offset_right = -bar.offset_left
-	await process_frame
-	await process_frame
-	check(bar.get_global_rect().encloses(bar.row.get_child(3).get_global_rect()), "Keep the selected last entry visible when the HUD narrows")
-	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
-	await process_frame
-	check(bar.get_global_rect().encloses(bar.row.get_child(0).get_global_rect()), "Wrapping scrolls the first entry back into view")
+	check(cart.row_order() == [0, 3, 1, 2], "Return the rice to its old hole in the first row despite being picked last")
 	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	check_inventory(bar, 3)
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
+	check_inventory(bar, 1)
 	mouse(MOUSE_BUTTON_RIGHT, true, point)
 	var aim_ready := Time.get_ticks_msec() + cart.AIM_DELAY_MS + 10
 	while Time.get_ticks_msec() < aim_ready:
 		await process_frame
 	check(cart.is_aiming(), "Right hold reaches the throw preview")
-	wheel(MOUSE_BUTTON_WHEEL_UP, over_bar)
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
 	check_inventory(bar, 2)
 	mouse(MOUSE_BUTTON_RIGHT, false, point)
 	var thrown := arena.items.get_child(-1) as Item
 	check(thrown.in_flight and thrown.data == soap and cart.held_items == [apple, apple, rice],
 		"Releasing a long press throws the item highlighted after scrolling during aim")
+	check_inventory(bar, 0)
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
 	check_inventory(bar, 2)
 	player.item_hit_drop_min = 1
 	player.item_hit_drop_max = 1
 	cart.begin_use()
 	player.hit_by_item(apple)
-	check_inventory(bar, 1)
+	check_inventory(bar, cart.held_items.find(rice) if rice in cart.held_items else 1)
 	var spilled: Item = arena.items.get_child(-1)
 	var survivors := [apple, apple, rice]
 	survivors.erase(spilled.data)
@@ -136,6 +138,8 @@ func test_inventory_bar() -> void:
 	cart.spill_all()
 	check_inventory(bar, -1)
 	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
+	check_inventory(bar, -1)
+	arena.finish_round()
 	check_inventory(bar, -1)
 	arena.free()
 	await process_frame

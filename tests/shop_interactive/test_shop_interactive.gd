@@ -326,15 +326,23 @@ func test_player_capacity() -> void:
 	var point := player.global_position + Vector2.RIGHT * 35
 	var product := cart.spawn_item(box, point)
 	check("体积 4 × 1 = 4 格" in product.info.text, "Show the item's length, width and total footprint")
-	box.width = 2
-	check("体积 4 × 2 = 8 格" in product.info.text, "Refresh the footprint when the resource dimensions change")
 	tap(point)
-	check(cart.slot_limit == 9 and cart.used_slots() == 8, "Player starts with a nine-slot cart and can collect an eight-slot box")
+	check(product.visible and cart.held_items.is_empty(), "A four-cell strip cannot fit in an empty 3x3 cart")
+	box.length = 3
+	box.width = 2
+	check("体积 3 × 2 = 6 格" in product.info.text, "Refresh the footprint when the resource dimensions change")
+	tap(point)
+	var strip: ItemData = scene.samples[0].duplicate()
+	strip.width = 2
+	cart.spawn_item(strip, point)
+	tap(point)
+	check(cart.slot_limit == 9 and cart.item_rects == [Rect2i(0, 0, 3, 2), Rect2i(0, 2, 2, 1)]
+		and strip.length == 1 and strip.width == 2, "Rotate just the new piece into the last row")
 
 	var rice := cart.spawn_item(scene.samples[1], point)
 	var loaded_mass := player.mass
 	tap(point)
-	check(not rice.is_queued_for_deletion() and rice.visible and cart.held_items == [box] and player.mass == loaded_mass,
+	check(not rice.is_queued_for_deletion() and rice.visible and cart.held_items == [box, strip] and player.mass == loaded_mass,
 		"Clicking a two-slot item with one slot free leaves the goods and cart intact")
 	cart.spawn_item(scene.samples[0], point)
 	tap(point)
@@ -347,8 +355,37 @@ func test_player_capacity() -> void:
 	scene.free()
 
 
+func test_grid_repacking() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	root.add_child(scene)
+	var cart := scene.player.cart
+	var here := cart.global_position
+	var apple := scene.samples[0]
+	var square: ItemData = apple.duplicate()
+	square.length = 2
+	square.width = 2
+	for i in 5:
+		cart.try_pick_up(cart.spawn_item(apple, here))
+	cart.cycle_selection(-1)
+	var selected := cart.selected_index
+	var before := cart.item_rects.duplicate()
+	check(cart.can_fit(square) and cart.item_rects == before, "Preview a repack without moving existing goods")
+	check(cart.try_pick_up(cart.spawn_item(square, here)) and cart.used_slots() == 9
+		and cart.item_rects[5] == Rect2i(0, 0, 2, 2) and cart.selected_index == selected,
+		"Repack five singles around a square and preserve the selected copy")
+	cart.spill_all()
+	cart.try_pick_up(cart.spawn_item(square, here))
+	var another := cart.spawn_item(square, here)
+	before = cart.item_rects.duplicate()
+	check(not cart.try_pick_up(another, true) and another.visible and not another.is_queued_for_deletion()
+		and cart.item_rects == before and cart.selected_index == 0 and cart.held_items == [square],
+		"Two equal-value squares cannot share the grid or trigger an exchange despite eight total cells")
+	scene.free()
+
+
 func run_tests() -> void:
 	test_player_capacity()
+	test_grid_repacking()
 	await test_continuous_goods_drag()
 	await test_fast_goods_crossing()
 	await test_single_side_impulse()

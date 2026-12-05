@@ -27,12 +27,12 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://icon.svg")
 @export_range(-1440.0, 1440.0, 1.0, "or_less", "or_greater", "suffix:°/s") var throw_spin_speed := 720.0
 
 @export_group("购物车占用")
-## 商品在购物车中的长度，单位为格。单件占用格数等于长度乘以宽度。
+## 商品默认横向占用的格数。购物车可将本件旋转 90°，任一边超过 3 格都无法装入。
 @export_range(1, 10, 1, "or_greater", "suffix:格") var length: int = 1:
 	set(value):
 		length = maxi(1, value)
 		emit_changed()
-## 商品在购物车中的宽度，单位为格。例如长 3 格、宽 2 格的商品共占 6 格。
+## 商品默认纵向占用的格数。例如长 3 格、宽 2 格的商品需要一整块 3×2 或 2×3 的空位。
 @export_range(1, 10, 1, "or_greater", "suffix:格") var width: int = 1:
 	set(value):
 		width = maxi(1, value)

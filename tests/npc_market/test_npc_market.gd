@@ -54,7 +54,17 @@ func round_is_consistent(arena: Arena) -> bool:
 		var counts := {}
 		var weight := npc.cart.empty_cart_weight
 		var slots := 0
-		for product in npc.cart.held_items:
+		if npc.cart.item_rects.size() != npc.cart.held_items.size():
+			return false
+		for index in npc.cart.held_items.size():
+			var product := npc.cart.held_items[index]
+			var rect := npc.cart.item_rects[index]
+			var size := Vector2i(product.length, product.width)
+			if not Rect2i(0, 0, 3, 3).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
+				return false
+			for prior in index:
+				if rect.intersects(npc.cart.item_rects[prior]):
+					return false
 			counts[product.item_name] = counts.get(product.item_name, 0) + 1
 			weight += product.weight
 			slots += product.slots
@@ -244,6 +254,22 @@ func test_upgrade_cart() -> void:
 	check(dropped == 2, "Both replaced goods remain in play")
 	var same_value: Data = apple.duplicate()
 	check(shopper.cart.exchange_indices(same_value).is_empty(), "Equal savings never triggers a swap")
+	shopper.cart.spill_all()
+	rival.cart.spill_all()
+	var box: Data = rice.duplicate()
+	box.length = 2
+	box.width = 2
+	var premium: Data = box.duplicate()
+	premium.price = box.price * 2.0
+	give(shopper, box)
+	give(shopper, apple)
+	give(rival, premium)
+	var offer := shopper.cart.spawn_item(premium, shopper.position)
+	check(shopper.loot_count(rival) == 0 and shopper.loot_count(rival, true) == 0,
+		"Neither four empty cells nor throwing a small apple can make two squares fit")
+	check(shopper.cart.exchange_indices(premium) == PackedInt32Array([0]) and shopper.cart.try_pick_up(offer, true)
+		and shopper.cart.held_items == [apple, premium] and shopper.loot_count(rival, true) == 1,
+		"Exchange the obstructing square and keep the apple; throwing the new square would free a usable footprint")
 	arena.free()
 
 
@@ -733,7 +759,7 @@ func test_airborne_hit(duration: float, drop_count: int) -> void:
 	near_cart.item_hit_drop_min = drop_count
 	near_cart.item_hit_drop_max = drop_count
 	var kept := maxi(0, cargo.size() - drop_count)
-	check(shooter.loot_count(near_cart, apple.slots) == cargo.size() - kept and shooter.loot_count(near_cart) == cargo.size(),
+	check(shooter.loot_count(near_cart, true) == cargo.size() - kept and shooter.loot_count(near_cart) == cargo.size(),
 		"Estimate the haul separately for a throw and a ram")
 	shooter.cart.preview_line.throw_distance = 200.0
 	shooter.cart.preview_line.throw_height = 64.0
@@ -780,16 +806,20 @@ func test_random_item_spill() -> void:
 		cargo.append(arena.products[0].duplicate())
 	var counts := {}
 	var dropped_products := {}
+	give(shopper, arena.products[0])
 	for trial in 32:
 		victim.cart.spill_rng.seed = trial
 		victim.stun_left = 0.0
-		victim.cart.held_items.assign(cargo)
-		victim.cart.inventory_changed.emit()
+		victim.cart.spill_all()
+		for product in cargo:
+			give(victim, product)
+		for item in arena.items.get_children():
+			item.free()
 		victim.cart.cycle_selection(1 - victim.cart.selected_index)
 		victim.item_hit_drop_min = 3
 		victim.item_hit_drop_max = 1
 		var rng_state := victim.cart.spill_rng.state
-		check(shopper.loot_count(victim, 1) == 2.0 and victim.cart.spill_rng.state == rng_state,
+		check(shopper.loot_count(victim, true) == 2.0 and victim.cart.spill_rng.state == rng_state,
 			"Estimate the average haul without rolling the victim's drops")
 		victim.hit_by_item(cargo[0])
 		var amount := arena.items.get_child_count()
@@ -820,18 +850,18 @@ func test_combat(arena: Arena) -> void:
 	var apple := arena.products[0]
 	var rice := arena.products[1]
 	var box: Data = apple.duplicate()
-	box.length = 4
+	box.length = 3
 	box.width = 2
 	a.position = Vector2(280, 400)
 	b.position = Vector2(310, 400)
-	check(give(a, box), "Accept 8 slots in an empty cart")
+	check(give(a, box) and give(a, rice), "Fit a 3x2 box and a two-cell strip in an empty cart")
 	var rejected := a.cart.spawn_item(rice, a.global_position)
 	var loaded_mass := a.mass
 	check(not a.cart.try_pick_up(rejected) and not rejected.is_queued_for_deletion() and rejected.visible
-		and a.cart.held_items == [box] and a.mass == loaded_mass, "Refuse 8 + 2 without consuming the goods or changing cart mass")
+		and a.cart.held_items == [box, rice] and a.mass == loaded_mass, "Refuse 8 + 2 without consuming the goods or changing cart mass")
 	var last := a.cart.spawn_item(apple, a.global_position)
 	check(a.cart.try_pick_up(last) and not b.cart.try_pick_up(last), "Allow 8 + 1 and only one claimant")
-	check(a.cart.used_slots() == 9 and "苹果×2" in a.caption.text and "5.50 kg" in a.caption.text, "Pickup updates head label")
+	check(a.cart.used_slots() == 9 and "苹果×2" in a.caption.text and "7.50 kg" in a.caption.text, "Pickup updates head label")
 	var thrown_apple := a.cart.throw_last(Vector2.UP)
 	check(thrown_apple.data == apple and a.cart.used_slots() == 8 and give(a, apple) and a.cart.used_slots() == 9,
 		"Throwing from a full NPC cart frees a slot for a new pickup")

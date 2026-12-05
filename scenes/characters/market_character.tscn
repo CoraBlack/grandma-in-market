@@ -36,4 +36,3 @@ texture = ExtResource("2_ea03q")
 
 [node name="Interaction" type="Node2D" parent="." unique_id=2124568234]
 script = ExtResource("3_interaction")
-slot_limit = 9
