@@ -42,7 +42,7 @@ func wall_tiles(arena: Arena, cells: Array[Vector2i]) -> TileMapLayer:
 	tiles.tile_size = Vector2i(32, 32)
 	tiles.add_physics_layer()
 	var atlas := TileSetAtlasSource.new()
-	atlas.texture = preload("res://icon.svg")
+	atlas.texture = preload("res://asserts/texture/gd_icon.svg")
 	atlas.texture_region_size = tiles.tile_size
 	tiles.add_source(atlas, 0)
 	atlas.create_tile(Vector2i.ZERO)

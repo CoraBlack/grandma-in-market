@@ -11,12 +11,17 @@ const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const RamRules := preload("res://scripts/characters/cart_ram_rules.gd")
 const CRUISE_RESPONSE_SECONDS := 0.12
 
-## 老奶与购物车的像素贴图。头顶标记按此节点的可见矩形定位。
+## 四层共用的镜像中心。
+@export var visual_root: Node2D
+## 购物车是最底层，它的 32 × 32 画布也用于定位头顶标记。
 @export var icon: Sprite2D
+@export var outfit_sprite: Sprite2D
 ## 角色自带的物品交互组件。空车和车内商品的总重就是这个角色的物理质量。
 @export var cart: Interaction
 ## 购物车的实际圆形碰撞体，用于检测地面商品、计算会车间距和寻路。
 @export var body_shape: CollisionShape2D
+## 水平实速超过此值才更新朝向，静止或竖直滑行时保留朝向。
+@export_range(0.0, 50.0, 0.1, "or_greater", "suffix:px/s") var facing_deadzone := 1.0
 @export_group("角色物理")
 ## 持续驾驶时沿输入方向施加的最大力（kg·px/s²）。相同推力下，购物车越重，加速和制动越慢。
 @export_range(1.0, 20000.0, 50.0, "or_greater") var drive_force := 6000.0
@@ -60,6 +65,14 @@ func _ready() -> void:
 	_goods_query.shape = body_shape.shape
 	cart.inventory_changed.connect(_update_mass)
 	_update_mass()
+
+
+## 可只传入服装或购物车贴图。共享的头和手始终沿用角色原画。
+func set_appearance(outfit_texture: Texture2D = null, cart_texture: Texture2D = null) -> void:
+	if outfit_texture:
+		outfit_sprite.texture = outfit_texture
+	if cart_texture:
+		icon.texture = cart_texture
 
 
 func _update_mass() -> void:
@@ -159,9 +172,17 @@ func launch(direction: Vector2, strength: float) -> void:
 		apply_central_impulse(direction.normalized() * speed_change * mass)
 
 
+func _update_facing(horizontal_speed: float) -> void:
+	if freeze or stun_left > 0.0 or absf(horizontal_speed) <= facing_deadzone:
+		return
+	if (horizontal_speed > 0.0) != (visual_root.transform.determinant() < 0.0):
+		visual_root.transform = visual_root.transform * Transform2D.FLIP_X
+
+
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	_cross_ground_goods(state)
 	state.linear_velocity = state.linear_velocity.move_toward(Vector2.ZERO, deceleration * state.step)
+	_update_facing(state.linear_velocity.x)
 	if state.get_contact_count() == 0:
 		_previous_contacts.clear()
 		return

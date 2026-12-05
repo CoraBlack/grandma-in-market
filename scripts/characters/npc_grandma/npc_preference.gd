@@ -6,6 +6,11 @@ extends Resource
 ## 用于头顶标签和指引线的识别色。
 @export var color := Color.WHITE
 
+@export_group("角色外观")
+## 共用 32 × 32 画布，可独立更换。留空时使用角色场景的默认贴图。
+@export var outfit_texture: Texture2D
+@export var cart_texture: Texture2D
+
 @export_group("抢货")
 ## 0 优先选最近的货，1 优先选省钱最多的货。所有性格都会考虑能提高整车收益的换货机会。
 @export_range(0.0, 1.0, 0.01) var value_bias := 0.5

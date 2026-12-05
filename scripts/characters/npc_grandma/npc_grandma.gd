@@ -122,6 +122,7 @@ class WeightEstimate:
 
 func _ready() -> void:
 	super()
+	set_appearance(preference.outfit_texture, preference.cart_texture)
 	stun_started.connect(set_action.bind(Action.STUN))
 	stun_ended.connect(_resume_after_stun)
 	recovery_ended.connect(refresh_caption)

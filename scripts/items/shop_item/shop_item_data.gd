@@ -3,7 +3,7 @@ class_name ShopItemData
 extends Resource
 ## 一种商品的共享属性。每种商品保存为一份资源，可供多个场景和商品实例使用。
 
-const DEFAULT_TEXTURE: Texture2D = preload("res://icon.svg")
+const DEFAULT_TEXTURE: Texture2D = preload("res://asserts/texture/gd_icon.svg")
 
 ## 商品名称，显示在商品上方的提示和拾取时的控制台消息中。
 @export var item_name: String
