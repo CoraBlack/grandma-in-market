@@ -123,7 +123,17 @@ func test_inventory_bar() -> void:
 	check(thrown.in_flight and thrown.data == soap and cart.held_items == [apple, apple, rice],
 		"Releasing a long press throws the item highlighted after scrolling during aim")
 	check_inventory(bar, 2)
-	player.stun(0.3)
+	player.item_hit_drop_min = 1
+	player.item_hit_drop_max = 1
+	cart.begin_use()
+	player.hit_by_item(apple)
+	check_inventory(bar, 1)
+	var spilled: Item = arena.items.get_child(-1)
+	var survivors := [apple, apple, rice]
+	survivors.erase(spilled.data)
+	check(cart.held_items == survivors and cart.press_started_ms < 0 and ("%d/9" % cart.used_slots()) in arena.player_status.text,
+		"A projectile scatters one carried product, cancels aiming and updates the remaining cargo")
+	cart.spill_all()
 	check_inventory(bar, -1)
 	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
 	check_inventory(bar, -1)

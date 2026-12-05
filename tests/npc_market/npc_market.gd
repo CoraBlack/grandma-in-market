@@ -107,6 +107,7 @@ func _ready() -> void:
 			shopper = npc
 		shopper.position = Vector2(floor_rect.position.x + floor_rect.size.x * (index + 0.5) / seats, floor_rect.end.y - 25)
 		shopper.cart.items_parent = items
+		shopper.cart.spill_rng = rng
 		shopper.cart.ground_bounds = global_transform * floor_rect.grow(-16)
 		shoppers.append(shopper)
 		if shopper != player:

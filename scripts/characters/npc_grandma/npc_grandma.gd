@@ -674,14 +674,22 @@ func follow_raid_target(rival: MarketCharacter, delta: float) -> void:
 		drive_velocity(Vector2.ZERO, delta)
 
 
-# 优先计算实际能装下的件数。投掷会释放弹药所占的格数。
-func loot_count(rival: MarketCharacter, released_slots := 0) -> int:
+# 冲撞按整车计算。投掷只估算随机掉落中有多少件适合自己的空格，决策不抽取实际掉落。
+func loot_count(rival: MarketCharacter, released_slots := 0) -> float:
+	var cargo := rival.cart.held_items
+	if cargo.is_empty():
+		return 0.0
+	var expected := float(cargo.size())
+	if released_slots > 0:
+		var limits := rival.item_hit_drop_range()
+		expected = (limits.x + limits.y) * 0.5
 	if cart.slot_limit == 0:
-		return rival.cart.held_items.size()
+		return expected
 	var room := cart.slot_limit - cart.used_slots() + released_slots
 	var sizes := PackedInt32Array()
-	for product in rival.cart.held_items:
-		sizes.append(product.slots)
+	for product in cargo:
+		if product.slots <= room:
+			sizes.append(product.slots)
 	sizes.sort()
 	var count := 0
 	for size_in_slots in sizes:
@@ -689,7 +697,7 @@ func loot_count(rival: MarketCharacter, released_slots := 0) -> int:
 			break
 		room -= size_in_slots
 		count += 1
-	return count
+	return minf(count, expected * sizes.size() / cargo.size())
 
 
 func target_reward(rival: MarketCharacter, distance: float) -> float:
@@ -698,14 +706,14 @@ func target_reward(rival: MarketCharacter, distance: float) -> float:
 	return lerpf(proximity, loot, preference.target_value_bias)
 
 
-func ram_score(rival: MarketCharacter, road: float, prize: int) -> float:
+func ram_score(rival: MarketCharacter, road: float, prize: float) -> float:
 	var advantage := mass / rival.mass - 1.0
 	var approach := maxf(0.0, road - dash_distance) / REFERENCE_SPEED
 	var haul_bonus := 0.35 * preference.scarcity_pressure * prize
 	return preference.ram_bias * (0.45 + target_reward(rival, road) + minf(advantage, 0.5) + haul_bonus) / (1.0 + approach)
 
 
-func throw_score(rival: MarketCharacter, ammo: ItemData, distance: float, chance: float, prize: int) -> float:
+func throw_score(rival: MarketCharacter, ammo: ItemData, distance: float, chance: float, prize: float) -> float:
 	var haul_bonus := 0.35 * preference.scarcity_pressure * prize
 	var benefit := (0.35 + target_reward(rival, distance) + rival.stun_seconds(ammo.weight) * 0.3 + haul_bonus) * chance
 	var cost := preference.throw_cost_aversion * ammo.savings_cents() / 850.0
@@ -767,7 +775,7 @@ func consider_opponent(rival: MarketCharacter, defending := false, sold_out := f
 		var road := route_distance(global_position, rival.global_position)
 		if road <= dash_distance * 1.5 and ignored_until.get(rival.get_instance_id(), 0.0) <= drive_time:
 			if (defending and road <= dash_distance and (not navigation or navigation.clear_segment(global_position, rival.global_position))) or (not defending and rival.cart.held_items.any(cart.can_fit)):
-				consider_attack(Action.CHASE, rival, ram_score(rival, road, loot_count(rival) if sold_out else 0), desire)
+				consider_attack(Action.CHASE, rival, ram_score(rival, road, loot_count(rival) if sold_out else 0.0), desire)
 	if preference.throw_bias <= 0 or cart.held_items.is_empty():
 		return
 	var line := cart.preview_line
@@ -787,7 +795,7 @@ func consider_opponent(rival: MarketCharacter, defending := false, sold_out := f
 	if miss > 14 or direction.is_zero_approx():
 		return
 	var ammo: ItemData = cart.held_items.back()
-	var prize := loot_count(rival, ammo.slots) if sold_out else 0
+	var prize := loot_count(rival, ammo.slots) if sold_out else 0.0
 	if sold_out and (prize == 0 or is_inf(route_distance(global_position, rival.global_position, cart.pickup_radius))):
 		return
 	if rival.stun_seconds(ammo.weight) <= 0.0:

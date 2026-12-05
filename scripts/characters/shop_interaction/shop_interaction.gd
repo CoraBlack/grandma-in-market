@@ -39,6 +39,7 @@ var press_started_ms := -1
 var pointer_world_position: Vector2
 var preview_line: ThrowPreview
 var ground_bounds := Rect2()
+var spill_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -196,10 +197,22 @@ func _throw_at(index: int, direction: Vector2) -> Item:
 
 
 func spill_all() -> void:
-	var cargo := held_items.duplicate()
-	held_items.clear()
-	_selected_index = -1
+	spill_items(held_items.size())
+
+
+func spill_items(count: int) -> void:
 	cancel_use()
+	var amount := clampi(count, 0, held_items.size())
+	if amount == 0:
+		return
+	var cargo: Array[ItemData] = []
+	if amount == held_items.size():
+		cargo = held_items.duplicate()
+		held_items.clear()
+		_selected_index = -1
+	else:
+		for i in amount:
+			cargo.append(_take_at(spill_rng.randi_range(0, held_items.size() - 1)))
 	drop_cargo(cargo)
 	inventory_changed.emit()
 

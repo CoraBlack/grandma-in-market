@@ -705,7 +705,7 @@ func test_attack_launch() -> void:
 	arena.free()
 
 
-func test_airborne_hit(duration: float) -> void:
+func test_airborne_hit(duration: float, drop_count: int) -> void:
 	var arena := make_arena(19, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
 	var shooter := arena.contestants[0]
@@ -725,8 +725,16 @@ func test_airborne_hit(duration: float) -> void:
 	for npc in [shooter, near_cart, far_cart, bystander]:
 		npc.active = true
 	var apple := arena.products[0]
+	var rice := arena.products[1]
+	var cargo: Array[Data] = [apple, rice, rice]
 	give(shooter, apple)
-	give(near_cart, apple)
+	for product in cargo:
+		give(near_cart, product)
+	near_cart.item_hit_drop_min = drop_count
+	near_cart.item_hit_drop_max = drop_count
+	var kept := maxi(0, cargo.size() - drop_count)
+	check(shooter.loot_count(near_cart, apple.slots) == cargo.size() - kept and shooter.loot_count(near_cart) == cargo.size(),
+		"Estimate the haul separately for a throw and a ram")
 	shooter.cart.preview_line.throw_distance = 200.0
 	shooter.cart.preview_line.throw_height = 64.0
 	shooter.cart.preview_line.flight_seconds = duration
@@ -737,12 +745,67 @@ func test_airborne_hit(duration: float) -> void:
 		await physics_frame
 		if not shot.in_flight:
 			break
-	check(airborne_hits == [true] and near_cart.cart.held_items.is_empty(),
-		"An airborne graze immediately stuns and spills the first cart (flight %s s)" % duration)
+	var remaining := near_cart.cart.held_items.duplicate()
+	check(airborne_hits == [true] and remaining.size() == kept,
+		"An airborne graze stuns and drops the configured number of pieces (count %d)" % drop_count)
+	var rng_state := near_cart.cart.spill_rng.state
+	near_cart.hit_by_item(apple)
+	check(near_cart.cart.held_items == remaining and near_cart.cart.spill_rng.state == rng_state,
+		"A protected cart skips the drop roll")
+	var on_floor: Array[Data] = []
+	for item: Item in arena.items.get_children():
+		if item != shot and not item.is_queued_for_deletion():
+			on_floor.append(item.data)
+	var accounted := remaining + on_floor
+	check(on_floor.size() == cargo.size() - kept and accounted.count(apple) == 1 and accounted.count(rice) == 2,
+		"Each carried piece is either kept or scattered once, independently of its slot size")
+	var expected_weight := near_cart.cart.empty_cart_weight
+	for product in remaining:
+		expected_weight += product.weight
+	check(is_equal_approx(near_cart.mass, expected_weight), "The victim keeps the weight of its remaining cargo")
 	check(shot.flight_elapsed < duration and not shot.in_flight and is_zero_approx(shot.icon.rotation),
 		"The intercepted product drops upright before its intended landing time")
 	check(shooter.stun_left == 0.0 and bystander.stun_left == 0.0 and far_cart.stun_left == 0.0,
 		"Exclude the thrower, miss the bystander and stop at the first contact")
+	arena.free()
+
+
+func test_random_item_spill() -> void:
+	var arena := make_arena(39, Vector2i(1112, 542), 0, false)
+	var victim := arena.contestants[0]
+	var shopper := arena.contestants[1]
+	victim.active = true
+	var cargo: Array[Data] = []
+	for i in 4:
+		cargo.append(arena.products[0].duplicate())
+	var counts := {}
+	var dropped_products := {}
+	for trial in 32:
+		victim.cart.spill_rng.seed = trial
+		victim.stun_left = 0.0
+		victim.cart.held_items.assign(cargo)
+		victim.cart.inventory_changed.emit()
+		victim.cart.cycle_selection(1 - victim.cart.selected_index)
+		victim.item_hit_drop_min = 3
+		victim.item_hit_drop_max = 1
+		var rng_state := victim.cart.spill_rng.state
+		check(shopper.loot_count(victim, 1) == 2.0 and victim.cart.spill_rng.state == rng_state,
+			"Estimate the average haul without rolling the victim's drops")
+		victim.hit_by_item(cargo[0])
+		var amount := arena.items.get_child_count()
+		counts[amount] = true
+		check(amount >= 1 and amount <= 3, "Use inclusive drop bounds in either order")
+		var survivors := cargo.duplicate()
+		for item: Item in arena.items.get_children():
+			check(item.data in survivors, "Each random drop comes from a different carried piece")
+			survivors.erase(item.data)
+			dropped_products[item.data] = true
+			item.free()
+		check(victim.cart.held_items == survivors, "Preserve the order of surviving cargo")
+		if cargo[1] in survivors:
+			check(victim.cart.selected_index == survivors.find(cargo[1]), "Keep a surviving selection on the same product")
+	check(counts.size() == 3 and dropped_products.size() == cargo.size(),
+		"Different seeds produce every allowed count and can scatter any pickup, including the oldest")
 	arena.free()
 
 
@@ -834,8 +897,12 @@ func test_recovery(arena: Arena) -> void:
 	for tick in ceili(victim.recovery_seconds * Engine.physics_ticks_per_second):
 		await physics_frame
 	victim.recovery_seconds = 0.0
+	var cargo_before := victim.cart.held_items.size()
+	var limits := victim.item_hit_drop_range()
 	victim.hit_by_item(rice)
-	check(victim.action == Npc.Action.STUN and victim.cart.held_items.is_empty(), "Attacks can stun and spill again after protection expires")
+	var lost := cargo_before - victim.cart.held_items.size()
+	check(victim.action == Npc.Action.STUN and lost >= limits.x and lost <= limits.y and lost > 0,
+		"Attacks can stun and spill cargo again after protection expires")
 	for tick in ceili(victim.stun_left * Engine.physics_ticks_per_second) + 2:
 		await physics_frame
 	check(victim.vulnerable(), "Zero recovery makes the target vulnerable as soon as the stun ends")
@@ -875,6 +942,8 @@ func test_sold_out_pursuit(ranged: bool) -> void:
 	attacker.preference.aggression = 0.65
 	attacker.preference.ram_bias = 0.0 if ranged else 0.8
 	attacker.preference.throw_bias = 0.8 if ranged else 0.0
+	victim.item_hit_drop_min = 2
+	victim.item_hit_drop_max = 2
 	give(attacker, arena.products[0 if ranged else 1])
 	var loot := arena.products[1 if ranged else 0]
 	give(victim, loot)
@@ -1028,8 +1097,11 @@ func run_tests() -> void:
 	await test_cart_contacts(true)
 	test_attack_preferences()
 	await test_attack_launch()
-	await test_airborne_hit(0.6)
-	await test_airborne_hit(0.01)
+	await test_airborne_hit(0.6, 2)
+	await test_airborne_hit(0.01, 1)
+	await test_airborne_hit(0.6, 0)
+	await test_airborne_hit(0.01, 9)
+	test_random_item_spill()
 	await test_sold_out_pursuit(false)
 	await test_sold_out_pursuit(true)
 	test_raid_motivation()

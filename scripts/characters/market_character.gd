@@ -49,11 +49,21 @@ const CRUISE_RESPONSE_SECONDS := 0.12
 @export_range(0.0, 10.0, 0.01, "or_greater", "suffix:s/kg") var item_stun_seconds_per_kg := 0.35
 ## 本车被单件商品击中时的眩晕时长上限。设为 0 时，投掷命中不会导致眩晕或散落商品。
 @export_range(0.0, 10.0, 0.05, "or_greater", "suffix:s") var item_stun_max_seconds := 2.5
+## 本车被投掷商品击晕时，随机掉落件数的下限（含）。库存不足时以实际件数为限。
+@export_range(0, 9, 1, "or_greater", "suffix:件") var item_hit_drop_min := 1
+## 随机掉落件数的上限（含）。每件库存商品都有同等机会掉落；两端均设为 0 时只眩晕。
+@export_range(0, 9, 1, "or_greater", "suffix:件") var item_hit_drop_max := 3
 ## 解晕后免于再次击晕的秒数。保护期间可以移动和拾取，设为 0 即可在解晕后立刻再次受击。
 @export_range(0.0, 10.0, 0.1, "or_greater", "suffix:s") var recovery_seconds := 2.5
 
 var stun_left := 0.0
 var recovery_left := 0.0
+# 旧场景保存的固定件数按相同的上下限加载。
+var item_hit_drop_count: int:
+	get: return item_hit_drop_max
+	set(value):
+		item_hit_drop_min = maxi(0, value)
+		item_hit_drop_max = item_hit_drop_min
 var _previous_contacts: Array[int] = []
 var _shoved_goods: Dictionary[int, bool] = {}
 var _next_center_side := 1.0
@@ -216,15 +226,30 @@ func stun_seconds(weight: float) -> float:
 	return minf(item_stun_base_seconds + item_stun_seconds_per_kg * maxf(weight, 0.0), item_stun_max_seconds)
 
 
+func item_hit_drop_range() -> Vector2i:
+	var count := cart.held_items.size()
+	return Vector2i(clampi(mini(item_hit_drop_min, item_hit_drop_max), 0, count),
+		clampi(maxi(item_hit_drop_min, item_hit_drop_max), 0, count))
+
+
 func hit_by_item(data: ItemData) -> void:
-	stun(stun_seconds(data.weight))
+	if _start_stun(stun_seconds(data.weight)):
+		var limits := item_hit_drop_range()
+		var count := limits.x if limits.x == limits.y else cart.spill_rng.randi_range(limits.x, limits.y)
+		cart.spill_items(count)
 
 
 func stun(seconds: float) -> void:
-	if seconds > 0.0 and vulnerable():
-		stun_left = seconds
-		stun_started.emit()
+	if _start_stun(seconds):
 		cart.spill_all()
+
+
+func _start_stun(seconds: float) -> bool:
+	if seconds <= 0.0 or not vulnerable():
+		return false
+	stun_left = seconds
+	stun_started.emit()
+	return true
 
 
 func _physics_process(delta: float) -> void:
