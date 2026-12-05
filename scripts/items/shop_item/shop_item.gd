@@ -25,7 +25,7 @@ const TARGET_MASK := 1 << 2
 ## 角色进入拾取范围时，在商品上方显示属性的标签。
 @export var info: Label
 
-## 商品在地面上受推挤时使用的碰撞形状，投掷期间会暂时禁用。
+## 地面刚体和空中命中检测共用的商品形状。飞行时关闭地面物理响应，沿飞行路线扫掠此形状。
 @export var collision_shape: CollisionShape2D
 
 var in_flight := false
@@ -37,6 +37,7 @@ var flight_height: float
 var flight_duration: float
 var thrower: CollisionObject2D
 var ground_bounds := Rect2()
+var _hit_query := PhysicsShapeQueryParameters2D.new()
 
 
 func _ready() -> void:
@@ -102,30 +103,70 @@ func launch(direction: Vector2, distance := THROW_DISTANCE, peak_height := THROW
 	flight_height = peak_height
 	flight_duration = maxf(duration, 0.001)
 	flight_elapsed = 0.0
+	_hit_query.shape = collision_shape.shape
+	_hit_query.collision_mask = TARGET_MASK
+	_hit_query.exclude = [thrower.get_rid()] if is_instance_valid(thrower) else []
 	set_physics_process(true)
 
 
+func flight_position(progress: float, height: float) -> Vector2:
+	return flight_origin + arc_offset(flight_direction, progress, flight_distance, height)
+
+
+# 使用商品自身的形状。cast_motion 会略过起点已重叠的物体，所以先检查一次起点。
+func _sweep_cart(start: Vector2, end: Vector2) -> Dictionary:
+	var space := get_world_2d().direct_space_state
+	var pose := collision_shape.global_transform
+	pose.origin += start - global_position
+	_hit_query.transform = pose
+	_hit_query.motion = Vector2.ZERO
+	var overlaps := space.intersect_shape(_hit_query, 1)
+	var fraction := 0.0
+	if overlaps.is_empty():
+		var motion := end - start
+		if motion.is_zero_approx():
+			return {}
+		_hit_query.motion = motion
+		var sweep := space.cast_motion(_hit_query)
+		if sweep[0] >= 1.0:
+			return {}
+		fraction = sweep[1]
+		pose.origin += motion * fraction
+		_hit_query.transform = pose
+		_hit_query.motion = Vector2.ZERO
+		overlaps = space.intersect_shape(_hit_query, 1)
+	if overlaps.is_empty() or not overlaps[0].collider.has_method(&"hit_by_item"):
+		return {}
+	return {"target": overlaps[0].collider, "fraction": fraction, "position": start.lerp(end, fraction)}
+
+
 func _physics_process(delta: float) -> void:
-	var previous := icon.global_position
-	flight_elapsed += delta
-	var progress := minf(flight_elapsed / flight_duration, 1.0)
-	global_position = flight_origin + flight_direction * flight_distance * progress
-	icon.global_position = flight_origin + arc_offset(flight_direction, progress, flight_distance, flight_height)
-	icon.rotate(deg_to_rad(data.throw_spin_speed) * delta)
-	if previous.is_equal_approx(icon.global_position):
-		if progress >= 1.0:
+	var start := flight_elapsed / flight_duration
+	var elapsed := minf(flight_elapsed + delta, flight_duration)
+	var end := elapsed / flight_duration
+	# 快速投掷可能在一帧内飞完整条抛物线。将每段弦与弧的最大偏差限制在 1 px。
+	var steps := maxi(1, ceili((end - start) * sqrt(absf(flight_height))))
+	var previous := start
+	for step in range(1, steps + 1):
+		var next := lerpf(start, end, float(step) / steps)
+		# 经过投掷方向上的车或擦到画面上的飞行商品都算命中，优先处理最早的接触。
+		var hit := _sweep_cart(flight_position(previous, 0.0), flight_position(next, 0.0))
+		if flight_height != 0.0:
+			var arc_hit := _sweep_cart(flight_position(previous, flight_height), flight_position(next, flight_height))
+			if not arc_hit.is_empty() and (hit.is_empty() or arc_hit.fraction < hit.fraction):
+				hit = arc_hit
+		if not hit.is_empty():
+			flight_elapsed = lerpf(previous, next, hit.fraction) * flight_duration
+			global_position = hit.position
+			hit.target.hit_by_item(data)
 			land()
-		return
-	var ray := PhysicsRayQueryParameters2D.create(previous, icon.global_position, TARGET_MASK)
-	ray.hit_from_inside = true
-	if is_instance_valid(thrower):
-		ray.exclude = [thrower.get_rid()]
-	var hit := get_world_2d().direct_space_state.intersect_ray(ray)
-	if not hit.is_empty() and hit.collider.has_method(&"hit_by_item"):
-		global_position = hit.position
-		land()
-		hit.collider.hit_by_item(data)
-	elif progress >= 1.0:
+			return
+		previous = next
+	flight_elapsed = elapsed
+	global_position = flight_position(end, 0.0)
+	icon.global_position = flight_position(end, flight_height)
+	icon.rotate(deg_to_rad(data.throw_spin_speed) * delta)
+	if elapsed >= flight_duration:
 		land()
 
 

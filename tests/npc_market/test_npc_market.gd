@@ -394,6 +394,9 @@ func test_independent_combat_observations() -> void:
 	carrier.cart.throw_last(Vector2.RIGHT)
 	observer.decide()
 	check(observer.incoming_rival() == carrier, "Recognize an actual incoming projectile from its flight path")
+	observer.position = carrier.position + Vector2(80, 18)
+	observer.decide()
+	check(observer.incoming_rival() == carrier, "Recognize a grazing projectile travelling over the cart")
 	arena.free()
 
 
@@ -702,6 +705,47 @@ func test_attack_launch() -> void:
 	arena.free()
 
 
+func test_airborne_hit(duration: float) -> void:
+	var arena := make_arena(19, Vector2i(1112, 542), 0, false)
+	arena.set_physics_process(false)
+	var shooter := arena.contestants[0]
+	var near_cart := arena.contestants[1]
+	var far_cart := arena.contestants[2]
+	var bystander := arena.contestants[3]
+	for npc in [shooter, near_cart, far_cart, bystander]:
+		npc.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+		npc.set_physics_process(false)
+	shooter.position = Vector2(250, 300)
+	# The side of the airborne product sweeps this cart while its icon is still high.
+	near_cart.position = shooter.position + Vector2(80, 18)
+	far_cart.position = shooter.position + Vector2(150, 0)
+	bystander.position = shooter.position + Vector2(45, 40)
+	await physics_frame
+	await physics_frame
+	for npc in [shooter, near_cart, far_cart, bystander]:
+		npc.active = true
+	var apple := arena.products[0]
+	give(shooter, apple)
+	give(near_cart, apple)
+	shooter.cart.preview_line.throw_distance = 200.0
+	shooter.cart.preview_line.throw_height = 64.0
+	shooter.cart.preview_line.flight_seconds = duration
+	var shot := shooter.cart.throw_last(Vector2.RIGHT)
+	var airborne_hits: Array[bool] = []
+	near_cart.stun_started.connect(func(): airborne_hits.append(shot.in_flight), CONNECT_ONE_SHOT)
+	for tick in ceili(duration * Engine.physics_ticks_per_second) + 2:
+		await physics_frame
+		if not shot.in_flight:
+			break
+	check(airborne_hits == [true] and near_cart.cart.held_items.is_empty(),
+		"An airborne graze immediately stuns and spills the first cart (flight %s s)" % duration)
+	check(shot.flight_elapsed < duration and not shot.in_flight and is_zero_approx(shot.icon.rotation),
+		"The intercepted product drops upright before its intended landing time")
+	check(shooter.stun_left == 0.0 and bystander.stun_left == 0.0 and far_cart.stun_left == 0.0,
+		"Exclude the thrower, miss the bystander and stop at the first contact")
+	arena.free()
+
+
 func test_combat(arena: Arena) -> void:
 	arena.set_physics_process(false)
 	var a := arena.contestants[0]
@@ -984,6 +1028,8 @@ func run_tests() -> void:
 	await test_cart_contacts(true)
 	test_attack_preferences()
 	await test_attack_launch()
+	await test_airborne_hit(0.6)
+	await test_airborne_hit(0.01)
 	await test_sold_out_pursuit(false)
 	await test_sold_out_pursuit(true)
 	test_raid_motivation()

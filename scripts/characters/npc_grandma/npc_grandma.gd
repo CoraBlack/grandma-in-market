@@ -371,21 +371,32 @@ func _observe_throws() -> void:
 		if not shooter or shooter == self:
 			continue
 		_visible_throwers[shooter.get_instance_id()] = true
-		var horizon := minf(0.35, item.flight_duration - item.flight_elapsed)
-		var previous := item.icon.global_position - global_position
-		for step in range(1, 5):
-			var time := horizon * step / 4.0
-			if time >= soonest:
-				break
-			var fraction := (item.flight_elapsed + time) / item.flight_duration
-			var point := item.flight_origin + Item.arc_offset(item.flight_direction, fraction, item.flight_distance, item.flight_height)
-			var offset := point - (global_position + linear_velocity * time)
-			var closest := offset if previous.is_equal_approx(offset) else Geometry2D.get_closest_point_to_segment(Vector2.ZERO, previous, offset)
-			if closest.length() <= cart_radius():
-				_incoming_thrower = shooter
-				soonest = time
-				break
-			previous = offset
+		var arrival := _incoming_hit_time(item, 0.0)
+		if item.flight_height != 0.0:
+			arrival = minf(arrival, _incoming_hit_time(item, item.flight_height))
+		if arrival < soonest:
+			_incoming_thrower = shooter
+			soonest = arrival
+
+
+func _incoming_hit_time(item: Item, height: float) -> float:
+	var horizon := minf(0.35, item.flight_duration - item.flight_elapsed)
+	var dt := horizon / 4.0
+	var fraction := item.flight_elapsed / item.flight_duration
+	var point := item.flight_position(fraction, height)
+	var item_pose := item.collision_shape.global_transform
+	item_pose.origin += point - item.global_position
+	var cart_pose := body_shape.global_transform
+	for step in range(1, 5):
+		var time := dt * step
+		var next := item.flight_position((item.flight_elapsed + time) / item.flight_duration, height)
+		var motion := next - point
+		if item.collision_shape.shape.collide_with_motion(item_pose, motion, body_shape.shape, cart_pose, linear_velocity * dt):
+			return time
+		item_pose.origin += motion
+		cart_pose.origin += linear_velocity * dt
+		point = next
+	return INF
 
 
 func approaching_cart(driver: MarketCharacter, other: MarketCharacter) -> bool:
