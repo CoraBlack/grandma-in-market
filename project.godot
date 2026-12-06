@@ -13,7 +13,7 @@ config_version=5
 config/name="grandma-in-market"
 run/main_scene="uid://c4clbkffxrlar"
 config/features=PackedStringArray("4.7", "Forward Plus")
-config/icon="res://asserts/texture/gd_icon.svg"
+config/icon="uid://dokda2lodwgl8"
 
 [autoload]
 

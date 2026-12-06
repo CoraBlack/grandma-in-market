@@ -35,6 +35,7 @@ var _item_input: InputEvent
 func _ready() -> void:
 	super()
 	stun_started.connect(cancel_charge)
+	stun_started.connect(cart.sfx.play.bind(Sound.Cue.STUN))
 	world_clicked.connect(cart.try_pick_up_at)
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	pointer_screen = get_viewport().get_mouse_position()
@@ -113,6 +114,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not charging:
 			_use_device_aim(event)
 			charging = true
+			cart.sfx.set_charge(Sound.Cue.DRIVE_CHARGE, true)
 			_charge_input = event
 			pull_indicator.show()
 	elif freeze:
@@ -139,6 +141,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func cancel_charge() -> void:
+	cart.sfx.set_charge(Sound.Cue.DRIVE_CHARGE, false)
 	_charge_input = null
 	charging = false
 	charge_progress = 0.0

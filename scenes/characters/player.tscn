@@ -54,6 +54,9 @@ camera = NodePath("Camera")
 [node name="Interaction" parent="." index="2" unique_id=2124568234]
 z_index = 1
 
+[node name="ActionAudio" parent="Interaction" index="0"]
+local_player = true
+
 [node name="PullIndicator" type="Line2D" parent="." index="3" unique_id=618976233]
 visible = false
 z_index = 2

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 
 const Keyboard := preload("res://tests/keyboard_input.gd")
 
@@ -1561,4 +1561,4 @@ func run_tests() -> void:
 	check(final_goods == spawn_signature(arena), "Freeze the field at closing")
 	if failures == 0:
 		print("npc_market: seven shoppers, combat fixtures and a full 60-second round passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

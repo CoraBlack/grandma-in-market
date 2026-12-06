@@ -43,6 +43,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var results: Label
 ## 试玩使用玩家的跟随镜头，纯 NPC 对局使用俯瞰全场的固定镜头。
 @export var camera: Camera2D
+## 开抢时从头播放，结算时停止。通过 BGM 总线独立调节音量。
+@export var round_music: AudioStreamPlayer
 ## 同场参赛的本地玩家。留空时运行七名 NPC 的模拟。
 @export var player: Player
 ## 试玩时显示玩家的格数、重量、促销价值和眩晕状态。
@@ -239,6 +241,7 @@ func _physics_process(delta: float) -> void:
 		if phase == Phase.READY:
 			phase = Phase.SHOPPING
 			remaining = ROUND_SECONDS
+			round_music.play()
 			for npc in contestants:
 				npc.active = true
 			if player:
@@ -275,6 +278,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func finish_round() -> void:
 	phase = Phase.FINISHED
+	round_music.stop()
 	remaining = 0
 	set_physics_process(false)
 	for npc in contestants:

@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://bkr52pbhq4jhf"]
 
 [ext_resource type="Script" uid="uid://cxu4iy2lslsq3" path="res://scripts/characters/market_character.gd" id="1_character"]
+[ext_resource type="Script" uid="uid://sntitg2bijeb" path="res://scripts/characters/character_audio.gd" id="audio"]
 [ext_resource type="Script" uid="uid://buge7uamedn6o" path="res://scripts/characters/shop_interaction/shop_interaction.gd" id="3_interaction"]
 [ext_resource type="Script" uid="uid://86t6kaa4geji" path="res://scripts/characters/cart_ram_rules.gd" id="4_rules"]
 [ext_resource type="Script" uid="uid://dpnqox7tlpb8o" path="res://scripts/characters/shop_interaction/throw_rules.gd" id="5_throw"]
@@ -61,6 +62,10 @@ texture = ExtResource("head")
 [node name="Hands" type="Sprite2D" parent="Icon" unique_id=1122998429]
 texture = ExtResource("hands")
 
-[node name="Interaction" type="Node2D" parent="." unique_id=2124568234]
+[node name="Interaction" type="Node2D" parent="." unique_id=2124568234 node_paths=PackedStringArray("sfx")]
 script = ExtResource("3_interaction")
 throw_rules = SubResource("ThrowRules")
+sfx = NodePath("ActionAudio")
+
+[node name="ActionAudio" type="Node2D" parent="Interaction"]
+script = ExtResource("audio")
