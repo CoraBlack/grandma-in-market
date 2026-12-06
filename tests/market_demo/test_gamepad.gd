@@ -113,7 +113,7 @@ func run() -> void:
 	tap(JOY_BUTTON_A)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1)
 	axis(JOY_AXIS_RIGHT_Y, -1)
-	var ready_at := Time.get_ticks_msec() + cart.AIM_DELAY_MS + 15
+	var ready_at := Time.get_ticks_msec() + ceili(cart.throw_rules.hold_seconds * 1000) + 15
 	while Time.get_ticks_msec() < ready_at:
 		await process_frame
 	check(cart.is_aiming() and cart.preview_line.get_point_count() > 0 and cart.aim_direction().is_equal_approx(Vector2.UP),
@@ -122,7 +122,7 @@ func run() -> void:
 	tap(JOY_BUTTON_RIGHT_SHOULDER)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0)
 	var thrown := arena.items.get_child(-1) as Item
-	check(thrown.in_flight and thrown.data == rice and thrown.flight_direction.is_equal_approx(Vector2.UP)
+	check(thrown.in_flight and thrown.data == rice and thrown.flight_velocity.normalized().is_equal_approx(Vector2.UP)
 		and cart.held_items == [apple], "RT releases the highlighted item along the retained stick aim")
 
 	var motion := InputEventMouseMotion.new()

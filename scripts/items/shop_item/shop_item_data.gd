@@ -6,7 +6,7 @@ extends Resource
 ## 商品所属的货架区。货架生成器按这个类别把商品摆到对应板块的货架上。
 enum Category { FRESH, DAILY, BAKERY, APPLIANCE }
 
-const DEFAULT_TEXTURE: Texture2D = preload("res://icon.svg")
+const DEFAULT_TEXTURE: Texture2D = preload("res://asserts/texture/gd_icon.svg")
 
 ## 商品名称，显示在商品上方的提示和拾取时的控制台消息中。
 @export var item_name: String

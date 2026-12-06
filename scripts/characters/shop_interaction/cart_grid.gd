@@ -77,3 +77,74 @@ static func _arrange(order: Array, choices: Array[Array], layout: Array[Rect2i],
 			if _arrange(order, choices, layout, depth + 1, occupied | mask):
 				return true
 	return false
+
+
+class Offer:
+	var layout: Array[Rect2i]
+	var removed := PackedInt32Array()
+	var gain: int
+
+	func goods_after(goods: Array[ShopItemData], incoming: ShopItemData) -> Array[ShopItemData]:
+		var result := goods.duplicate()
+		for i in range(removed.size() - 1, -1, -1):
+			result.remove_at(removed[i])
+		result.append(incoming)
+		return result
+
+
+## 试排一件商品。换货必须增加整车收益；同收益优先少丢几件。只在真正拾取时修改库存。
+static func offer(goods: Array[ShopItemData], current: Array[Rect2i], incoming: ShopItemData, allow_exchange := true) -> Offer:
+	var best := Offer.new()
+	best.layout = with_item(goods, current, incoming)
+	best.gain = incoming.savings_cents()
+	if not best.layout.is_empty():
+		return best
+	if not allow_exchange or incoming.length > SIDE or incoming.width > SIDE:
+		return null
+	var needed := incoming.slots - CAPACITY
+	var expendable := PackedInt32Array()
+	var cheapest := -1
+	for i in goods.size():
+		needed += goods[i].slots
+		if goods[i].savings_cents() < incoming.savings_cents():
+			expendable.append(i)
+			if cheapest < 0 or goods[i].savings_cents() < goods[cheapest].savings_cents():
+				cheapest = i
+	if cheapest < 0:
+		return null
+	# 单独腾出最便宜的一件就能放下时，这已经是最低成本，跳过所有其余组合。
+	if goods[cheapest].slots >= needed:
+		var single := PackedInt32Array([cheapest])
+		best.layout = _layout_without(goods, current, incoming, single)
+		if not best.layout.is_empty():
+			best.removed = single
+			best.gain -= goods[cheapest].savings_cents()
+			return best
+	best.gain = 0
+	for subset in range(1, 1 << expendable.size()):
+		var gain := incoming.savings_cents()
+		var freed := 0
+		var removed := PackedInt32Array()
+		for i in expendable.size():
+			if subset & (1 << i):
+				var index := expendable[i]
+				removed.append(index)
+				gain -= goods[index].savings_cents()
+				freed += goods[index].slots
+		if freed < needed or gain < best.gain or (gain == best.gain and removed.size() >= best.removed.size()):
+			continue
+		var layout := _layout_without(goods, current, incoming, removed)
+		if not layout.is_empty():
+			best.layout = layout
+			best.removed = removed
+			best.gain = gain
+	return best if not best.layout.is_empty() else null
+
+
+static func _layout_without(goods: Array[ShopItemData], current: Array[Rect2i], incoming: ShopItemData, removed: PackedInt32Array) -> Array[Rect2i]:
+	var kept := goods.duplicate()
+	var rects := current.duplicate()
+	for i in range(removed.size() - 1, -1, -1):
+		kept.remove_at(removed[i])
+		rects.remove_at(removed[i])
+	return with_item(kept, rects, incoming)

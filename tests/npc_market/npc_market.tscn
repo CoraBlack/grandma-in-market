@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://df7f547ag4r5y" path="res://tests/npc_market/npc_market.gd" id="1_market"]
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
 [ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="3_item"]
+[ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="13_7qmsj"]
 [ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="apple"]
 [ext_resource type="PackedScene" path="res://tests/npc_market/obstacle.tscn" id="block"]
 [ext_resource type="Resource" uid="uid://dtoy5wmu2ocmy" path="res://resources/npc_preferences/local.res" id="p1"]
@@ -30,7 +31,7 @@ script = ExtResource("1_market")
 arena_size = Vector2i(1920, 1080)
 product_count = 30
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
-products = Array[ExtResource("3_item")]([ExtResource("apple"), ExtResource("rice")])
+products = Array[ExtResource("3_item")]([ExtResource("apple"), ExtResource("rice"), ExtResource("13_7qmsj")])
 perimeter = NodePath("Walls/Perimeter")
 obstacles = NodePath("Obstacles")
 items = NodePath("Items")

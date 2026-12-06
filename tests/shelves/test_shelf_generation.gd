@@ -291,7 +291,10 @@ func throw_at_shelf(is_low: bool) -> float:
 	item.data = data
 	item.position = Vector2(0, 60)
 	world.add_child(item)
-	item.launch(Vector2.DOWN, 280.0, 0.0, 0.5)
+	var rules := ThrowRules.new()
+	rules.peak_height = 0.0
+	rules.flight_seconds = 0.5
+	item.launch(Vector2.DOWN * 560.0, rules)
 	for _frame in 40:
 		await physics_frame
 	var result := item.global_position.y

@@ -103,6 +103,7 @@ func _ready() -> void:
 		else:
 			var npc: Npc = NPC_SCENE.instantiate()
 			npc.preference = profiles[contestants.size()]
+			npc.ram_rng.seed = hash([rng.seed, index])
 			npc.rivals = shoppers
 			npc.navigation = navigation
 			contestants.append(npc)

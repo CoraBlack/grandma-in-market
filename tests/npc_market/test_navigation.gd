@@ -42,7 +42,7 @@ func wall_tiles(arena: Arena, cells: Array[Vector2i]) -> TileMapLayer:
 	tiles.tile_size = Vector2i(32, 32)
 	tiles.add_physics_layer()
 	var atlas := TileSetAtlasSource.new()
-	atlas.texture = preload("res://icon.svg")
+	atlas.texture = preload("res://asserts/texture/gd_icon.svg")
 	atlas.texture_region_size = tiles.tile_size
 	tiles.add_source(atlas, 0)
 	atlas.create_tile(Vector2i.ZERO)
@@ -113,6 +113,12 @@ func test_sealed_goods_and_pickup_side() -> void:
 	for tick in 100:
 		await physics_frame
 	check(npc.cart.held_items.size() == 1 and npc.target != sealed and not sealed.is_queued_for_deletion(), "Take only the accessible product and leave the sealed one")
+	for i in 8:
+		npc.cart.try_pick_up(npc.cart.spawn_item(arena.products[0], npc.position))
+	sealed.data = arena.products[1]
+	npc.decide()
+	check(npc.cart.used_slots() == 9 and npc.action == Npc.Action.PATROL and npc.target != sealed,
+		"A full shopper never discards cargo for an unreachable upgrade")
 	arena.free()
 
 

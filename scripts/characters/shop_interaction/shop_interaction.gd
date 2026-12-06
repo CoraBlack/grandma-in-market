@@ -10,7 +10,8 @@ const Grid := preload("cart_grid.gd")
 const ThrowPreview := preload("res://scripts/characters/shop_interaction/throw_preview.gd")
 const ITEM_SCENE := preload("res://scenes/items/shop_item.tscn")
 const THROW_PREVIEW_SCENE := preload("res://scenes/characters/throw_preview.tscn")
-const AIM_DELAY_MS := 250
+const SPILL_RADIUS := 36.0
+const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd")
 
 ## 指定场景中专门存放商品的节点。商品会生成在它下面，拾取也只检查它的直接子节点。
 @export var items_parent: Node2D
@@ -18,14 +19,14 @@ const AIM_DELAY_MS := 250
 ## 从交互节点中心到商品中心的最大拾取距离，单位为像素。范围内的地面商品会显示信息，可点击拾取。
 @export var pickup_radius := 64.0
 
-## 短按使用物品时，商品相对交互节点的放下位置，单位为像素。X 正值向右，Y 正值向下。
-@export var drop_offset := Vector2(0, 24)
+## 共用的出手、眩晕与按重量掉落参数。
+@export var throw_rules: Rules
 
 ## 由本地玩家控制附近商品的悬浮信息。NPC 关闭此项。
 @export var show_item_info := true
 
 ## 空购物车重量（千克）。碰撞和头顶标签均使用空车加全部商品的总重。
-@export_range(0.1, 100.0, 0.1, "or_greater") var empty_cart_weight := 5.0
+@export_range(0.1, 100.0, 0.1, "or_greater", "suffix:kg") var empty_cart_weight := 10.0
 
 var held_items: Array[ItemData] = []
 ## 每件商品独立占用一个矩形，下标与 held_items 相同。
@@ -154,37 +155,9 @@ func _take_at(index: int) -> ItemData:
 	return data
 
 
-func _layout_after_exchange(incoming: ItemData, indices: PackedInt32Array) -> Array[Rect2i]:
-	var goods := held_items.duplicate()
-	var rects := item_rects.duplicate()
-	for i in range(indices.size() - 1, -1, -1):
-		goods.remove_at(indices[i])
-		rects.remove_at(indices[i])
-	return Grid.with_item(goods, rects, incoming)
-
-
-## 找到能放入新商品且损失促销价值最少的换货组合。价值相同时优先少丢几件。
 func exchange_indices(incoming: ItemData) -> PackedInt32Array:
-	var best := PackedInt32Array()
-	if incoming.length > Grid.SIDE or incoming.width > Grid.SIDE or can_fit(incoming):
-		return best
-	var needed := used_slots() + incoming.slots - slot_limit
-	var best_cost := incoming.savings_cents()
-	for subset in range(1, 1 << held_items.size()):
-		var cost := 0
-		var freed := 0
-		var indices := PackedInt32Array()
-		for index in held_items.size():
-			if subset & (1 << index):
-				indices.append(index)
-				cost += held_items[index].savings_cents()
-				freed += held_items[index].slots
-		if freed < needed or cost > best_cost or (cost == best_cost and indices.size() >= best.size()):
-			continue
-		if not _layout_after_exchange(incoming, indices).is_empty():
-			best = indices
-			best_cost = cost
-	return best
+	var offer := Grid.offer(held_items, item_rects, incoming)
+	return offer.removed if offer else PackedInt32Array()
 
 
 func try_pick_up(item: Item, allow_exchange := false) -> bool:
@@ -192,20 +165,14 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 		return false
 	if not item.can_pick_up(global_position, pickup_radius):
 		return false
+	var offer := Grid.offer(held_items, item_rects, item.data, allow_exchange)
+	if not offer:
+		return false
 	var removed: Array[ItemData] = []
-	var layout := Grid.with_item(held_items, item_rects, item.data)
-	if layout.is_empty():
-		if not allow_exchange:
-			return false
-		var indices := exchange_indices(item.data)
-		if indices.is_empty():
-			return false
-		layout = _layout_after_exchange(item.data, indices)
-		indices.reverse()
-		for index in indices:
-			removed.append(_take_at(index))
+	for i in range(offer.removed.size() - 1, -1, -1):
+		removed.append(_take_at(offer.removed[i]))
 	held_items.append(item.data)
-	item_rects = layout
+	item_rects = offer.layout
 	if _follow_pickups:
 		selected_index = held_items.size() - 1
 	item.hide()
@@ -217,19 +184,24 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 	return true
 
 
-func throw_last(direction: Vector2) -> Item:
-	return _throw_at(held_items.size() - 1, direction)
+func throw_last(direction: Vector2, charge := 0.0) -> Item:
+	return throw_at(held_items.size() - 1, direction, charge)
 
 
-func _throw_at(index: int, direction: Vector2) -> Item:
+func throw_at(index: int, direction: Vector2, charge: float) -> Item:
 	if index < 0 or index >= held_items.size() or direction.is_zero_approx():
 		return null
+	var velocity := throw_velocity(held_items[index], direction, charge)
 	var item := spawn_item(_take_at(index), global_position)
 	item.thrower = get_parent() as CollisionObject2D
 	item.ground_bounds = ground_bounds
-	item.launch(direction.normalized(), preview_line.throw_distance, preview_line.throw_height, preview_line.flight_seconds)
+	item.launch(velocity, throw_rules)
 	inventory_changed.emit()
 	return item
+
+
+func throw_velocity(ammo: ItemData, direction: Vector2, charge: float) -> Vector2:
+	return throw_rules.velocity(direction, ammo.weight, charge, (get_parent() as RigidBody2D).linear_velocity)
 
 
 func spill_all() -> void:
@@ -257,14 +229,12 @@ func spill_items(count: int) -> void:
 
 func drop_cargo(cargo: Array[ItemData]) -> void:
 	for index in cargo.size():
-		var offset := Vector2.RIGHT.rotated(TAU * index / cargo.size()) * 36.0
+		var offset := Vector2.RIGHT.rotated(TAU * index / cargo.size()) * SPILL_RADIUS
 		drop_at(cargo[index], global_position + offset)
 
 
 func drop_at(data: ItemData, point: Vector2) -> void:
-	if ground_bounds.has_area():
-		point = point.clamp(ground_bounds.position, ground_bounds.end)
-	spawn_item(data, point)
+	spawn_item(data, Rules.ground_point(point, ground_bounds))
 
 
 func cancel_use() -> void:
@@ -280,12 +250,12 @@ func begin_use() -> void:
 func finish_use() -> void:
 	if press_started_ms < 0:
 		return
-	var throwing := is_aiming()
+	var held := held_seconds()
 	cancel_use()
-	if throwing:
-		_throw_at(selected_index, aim_direction())
+	if held >= throw_rules.hold_seconds:
+		throw_at(selected_index, aim_direction(), throw_rules.charge_at(held))
 	elif not held_items.is_empty():
-		drop_at(_take_at(selected_index), global_position + drop_offset)
+		drop_at(_take_at(selected_index), global_position)
 		inventory_changed.emit()
 
 
@@ -294,8 +264,12 @@ func aim_direction() -> Vector2:
 	return Vector2.RIGHT if direction.is_zero_approx() else direction
 
 
+func held_seconds() -> float:
+	return (Time.get_ticks_msec() - press_started_ms) / 1000.0 if press_started_ms >= 0 else -1.0
+
+
 func is_aiming() -> bool:
-	return press_started_ms >= 0 and Time.get_ticks_msec() - press_started_ms >= AIM_DELAY_MS
+	return held_seconds() >= throw_rules.hold_seconds
 
 
 func _process(_delta: float) -> void:
@@ -304,9 +278,10 @@ func _process(_delta: float) -> void:
 
 
 func preview_points() -> PackedVector2Array:
-	if not is_aiming():
+	if not is_aiming() or selected_index < 0:
 		return PackedVector2Array()
-	return preview_line.points_for_throw(global_position, aim_direction())
+	var velocity := throw_velocity(held_items[selected_index], aim_direction(), throw_rules.charge_at(held_seconds()))
+	return preview_line.points_for_throw(global_position, velocity * throw_rules.flight_seconds, throw_rules.peak_height, ground_bounds)
 
 
 func _notification(what: int) -> void:

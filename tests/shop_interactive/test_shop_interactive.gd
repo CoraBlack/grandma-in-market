@@ -136,12 +136,13 @@ func test_movement() -> void:
 	check(player.cart.held_items == [probe.data] and player.charging, "Click to pick up while driving and charging")
 	var throw_pointer := screen(player.position) + Vector2.RIGHT * 120
 	mouse(MOUSE_BUTTON_RIGHT, true, throw_pointer)
-	var ready_at := Time.get_ticks_msec() + player.cart.AIM_DELAY_MS + 10
+	var ready_at := Time.get_ticks_msec() + ceili(player.cart.throw_rules.hold_seconds * 1000) + 10
 	while Time.get_ticks_msec() < ready_at:
 		await process_frame
+	var release_velocity := player.linear_velocity
 	mouse(MOUSE_BUTTON_RIGHT, false, screen(player.position) + Vector2.RIGHT * 120)
 	var thrown := player.cart.items_parent.get_child(-1) as Item
-	check(thrown.in_flight and thrown.flight_direction.distance_to(Vector2.RIGHT) < 0.001
+	check(thrown.in_flight and (thrown.flight_velocity - 0.35 * release_velocity).normalized().distance_to(Vector2.RIGHT) < 0.001
 		and player.charging, "Throw toward the mouse while driving and charging")
 	Keyboard.send_key(KEY_W, false)
 	await ticks(2)
@@ -213,24 +214,24 @@ func test_cart_mass_and_impacts() -> void:
 	var player := scene.player
 	var cart := scene.player.cart
 	var ballast: ItemData = scene.samples[0].duplicate()
-	ballast.weight = 5.0
+	ballast.weight = cart.empty_cart_weight
 	await ticks(2)
-	check(is_equal_approx(player.mass, 5.0), "Default empty cart weighs five kilograms")
+	check(is_equal_approx(player.mass, 10.0), "Default empty cart weighs ten kilograms")
 	player.launch(Vector2.RIGHT, 1.0)
 	await ticks(1)
 	var empty_speed := player.linear_velocity.x
 	player.linear_velocity = Vector2.ZERO
 	cart.try_pick_up(cart.spawn_item(ballast, player.global_position))
-	check(is_equal_approx(player.mass, 10.0), "Pickup updates actual rigid-body mass")
+	check(is_equal_approx(player.mass, cart.empty_cart_weight + ballast.weight), "Pickup updates actual rigid-body mass")
 	await ticks(2)
 	player.launch(Vector2.RIGHT, 1.0)
 	await ticks(1)
 	var frame_loss := player.deceleration / Engine.physics_ticks_per_second
 	check(absf(empty_speed - player.launch_speed) <= frame_loss + 0.01
 		and absf(player.linear_velocity.x - player.launch_speed * 0.5) <= frame_loss + 0.01,
-		"The same full pull gives a ten-kilogram cart half the speed increment")
+		"Doubling total cart mass halves the launch speed increment")
 	cart.throw_last(Vector2.RIGHT)
-	check(is_equal_approx(player.mass, 5.0), "Throw immediately removes cargo mass")
+	check(is_equal_approx(player.mass, cart.empty_cart_weight), "Throw immediately removes cargo mass")
 	var light: ItemData = scene.samples[0].duplicate()
 	var heavy: ItemData = scene.samples[1].duplicate()
 	light.weight = 0.25
@@ -350,7 +351,7 @@ func test_player_capacity() -> void:
 	mouse(MOUSE_BUTTON_RIGHT, true, screen(point))
 	mouse(MOUSE_BUTTON_RIGHT, false, screen(point))
 	check(cart.used_slots() == 8, "Dropping the last item frees its slot")
-	tap(player.global_position + cart.drop_offset)
+	tap(player.global_position)
 	check(cart.used_slots() == 9, "The freed slot can be filled by clicking the dropped item")
 	scene.free()
 
@@ -383,7 +384,25 @@ func test_grid_repacking() -> void:
 	scene.free()
 
 
+func test_throw_formulas() -> void:
+	var rules := ThrowRules.new()
+	for weight: float in [0.25, 0.5, 4.99, 5.0, 15.0, 20.0]:
+		for charge: float in [0.0, 0.5, 1.0]:
+			var expected := (160.0 / 0.45) * (0.75 + 0.45 * charge) / (1.0 + 0.08 * (weight - 0.5))
+			check(is_equal_approx(rules.speed(weight, charge), expected), "Use actual weight %.2f and charge %.2f" % [weight, charge])
+		var limits := Vector2i(1, 3) if weight < 5.0 else Vector2i(2, 4)
+		check(rules.drop_range(weight, 9) == limits and rules.drop_range(weight, 1) == Vector2i.ONE
+			and rules.drop_range(weight, 0) == Vector2i.ZERO, "Bound the weight tier by actual item count")
+		for ratio: float in [0.0, 0.6, 1.0, 2.0]:
+			var seconds := clampf((0.35 + 0.75 * log(1.0 + weight)) * (0.75 + 0.25 * clampf(ratio, 0.3, 1.5)), 0.5, 2.5)
+			check(is_equal_approx(rules.stun_seconds(weight, Vector2.UP * rules.base_speed * ratio), seconds),
+				"Use relative hit speed and actual weight for stun")
+	check(is_zero_approx(rules.charge_at(0.25)) and is_equal_approx(rules.charge_at(0.55), 0.5)
+		and rules.charge_at(2.0) == 1.0, "Only time after the hold threshold charges a throw")
+
+
 func run_tests() -> void:
+	test_throw_formulas()
 	test_player_capacity()
 	test_grid_repacking()
 	await test_continuous_goods_drag()
@@ -457,6 +476,9 @@ func run_tests() -> void:
 	rice.global_position = origin + Vector2(-40, 0)
 	tap(rice.global_position)
 	check(interaction.held_items == [light, heavy], "Each clicked item must enter inventory exactly once")
+	var bar: Control = player.get_node("Hud/InventoryBar")
+	check(bar.is_visible_in_tree() and bar.get_child_count() == 2 and (bar.get_child(1) as Button).button_pressed,
+		"The player brings its inventory HUD and highlights the latest pickup in the shop scene")
 	check(player.linear_velocity.is_zero_approx(), "A pickup tap does not launch")
 	await process_frame
 	await process_frame
@@ -469,33 +491,38 @@ func run_tests() -> void:
 	check(dropped.icon.texture == heavy.texture, "Use the product texture when dropping")
 	check(dropped.data == heavy and not dropped.in_flight, "Tap drops the last item with its data")
 	check(is_zero_approx(dropped.icon.rotation), "A short drop stays upright")
-	check(dropped.global_position.is_equal_approx(player.global_position + interaction.drop_offset), "Drop at feet")
+	check(dropped.global_position.is_equal_approx(player.global_position), "Drop at feet")
 	check(dropped.linear_velocity.is_zero_approx(), "Dropped item starts at rest")
 
 	var start := player.global_position
 	var aim := start + Vector2(8, 0)
 	var line := interaction.preview_line
-	line.throw_distance = 200.0
-	line.throw_height = 64.0
-	line.flight_seconds = 0.60
+	interaction.throw_rules = interaction.throw_rules.duplicate()
+	var rules := interaction.throw_rules
+	rules.peak_height = 64.0
+	rules.flight_seconds = 0.60
 	line.preview_percent = 25.0
 	line.preview_segments = 5
 	mouse(MOUSE_BUTTON_RIGHT, true, screen(aim))
 	check(interaction.preview_points().is_empty(), "A tap should not display a trajectory")
-	var aim_ready_ms := Time.get_ticks_msec() + interaction.AIM_DELAY_MS + 30
+	var aim_ready_ms := Time.get_ticks_msec() + ceili(1000 * (rules.hold_seconds + rules.charge_seconds)) + 5
 	while Time.get_ticks_msec() < aim_ready_ms:
 		await process_frame
+	var travel := Vector2.RIGHT * (rules.base_speed * 1.2 / 0.98 * 0.60)
 	var preview := interaction.preview_points()
 	check(not preview.is_empty(), "Hold must enable aim preview")
 	check(line.points == preview and preview.size() == 6, "Render the configured number of segments")
 	check(line.width_curve.sample(0.4) > line.width_curve.sample(0.7) and is_zero_approx(line.width_curve.sample(1.0)), "Taper to a point at the tip")
 	check(line.gradient.sample(0.4).a > line.gradient.sample(0.7).a and is_zero_approx(line.gradient.sample(1.0).a), "Fade to transparent at the tip")
 	if not preview.is_empty():
-		check(preview[0].length() < 0.01 and preview[-1].distance_to(Vector2(50, -48)) < 0.01, "Preview the first quarter of the configured arc")
+		check(preview[0].length() < 0.01 and preview[-1].distance_to(travel * 0.25 + Vector2.UP * 48.0) < 0.01, "Preview the first quarter of the configured arc")
 	line.preview_percent = 0.0
 	check(interaction.preview_points().is_empty(), "Zero percent hides the preview")
 	line.preview_percent = 100.0
-	check(interaction.preview_points()[-1].distance_to(Vector2(200, 0)) < 0.01, "Full preview ends at the landing point")
+	check(interaction.preview_points()[-1].distance_to(travel) < 0.01, "Full preview ends at the landing point")
+	interaction.ground_bounds = Rect2(start - Vector2(20, 20), Vector2(80, 40))
+	check(interaction.preview_points()[-1].distance_to(Vector2.RIGHT * 60) < 0.01, "Full preview respects the arena landing bounds")
+	interaction.ground_bounds = Rect2()
 	line.preview_percent = 25.0
 	motion(screen(start + Vector2(300, 0)))
 	var distant_preview := interaction.preview_points()
@@ -511,27 +538,28 @@ func run_tests() -> void:
 	check(thrown.in_flight and thrown.data == light, "Hold releases the next item")
 	check(interaction.preview_points().is_empty(), "Hide the trajectory on release")
 	check(line.get_point_count() == 0, "Clear the visible line on release")
-	check(not interaction.try_pick_up_at(start), "Airborne items must not be picked up")
+	check(not interaction.try_pick_up(thrown), "Airborne items must not be picked up")
 	# Changes to the next throw must not move an item already in flight.
-	line.throw_distance = 300.0
-	line.throw_height = 0.0
-	line.flight_seconds = 0.01
+	rules.base_speed = 300.0
+	rules.peak_height = 0.0
+	rules.flight_seconds = 0.01
 	for tick in 10:
 		await physics_frame
 	var progress := thrown.flight_elapsed / 0.60
 	check(progress > 0 and progress < 0.5, "First half of flight should be in progress")
 	check(is_equal_approx(thrown.icon.rotation_degrees, light.throw_spin_speed * thrown.flight_elapsed)
 		and is_zero_approx(thrown.rotation), "Only the airborne sprite turns at the product's configured spin speed")
-	check(thrown.global_position.is_equal_approx(release_origin + Vector2.RIGHT * 200.0 * progress), "Use the configured flight duration")
-	check(thrown.icon.global_position.is_equal_approx(release_origin + Item.arc_offset(Vector2.RIGHT, progress, 200.0, 64.0)), "Sprite follows the configured preview arc")
+	check(thrown.global_position.is_equal_approx(release_origin + travel * progress), "Use the configured flight duration")
+	check(thrown.icon.global_position.is_equal_approx(release_origin + ThrowRules.arc_offset(travel, progress, 64.0)), "Sprite follows the configured preview arc")
 	for tick in 30:
 		await physics_frame
 		if not thrown.in_flight:
 			break
 	check(not thrown.in_flight and not thrown.freeze and not thrown.collision_shape.disabled, "Land as a solid body")
 	check(is_zero_approx(thrown.icon.rotation), "The sprite is upright on the landing tick")
-	check(thrown.global_position.is_equal_approx(release_origin + Vector2.RIGHT * 200), "Land at the configured distance even with a near cursor")
+	check(thrown.global_position.is_equal_approx(release_origin + travel), "Land at the configured distance even with a near cursor")
 
+	dropped.global_position = player.global_position + Vector2.DOWN * 24
 	var neighbor := interaction.spawn_item(light, dropped.global_position + Vector2(0, 28))
 	var dropped_start := dropped.global_position
 	var neighbor_start := neighbor.global_position
