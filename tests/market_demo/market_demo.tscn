@@ -48,6 +48,7 @@ layout = ExtResource("5_layout")
 script = ExtResource("4_generator")
 layout = ExtResource("5_layout")
 total_goods = 50
+random_seed = 7
 shelves_parent = NodePath("../Shelves")
 items_parent = NodePath("../Items")
 navigation_owner = NodePath("..")

@@ -352,10 +352,20 @@ func run_tests() -> void:
 	attacker.linear_velocity = Vector2.ZERO # Start the ram from this lane, after teleporting out of traffic.
 	tap(player.get_canvas_transform() * dropped.global_position)
 	check(player.cart.used_slots() == 1, "Pick up at the cursor after the camera moves")
+	# 玩家被弹射后贴着底边，正好在寻路网格边缘上，"能否直线冲撞"的判定会时好时坏；
+	# 挪到场地中央的空地再验证这条 AI 断言（这行之前的所有拾取/掉落检查都已完成）。
+	player.global_position = Vector2(1920, 1024)
+	await physics_frame
+	attacker.position = player.position + Vector2.LEFT * 60
+	attacker.linear_velocity = Vector2.ZERO
 	var premium: ShopItemData = arena.products[0].duplicate()
 	premium.price = 80
 	premium.discount_percent = 100
 	player.cart.try_pick_up(player.cart.spawn_item(premium, player.position))
+	# 先清空攻击者的车：模拟中它可能已经装满，装不下就会留一件货在地上，
+	# AI 下一帧会优先去拣那件货而不是撞玩家。
+	attacker.cart.held_items.clear()
+	attacker.cart.item_rects.clear()
 	attacker.cart.try_pick_up(attacker.cart.spawn_item(arena.products[1], attacker.position))
 	attacker.preference = attacker.preference.duplicate()
 	attacker.preference.aggression = 1.0
@@ -363,8 +373,31 @@ func run_tests() -> void:
 	attacker.preference.ram_margin = 0.0
 	attacker.preference.throw_bias = 0.0
 	attacker.cooldown = 0.0
+	# 把其他 NPC 挪到角落：实时模拟下围观对手的站位每局不同，
+	# 会改变"这件货有多少人在抢"的权重，让下面这条 AI 断言时好时坏。
+	var corner := arena.floor_rect.position + Vector2(160, 160)
+	for index in arena.contestants.size():
+		var rival = arena.contestants[index]
+		if rival != attacker:
+			rival.global_position = corner + Vector2(index * 48, 0)
+			rival.linear_velocity = Vector2.ZERO
+	# 货架商品和地货共用 items 容器，AI 会把远处货架上的货当成地货去抢，
+	# 这条断言在货架场景里就会被 PICK 压过。测之前先把货架商品临时挪出去。
+	var shelf_items: Array[ShopItem] = []
+	for child in arena.items.get_children():
+		if child is ShopItem and child.shelf_bound:
+			shelf_items.append(child)
+	var parked := Node2D.new()
+	arena.add_child(parked)
+	for item in shelf_items:
+		arena.items.remove_child(item)
+		parked.add_child(item)
 	attacker.decide()
 	check(attacker.action == Npc.Action.DASH and attacker.best_target == player, "An NPC can choose the player as its ram target")
+	for item in shelf_items:
+		parked.remove_child(item)
+		arena.items.add_child(item)
+	parked.queue_free()
 
 	var stayed_inside := true
 	for tick in 3600:

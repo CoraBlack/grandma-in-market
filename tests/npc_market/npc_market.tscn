@@ -122,3 +122,4 @@ position = Vector2(791, 207)
 
 [node name="RoundMusic" type="AudioStreamPlayer" parent="." unique_id=949634696]
 stream = ExtResource("battle_music")
+bus = &"BGM"
