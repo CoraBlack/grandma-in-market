@@ -26,6 +26,19 @@ static func net_gain(cart: Cart, victim: Cart, after_throw: bool, chance: float)
 	return chance * sum / (limits.y - limits.x + 1) - cost
 
 
+## 掉落按件等概率抽取，所以预期损失等于整车价值乘以预计掉落件数占比。
+static func rival_loss(cart: Cart, victim: Cart, after_throw: bool, hit_chance: float) -> float:
+	if victim.held_items.is_empty():
+		return 0.0
+	var fraction := 1.0
+	if after_throw:
+		if cart.held_items.is_empty():
+			return 0.0
+		var limits := cart.throw_rules.drop_range(cart.held_items.back().weight, victim.held_items.size())
+		fraction = (limits.x + limits.y) * 0.5 / victim.held_items.size()
+	return hit_chance * fraction * victim.savings_cents()
+
+
 static func _combinations(n: int, k: int) -> int:
 	var ways := 1
 	for i in mini(k, n - k):

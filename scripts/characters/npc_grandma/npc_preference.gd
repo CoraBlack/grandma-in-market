@@ -22,6 +22,9 @@ extends Resource
 @export_range(0.0, 0.3, 0.01) var switch_margin := 0.1
 
 @export_group("攻击偏好")
+## 持续近距离僵持时，压低同分或领先对手的 1 元促销价值，相当于自己赚多少元。
+## 设为 0 只考虑自己的净收益。
+@export_range(0.0, 2.0, 0.05) var pressure_weight := 0.5
 ## 有可获利地货时，抢夺预计每秒净收益至少要达到最佳地货的多少倍。
 @export_range(1.0, 5.0, 0.1, "or_greater") var raid_goods_ratio := 1.5
 ## 每多一辆已在目标身边参战的第三方车辆，主动进攻评分乘以此值。

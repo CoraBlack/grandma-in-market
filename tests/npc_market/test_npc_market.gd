@@ -979,6 +979,99 @@ func test_third_party_choice() -> void:
 	arena.free()
 
 
+# 在开阔处贴近两秒，期间正常推进物理时钟，但让各车先观察再决定。
+func test_standoff(use_player: bool, throw_only: bool, expensive: bool = false) -> void:
+	var arena := make_arena(43, Vector2i(1112, 542), 0)
+	arena.set_physics_process(false)
+	var attacker := arena.contestants[0]
+	var rival: Character = arena.contestants[1]
+	var third := arena.contestants[2]
+	if use_player:
+		rival = PLAYER.instantiate()
+		rival.cart.items_parent = arena.items
+		arena.add_child(rival)
+		arena.shoppers.append(rival)
+	for npc in [attacker, third]:
+		npc.active = true
+		npc.decision_left = 10.0
+		npc.preference = npc.preference.duplicate()
+		npc.preference.aggression = 1
+		npc.preference.guard_bias = 0.1
+		npc.preference.ram_weight_error = 0
+		npc.preference.ram_margin = 0
+		npc.preference.ram_bias = 0 if throw_only else 1
+		npc.preference.throw_bias = 1 if throw_only else 0
+	if rival is Npc:
+		rival.active = true
+		rival.decision_left = 10.0
+	attacker.position = Vector2(305, 402)
+	rival.position = Vector2(388, 402)
+	third.position = Vector2(337, 493)
+	var apple := arena.products[0]
+	var ammo: Data = apple.duplicate()
+	var stock: Data = apple.duplicate()
+	if expensive:
+		ammo.price = 40.0
+		ammo.discount_percent = 100
+		stock.price = 6.0
+		stock.discount_percent = 100
+	for i in 9:
+		give(attacker, ammo if i == 8 else apple)
+		give(rival, stock)
+		if i < 7:
+			give(third, apple)
+	var notional := Npc.Loot.rival_loss(attacker.cart, rival.cart, throw_only, 1.0)
+	var net := Npc.Loot.net_gain(attacker.cart, rival.cart, throw_only, 1.0)
+	check(is_equal_approx(notional, (2.0 if throw_only else 9.0) * stock.savings_cents()), "Pressure uses the expected fraction of the victim's cargo")
+	check(is_equal_approx(Npc.Loot.rival_loss(attacker.cart, rival.cart, throw_only, 0.5), notional * 0.5),
+		"Only credit the rival's expected loss on a hit")
+	check(net <= 0.0 and (net + 0.5 * notional <= 0.0) == expensive, "Separate opportunity to score from benefit of denial")
+	for tick in Engine.physics_ticks_per_second:
+		await physics_frame
+	check(attacker.crowd.stalled.is_empty(), "A brief encounter is not a standoff")
+	for tick in ceili((attacker.crowd_delay - 1.0 + 0.3) * Engine.physics_ticks_per_second):
+		await physics_frame
+	check(attacker.crowd.stalled.has(rival) and attacker.crowd.stalled.has(third), "Recognize the same neighbours before halftime")
+	var upgrade := attacker.cart.spawn_item(arena.products[1], attacker.position)
+	attacker.decide()
+	check(attacker.action == Npc.Action.SWAP and attacker.target == upgrade, "Prefer the safe upgrade even during a standoff")
+	upgrade.queue_free()
+	if expensive:
+		third.preference.aggression = 0
+		attacker.decide()
+		third.decide()
+		check(attacker.action == Npc.Action.DISPERSE and not attacker.cart.held_items.is_empty(),
+			"Keep expensive ammo when the expected score swing is negative")
+		check(third.action == Npc.Action.DISPERSE, "A peaceful personality yields instead of provoking")
+	else:
+		attacker.preference.pressure_weight = 0
+		attacker.decide()
+		check(attacker.action == Npc.Action.DISPERSE, "Setting pressure weight to zero disables denial-only attacks")
+		attacker.set_action(Npc.Action.WAIT)
+		attacker.preference.pressure_weight = 0.5
+		rival.recovery_left = 0.4
+		attacker.decide()
+		check(attacker.action != Npc.Action.DASH and attacker.action != Npc.Action.AIM_THROW, "A protected scoring rival is ineligible")
+		attacker.set_action(Npc.Action.WAIT)
+		rival.recovery_left = 0
+		attacker.decide()
+		check(attacker.target == rival and attacker.pressing_score and "压分" in attacker.caption.text,
+			"Challenge the equally ranked loaded opponent even with a full cart")
+		third.decide()
+		check(third.action == Npc.Action.DISPERSE and "避开拥堵" in third.caption.text, "A willing third attacker leaves the visible duel")
+	var left_group := false
+	var saw_hit := false
+	for tick in 3 * Engine.physics_ticks_per_second:
+		await physics_frame
+		saw_hit = saw_hit or rival.stun_left > 0.0
+		if third.position.distance_to(attacker.position) >= third.dispersal_distance() and third.position.distance_to(rival.position) >= third.dispersal_distance():
+			left_group = true
+	check(left_group, "The third cart actually opens a 160 px gap beside the obstacle")
+	if not expensive:
+		check(saw_hit and rival.cart.held_items.size() < 9, "The pressure attack hits and removes scoring goods")
+	arena.free()
+
+
 func test_throw_windup(distance: float, interrupt: bool) -> void:
 	var arena := make_arena(23, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
@@ -1471,6 +1564,9 @@ func run_tests() -> void:
 	test_attack_preferences()
 	await test_profitable_full_cart_raid()
 	test_third_party_choice()
+	await test_standoff(false, false)
+	await test_standoff(true, true)
+	await test_standoff(false, true, true)
 	await test_attack_launch()
 	test_ram_boundaries()
 	await test_empty_cart_cutoff()
