@@ -10,6 +10,12 @@ corner_radius_top_right = 10
 corner_radius_bottom_right = 10
 corner_radius_bottom_left = 10
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_fx40c"]
+size = Vector2(64, 58)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_qic87"]
+size = Vector2(72, 63)
+
 [sub_resource type="StyleBoxFlat" id="LabelPlaqueStyle"]
 content_margin_left = 10.0
 content_margin_top = 3.0
@@ -78,29 +84,41 @@ theme_override_styles/panel = SubResource("PuddleStyle")
 
 [node name="Fixtures" type="Node2D" parent="." unique_id=1721068505]
 
-[node name="CounterLeft" type="Sprite2D" parent="Fixtures" unique_id=1340923000]
-position = Vector2(3522, 1410)
+[node name="StaticBody2D" type="StaticBody2D" parent="Fixtures" unique_id=1245206488]
+position = Vector2(3522, 1391)
+
+[node name="CounterLeft" type="Sprite2D" parent="Fixtures/StaticBody2D" unique_id=1340923000]
 texture = ExtResource("2_fixtures")
 region_enabled = true
 region_rect = Rect2(32, 32, 64, 32)
 
-[node name="RegisterLeft" type="Sprite2D" parent="Fixtures" unique_id=547403837]
-position = Vector2(3522, 1382)
+[node name="RegisterLeft" type="Sprite2D" parent="Fixtures/StaticBody2D" unique_id=547403837]
+position = Vector2(0, -27)
 texture = ExtResource("2_fixtures")
 region_enabled = true
 region_rect = Rect2(194, 66, 28, 30)
 
-[node name="CounterRight" type="Sprite2D" parent="Fixtures" unique_id=381064453]
-position = Vector2(3676, 1410)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Fixtures/StaticBody2D" unique_id=1905574695]
+position = Vector2(0, -13)
+shape = SubResource("RectangleShape2D_fx40c")
+
+[node name="StaticBody2D2" type="StaticBody2D" parent="Fixtures" unique_id=73766658]
+position = Vector2(3709, 1391)
+
+[node name="CounterRight" type="Sprite2D" parent="Fixtures/StaticBody2D2" unique_id=381064453]
 texture = ExtResource("2_fixtures")
 region_enabled = true
 region_rect = Rect2(32, 32, 64, 32)
 
-[node name="RegisterRight" type="Sprite2D" parent="Fixtures" unique_id=1630990667]
-position = Vector2(3676, 1382)
+[node name="RegisterRight" type="Sprite2D" parent="Fixtures/StaticBody2D2" unique_id=1630990667]
+position = Vector2(0, -28)
 texture = ExtResource("2_fixtures")
 region_enabled = true
 region_rect = Rect2(194, 66, 28, 30)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Fixtures/StaticBody2D2" unique_id=622616786]
+position = Vector2(-1, -15.5)
+shape = SubResource("RectangleShape2D_qic87")
 
 [node name="Labels" type="Node2D" parent="." unique_id=1869746711]
 

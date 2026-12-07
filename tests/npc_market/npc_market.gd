@@ -70,6 +70,14 @@ enum Phase { READY, SHOPPING, FINISHED }
 ## 可选：选手出生矩形。设了就从这里（例如右侧大门）排开；留空时沿底边排开。
 @export var spawn_rect := Rect2()
 
+@export_group("收银台")
+## 收银触发区（竞技场局部坐标），与 MarketLayout.checkout_rect 保持一致。
+@export var checkout_rect := Rect2(3392, 1184, 414, 300)
+## 每节尾接子车厢带来的串车加成系数；设为 0 时倍率恒为 1。
+@export_range(0.0, 1.0, 0.01) var chain_bonus_rate := 0.1
+## 局内收银成功时显示的金额与倍率提示（可选）。
+@export var checkout_note: Label
+
 var contestants: Array[Npc] = []
 var shoppers: Array[MarketCharacter] = []
 var phase := Phase.READY
@@ -79,7 +87,11 @@ var floor_rect: Rect2
 var item_cell: Rect2
 var obstacle_bounds: Array[Rect2] = []
 var navigation := Navigation.new()
+## 局末统一输出的参赛角色结算记录（字段见 MarketCharacter.settlement_record）。
+var results_data: Array[Dictionary] = []
 var _cart_spawn_elapsed := 0.0
+var _checkout_inside: Dictionary[MarketCharacter, bool] = {}
+var _checkout_note_left := 0.0
 
 
 func _ready() -> void:
@@ -368,6 +380,8 @@ func _physics_process(delta: float) -> void:
 	remaining -= delta
 	if phase == Phase.SHOPPING and remaining > 0.000001:
 		_step_cart_spawner(delta)
+		_step_checkout()
+		_step_checkout_note(delta)
 	if remaining <= 0.000001:
 		if phase == Phase.READY:
 			phase = Phase.SHOPPING
@@ -381,6 +395,55 @@ func _physics_process(delta: float) -> void:
 		else:
 			finish_round()
 	update_clock()
+
+
+## 收银判定：只看主车是否进入收银区，进入的上升沿触发一次结算。
+func _step_checkout() -> void:
+	if not checkout_rect.has_area():
+		return
+	for shopper in shoppers:
+		if not is_instance_valid(shopper):
+			continue
+		var inside := checkout_rect.has_point(to_local(shopper.global_position))
+		var was_inside: bool = _checkout_inside.get(shopper, false)
+		if inside and not was_inside:
+			settle_cart(shopper)
+		_checkout_inside[shopper] = inside
+
+
+## 串车倍率：1 车 1.0，每多一节副车 +chain_bonus_rate。
+func checkout_multiplier(cart_count: int) -> float:
+	return 1.0 + chain_bonus_rate * float(maxi(1, cart_count) - 1)
+
+
+## 结算一辆主车：清空主车与全部子车厢的商品并累计收益，返回本次收银记录。
+func settle_cart(shopper: MarketCharacter) -> Dictionary:
+	if not shopper or not shopper.cart:
+		return {}
+	var base := shopper.cart.savings_cents()
+	if base <= 0:
+		return {}
+	var cart_count := 1 + (shopper.cart_train.sub_carts.size() if shopper.cart_train else 0)
+	var multiplier := checkout_multiplier(cart_count)
+	var score := roundi(float(base) * multiplier)
+	var item_count := shopper.cart.all_held_items().size()
+	shopper.cart.clear_cargo()
+	shopper.add_settlement(base, score, item_count)
+	if shopper == player:
+		_checkout_note_left = 2.0
+		if checkout_note:
+			checkout_note.text = "收银 +¥%.2f　×%.2f（%d 车）" % [score / 100.0, multiplier, cart_count]
+			checkout_note.show()
+		update_player_status()
+	return {"base_cents": base, "score_cents": score, "multiplier": multiplier, "cart_count": cart_count}
+
+
+func _step_checkout_note(delta: float) -> void:
+	if _checkout_note_left <= 0.0:
+		return
+	_checkout_note_left -= delta
+	if _checkout_note_left <= 0.0 and checkout_note:
+		checkout_note.hide()
 
 
 func update_clock() -> void:
@@ -397,8 +460,9 @@ func update_player_status() -> void:
 			state = "　眩晕"
 		elif player.recovery_left > 0:
 			state = "　保护中"
-		player_status.text = "你的购物车　%d/%d 格　%.2f kg　已省 ¥%.2f%s" % [
-			player.cart.used_slots(), player.cart.slot_limit, player.cart.cart_weight(), player.cart.savings_cents() / 100.0, state]
+		player_status.text = "你的购物车　%d/%d 格　%.2f kg　累计 ¥%.2f（%d 次）%s" % [
+			player.cart.used_slots(), player.cart.slot_limit, player.cart.cart_weight(),
+			player.settled_score_cents / 100.0, player.checkout_count, state]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -432,19 +496,21 @@ func finish_round() -> void:
 				sub_cart.linear_velocity = Vector2.ZERO
 	var sorted: Array[MarketCharacter] = shoppers.duplicate()
 	sorted.sort_custom(func(a: MarketCharacter, b: MarketCharacter) -> bool:
-		if a.cart.savings_cents() == b.cart.savings_cents():
+		if a.settled_score_cents == b.settled_score_cents:
 			return a.get_index() < b.get_index()
-		return a.cart.savings_cents() > b.cart.savings_cents())
-	var rows := PackedStringArray(["促销价值排名"])
+		return a.settled_score_cents > b.settled_score_cents)
+	var rows := PackedStringArray(["结算排名"])
 	var previous := -1
 	var rank := 0
+	results_data.clear()
 	for index in sorted.size():
 		var shopper := sorted[index]
-		var cents := shopper.cart.savings_cents()
+		var cents := shopper.settled_score_cents
 		if index == 0 or cents != previous:
 			rank = index + 1
 		var nickname: String = shopper.preference.nickname if shopper is Npc else "玩家（你）"
 		rows.append("%d　%s　¥%.2f" % [rank, nickname, cents / 100.0])
+		results_data.append(shopper.settlement_record(shopper.get_index()))
 		previous = cents
 	results.text = "\n".join(rows)
 	results.show()

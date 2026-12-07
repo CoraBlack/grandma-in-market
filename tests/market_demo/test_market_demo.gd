@@ -59,6 +59,7 @@ func check_inventory(bar: InventoryBar, selected: int) -> void:
 func test_inventory_bar() -> void:
 	var arena: Arena = DEMO.instantiate()
 	arena.product_count = 0
+	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	var bar: InventoryBar = arena.player.get_node("Hud/InventoryBar")
 	check(bar.player == arena.player and arena.find_children("InventoryBar", "Control", true, false).size() == 1,
@@ -186,6 +187,7 @@ func check_facing(actor: MarketCharacter, right: bool, message: String) -> void:
 func test_facing() -> void:
 	var arena: Arena = DEMO.instantiate()
 	arena.product_count = 0
+	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	arena.set_physics_process(false)
 	var player := arena.player
@@ -266,6 +268,7 @@ func run_tests() -> void:
 	await test_inventory_bar()
 	var arena: Arena = DEMO.instantiate()
 	arena.random_seed = 23
+	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	current_scene = arena
 	await physics_frame
@@ -421,11 +424,11 @@ func run_tests() -> void:
 	var rank := 1
 	for shopper in arena.shoppers:
 		check(shopper.freeze, "Every cart freezes at closing time")
-		if shopper.cart.savings_cents() > player.cart.savings_cents():
+		if shopper.settled_score_cents > player.settled_score_cents:
 			rank += 1
 	check(arena.results.visible and arena.results.text.split("\n").size() == 9
-		and ("%d　玩家（你）　¥%.2f" % [rank, player.cart.savings_cents() / 100.0]) in arena.results.text,
-		"The board ranks the player and all seven NPCs by savings")
+		and ("%d　玩家（你）　¥%.2f" % [rank, player.settled_score_cents / 100.0]) in arena.results.text,
+		"The board ranks the player and all seven NPCs by settled income")
 	var restart := InputEventKey.new()
 	restart.keycode = KEY_R
 	restart.pressed = true

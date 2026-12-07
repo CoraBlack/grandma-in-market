@@ -188,6 +188,17 @@ func savings_cents() -> int:
 	return total
 
 
+## 收银结算：清空车厢商品（不生成地面商品），保留车体与挂接状态。
+func clear_cargo() -> void:
+	if held_items.is_empty() and item_rects.is_empty():
+		return
+	held_items.clear()
+	item_rects.clear()
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	cargo_changed.emit()
+
+
 func can_fit(data: ItemData) -> bool:
 	return not Grid.with_item(held_items, item_rects, data, grid_size).is_empty()
 

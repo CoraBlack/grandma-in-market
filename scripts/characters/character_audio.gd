@@ -1,7 +1,7 @@
 extends Node2D
 ## 每辆车自带声源。长按声各占独立声道，以便弹射与投掷分别取消。
 
-enum Cue { PICKUP, DROP, DASH, THROW, RAM_HIT, SIDE_PUSH, STUN, DRIVE_CHARGE, THROW_CHARGE }
+enum Cue { PICKUP, DROP, DASH, THROW, RAM_HIT, SIDE_PUSH, STUN, DRIVE_CHARGE, THROW_CHARGE, CHECKOUT }
 const CHARGE := preload("res://asserts/audio/sfx/sfx_charge.wav")
 const STREAMS := {
 	Cue.PICKUP: preload("res://asserts/audio/sfx/sfx_pickup.wav"),
@@ -13,6 +13,7 @@ const STREAMS := {
 	Cue.STUN: preload("res://asserts/audio/sfx/sfx_stun.wav"),
 	Cue.DRIVE_CHARGE: CHARGE,
 	Cue.THROW_CHARGE: CHARGE,
+	Cue.CHECKOUT: preload("res://asserts/audio/sfx/sfx_checkout.wav"),
 }
 
 ## 本地玩家居中播放，并将附近角色的听点设在自己的车上。

@@ -27,7 +27,7 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "obstacles", "items", "carts", "clock_label", "results", "camera", "round_music")]
+[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "obstacles", "items", "carts", "clock_label", "results", "camera", "round_music", "checkout_note")]
 script = ExtResource("1_market")
 arena_size = Vector2i(1920, 1080)
 product_count = 30
@@ -41,6 +41,7 @@ clock_label = NodePath("Hud/Clock")
 results = NodePath("Hud/Results")
 camera = NodePath("Camera")
 round_music = NodePath("RoundMusic")
+checkout_note = NodePath("Hud/CheckoutNote")
 
 [node name="Camera" type="Camera2D" parent="." unique_id=551675379]
 
@@ -83,6 +84,23 @@ grow_vertical = 2
 theme_override_constants/line_spacing = 6
 theme_override_font_sizes/font_size = 19
 theme_override_styles/normal = SubResource("ResultsPanel")
+horizontal_alignment = 1
+
+[node name="CheckoutNote" type="Label" parent="Hud"]
+visible = false
+anchor_left = 0.5
+anchor_top = 0.0
+anchor_right = 0.5
+anchor_bottom = 0.0
+offset_left = -220.0
+offset_top = 58.0
+offset_right = 220.0
+offset_bottom = 86.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.854902, 0.415686, 1)
+theme_override_colors/font_outline_color = Color(0.0509804, 0.105882, 0.164706, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 
 [node name="Background" type="CanvasLayer" parent="." unique_id=1250572883]
