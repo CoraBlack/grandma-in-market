@@ -32,8 +32,8 @@ class Slot:
 @export var layout: MarketLayout
 ## 商品配表路径。策划更新 items.csv 后不用改代码。
 @export var catalog_path := Catalog.DEFAULT_CSV
-## 全场商品总件数（两格家电算 1 件）。0 表示空场；超过货架容量时按容量生成。
-## 各区怎么分这个总数由 ZonePlan.density 的权重决定。
+## 全局商品总数参数（两格家电算 1 件）。0 表示空场；超过货架容量时按容量生成。
+## 各区实际分到多少件由 ZonePlan.density 的权重决定（密度因子只分权总数，不控制单架填充）。
 @export_range(0, 999, 1, "or_greater") var total_goods := 60
 ## 0 表示随机开局；填非 0 可以复现同一次生成。
 @export var random_seed := 0
@@ -50,6 +50,8 @@ class Slot:
 ## 可选：把货架注册进这个节点的寻路障碍（该节点需要有 navigation_sources 数组）。
 ## 演示场景指向竞技场根节点，NPC 就会绕开货架走。
 @export var navigation_owner: Node
+## 是否画货架自带的占位色块。地图已经用美术画了货架时关掉，避免灰色块盖住美术。
+@export var draw_placeholders := true
 
 ## 本局生成的全部货架。
 var shelves: Array[Shelf] = []
@@ -124,15 +126,12 @@ func clear() -> void:
 	_shelf_targets.clear()
 
 
-## 场上已被商品占用的槽位总数，两格家电算两格。调试和测试用。
+## 货架上已被商品占用的格子数（一格一件货）。调试和测试用。
 func occupied_slots() -> int:
 	var total := 0
-	var counted := {}
 	for slot in slots:
-		if slot.is_free() or counted.has(slot.item):
-			continue
-		counted[slot.item] = true
-		total += slot.data.slots
+		if not slot.is_free():
+			total += 1
 	return total
 
 
@@ -165,12 +164,8 @@ func restock() -> int:
 			var item := _pick_item(pool)
 			if not item:
 				break
-			var picked := _pick_slots(free, item.slots)
-			if picked.is_empty():
-				# 放不下两格家电，就换一件单格商品。
-				item = _single_slot_item(pool)
-				if item:
-					picked = _pick_slots(free, 1)
+			# 货架上一格只放一件货（两格家电在货架上也只占一格，购物车里仍然占两格）。
+			var picked := _pick_slots(free, 1)
 			if not item or picked.is_empty() or not _place(shelf, picked, item, zone):
 				break
 			live += 1
@@ -307,6 +302,7 @@ func _add_shelf(zone: ZonePlan, placement: Transform2D) -> void:
 	var packed: PackedScene = shelf_scene if shelf_scene else ShelfScene
 	var shelf: Shelf = packed.instantiate()
 	shelf.data = data
+	shelf.draw_placeholder = draw_placeholders
 	shelf.transform = placement
 	var parent := shelves_parent if shelves_parent else self
 	parent.add_child(shelf)
@@ -449,12 +445,8 @@ func _fill_shelf(shelf: Shelf, budget: int) -> int:
 		var item := _pick_item(pool)
 		if not item:
 			break
-		var picked := _pick_slots(free, item.slots)
-		if picked.is_empty():
-			# 放不下两格家电，就换一件单格商品。
-			item = _single_slot_item(pool)
-			if item:
-				picked = _pick_slots(free, 1)
+		# 一格一件货。
+		var picked := _pick_slots(free, 1)
 		if not item or picked.is_empty():
 			break
 		if _place(shelf, picked, item, zone):
@@ -522,8 +514,18 @@ func _place(shelf: Shelf, indexes: Array[int], item: ShopItemData, zone: ZonePla
 		return false
 	spawned.ground_bounds = bounds
 	spawned.shelf_bound = true
+	# 艺术上货架的格子中心在货架原点的 y=0 处，商品逻辑位置在货架前沿。
+	# 按世界坐标算图标到格心的偏移，这样奇数行翻转 180° 后也能正确居中。
+	if spawned.icon:
+		var anchor := shelf.slot_anchor(indexes[0])
+		var cell_center: Vector2 = shelf.to_global(Vector2(anchor.x, 0.0))
+		spawned.icon.position = cell_center - spawned.global_position
 	# 货架上的商品不参与刚体模拟：数量多时能省掉大量物理开销，也不会被车碾着跑。
 	spawned.freeze = true
+	# 同时关掉它们的碰撞：车轮、投掷物、其它商品都碰不到，贴着货架开过去也不会把货撞走。
+	# 拾取走的是图标命中 + 距离判定，不依赖物理，所以不影响拿货。
+	spawned.collision_layer = 0
+	spawned.collision_mask = 0
 	_spawned_items.append(spawned)
 	for index in indexes:
 		shelf_slots[index].item = spawned

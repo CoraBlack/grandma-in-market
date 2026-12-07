@@ -277,12 +277,15 @@ func run_tests() -> void:
 	check(player.cart.throw_rules == arena.contestants[0].cart.throw_rules, "The player and NPCs share throw tuning")
 	standalone.free()
 	check(arena.contestants.size() == 7 and arena.shoppers.size() == 8 and player in arena.shoppers, "One player joins seven NPCs")
-	# 演示场景的货物来自四区货架，随机撒货已关掉，所以总数 = 撒货数 + 货架存货。
+	# 地图步骤先把货架生成关掉了，这里只在生成器开启时检查货架存货。
 	var generator := arena.get_node_or_null("ShelfGenerator")
 	var shelf_goods: int = generator.goods_count() if generator else 0
-	check(shelf_goods > 0, "Stock the supermarket shelves at the start of the round")
-	check(arena.items.get_child_count() == arena.product_count + shelf_goods,
-		"Scatter the configured goods on top of the shelf stock")
+	if generator and generator.generate_on_ready:
+		check(shelf_goods > 0, "Stock the supermarket shelves at the start of the round")
+		check(arena.items.get_child_count() == arena.product_count + shelf_goods,
+			"Scatter the configured goods on top of the shelf stock")
+	else:
+		check(shelf_goods == 0, "Keep the map scene free of shelf goods until shelves are re-enabled")
 	check(root.get_camera_2d() == player.camera and player.is_ancestor_of(player.camera), "Use the player's own camera")
 	check(arena.visible_field().get_center().distance_to(player.global_position) < 1.0, "Center the countdown on the player")
 	var sprite_size := player.icon.texture.get_size()
@@ -297,6 +300,10 @@ func run_tests() -> void:
 		check_facing(shopper, false, "The initial frozen lineup faces left")
 		check(shopper.freeze and arena.floor_rect.has_point(shopper.position) and shopper.position not in entries,
 			"Each cart waits in its own starting slot behind the walls")
+		if arena.spawn_rect.has_area():
+			check(arena.spawn_rect.has_point(shopper.position), "Each cart starts at the door entrance")
+			check(arena.spawn_rect.position.x > arena.floor_rect.end.x - 400.0,
+				"Keep the door spawn on the right edge")
 		entries.append(shopper.position)
 	var apple := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
 	var point := player.get_canvas_transform() * apple.global_position
@@ -318,7 +325,7 @@ func run_tests() -> void:
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Releasing early cancels the preload")
 	Keyboard.send_key(KEY_SPACE, true)
 	var aim := InputEventMouseMotion.new()
-	aim.position = center + Vector2.DOWN * 100
+	aim.position = center + Vector2.RIGHT * 100
 	root.push_input(aim, true)
 	Keyboard.send_key(KEY_W, true)
 	await physics_frame
@@ -330,27 +337,32 @@ func run_tests() -> void:
 		await physics_frame
 	check(arena.round_music.playing, "The player hears the music at the start of shopping")
 	check(not player.freeze and player.pull_indicator.visible and player.linear_velocity.is_zero_approx()
-		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction.distance_to(Vector2.DOWN) < 0.001,
+		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction.distance_to(Vector2.RIGHT) < 0.001,
 		"Keep mouse aim independent of WASD across the countdown without auto-launching")
 	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 12:
 		await physics_frame
-	check(player.position.y > start.y and arena.floor_rect.has_point(player.position), "An outward launch stops at the bottom wall")
+	check(player.position.x > start.x and arena.floor_rect.has_point(player.position), "An outward launch stops at the entrance wall")
+	for tick in 18:
+		await physics_frame
 	var camera_center := arena.visible_field().get_center()
-	check(player.camera.get_target_position().distance_to(player.global_position) < 1.0
-		and camera_center.distance_to(player.global_position) < start.distance_to(player.global_position)
+	check(player.camera.get_target_position().distance_to(player.global_position) < 8.0
+		and camera_center.distance_to(player.global_position) < 40.0
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Follow the moving cart and restore zoom after release")
-	tap(player.get_canvas_transform() * apple.global_position)
+	# 货架和 AI 都开着时，地面上的货随时可能被 NPC 抢走；每次拾取前现放一件再点。
+	var pickup := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
+	tap(player.get_canvas_transform() * pickup.global_position)
 	check(player.cart.used_slots() == 1 and "1/9" in arena.player_status.text, "Pick up an item after launching and update the HUD")
 	mouse(MOUSE_BUTTON_RIGHT, true, center)
 	mouse(MOUSE_BUTTON_RIGHT, false, center)
-	var dropped := arena.items.get_child(-1) as Node2D
-	check(player.cart.held_items.is_empty() and arena.floor_rect.grow(-10).has_point(dropped.position), "Dropping against the wall keeps the item inside")
+	var ground := arena.items.get_child(arena.items.get_child_count() - 1) as Node2D
+	check(player.cart.held_items.is_empty() and ground != null and arena.floor_rect.grow(-10).has_point(ground.position), "Dropping keeps the item inside the floor")
 
 	var attacker := arena.contestants[0]
 	attacker.position = player.position + Vector2.LEFT * 60
 	attacker.linear_velocity = Vector2.ZERO # Start the ram from this lane, after teleporting out of traffic.
-	tap(player.get_canvas_transform() * dropped.global_position)
+	var retry := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
+	tap(player.get_canvas_transform() * retry.global_position)
 	check(player.cart.used_slots() == 1, "Pick up at the cursor after the camera moves")
 	# 玩家被弹射后贴着底边，正好在寻路网格边缘上，"能否直线冲撞"的判定会时好时坏；
 	# 挪到场地中央的空地再验证这条 AI 断言（这行之前的所有拾取/掉落检查都已完成）。

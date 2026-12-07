@@ -66,10 +66,10 @@ func test_default_layout() -> void:
 	for zone in plan.zones:
 		check(zone != null and zone.shelf_data != null, "每个板块都要配置货架规格")
 	check(plan.floor_rect.has_area(), "地板矩形要有效")
-	var generator := make_generator(plan, 1234)
+	var generator := make_generator(plan, 1234, 40)
 	check(generator.shelves.size() >= 12, "默认布局至少 12 排货架，实际 %d" % generator.shelves.size())
 	var goods := items_of(generator)
-	check(goods.size() == 60, "默认布局应生成 60 件商品，实际 %d" % goods.size())
+	check(goods.size() == 40, "默认布局应生成 40 件商品（全局总数），实际 %d" % goods.size())
 	var categories := {}
 	for item in goods:
 		categories[item.data.category] = true
@@ -89,7 +89,7 @@ func test_default_layout() -> void:
 			for item in goods:
 				check(not reserved.has_point(item.global_position), "预留区（积水区）不能刷货")
 	# 同一个种子必须复现同一批货架和货物。
-	check(signature(generator) == signature(make_generator(plan, 1234)),
+	check(signature(generator) == signature(make_generator(plan, 1234, 40)),
 		"同一种子要复现同一批货架和货物")
 	check(signature(generator) != signature(make_generator(plan, 4321)),
 		"不同种子应生成不同结果")
@@ -108,14 +108,13 @@ func test_two_slot_items() -> void:
 	zone.item_pool.append(heavy)
 	var generator := make_generator(make_layout(zones_of(zone)), 11, 3)
 	var goods := items_of(generator)
-	check(goods.size() >= 2 and goods.size() <= 3,
-		"6 槽货架只放得下 2～3 件两格商品，实际 %d" % goods.size())
-	check(generator.occupied_slots() == goods.size() * 2,
-		"每件两格商品都要占用两个槽位，实际占 %d 格" % generator.occupied_slots())
-	check(generator.occupied_slots() <= 6, "占用槽位不能超过货架槽位数")
+	check(goods.size() == 3, "6 格货架每格一件，3 件两格家电也要全部放下，实际 %d" % goods.size())
+	check(generator.occupied_slots() == goods.size(),
+		"两格家电在货架上也只占一格，实际占 %d 格" % generator.occupied_slots())
+	check(generator.occupied_slots() <= 6, "占用格数不能超过货架格数")
 	var seen := {}
 	for item in goods:
-		check(not seen.has(item.global_position), "两格商品不能重叠在同一槽位")
+		check(not seen.has(item.global_position), "商品不能重叠在同一个格子里")
 		seen[item.global_position] = true
 
 

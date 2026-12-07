@@ -11,7 +11,8 @@ extends Node2D
 ## 靠背挡板厚度。
 const BACK_DEPTH := 6.0
 ## 货架前沿这一条不参与角色碰撞：商品就摆在这里，NPC 的可达性检查才认为它们能被拿到。
-const FRONT_CLEARANCE := 10.0
+## 取 4px：角色（半径 13）停在货架边线外一点，车头不会压到货架美术里。
+const FRONT_CLEARANCE := 4.0
 ## 商品中心相对"碰撞前沿"前移的距离，保证商品在碰撞体之外、又在货架占地之内。
 const ITEM_FORWARD := 3.0
 ## 高货架画在占地外侧的正立面厚度，用来表现"高"。

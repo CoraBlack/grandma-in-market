@@ -13,8 +13,8 @@ extends Resource
 ## 单个槽位的尺寸，单位像素。宽度决定货架总宽，高度决定货架纵深。
 @export var slot_size := Vector2(32, 32)
 
-## 低矮货柜（烘焙区）。只阻挡移动，投掷物可以从上方飞越。
-@export var is_low := false
+## 低矮货柜：只阻挡移动，投掷物可以从上方飞越。默认布局四个区统一使用。
+@export var is_low := true
 
 ## 没有美术图时占位色块的颜色。
 @export var body_color := Color(0.42, 0.36, 0.29, 1.0)

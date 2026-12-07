@@ -51,6 +51,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var player_status: Label
 ## 跟随玩家头顶的“你”字标记。镜头变焦时保持屏幕字号。
 @export var player_marker: Label
+## 可选：选手出生矩形。设了就从这里（例如右侧大门）排开；留空时沿底边排开。
+@export var spawn_rect := Rect2()
 
 var contestants: Array[Npc] = []
 var shoppers: Array[MarketCharacter] = []
@@ -110,7 +112,7 @@ func _ready() -> void:
 			npc.navigation = navigation
 			contestants.append(npc)
 			shopper = npc
-		shopper.position = Vector2(floor_rect.position.x + floor_rect.size.x * (index + 0.5) / seats, floor_rect.end.y - 25)
+		shopper.position = _spawn_position(index, seats)
 		shopper.cart.items_parent = items
 		shopper.cart.spill_rng = rng
 		shopper.cart.ground_bounds = global_transform * floor_rect.grow(-16)
@@ -129,6 +131,17 @@ func _ready() -> void:
 	update_player_status()
 	update_clock()
 	arrange_captions()
+
+
+## 选手开局站位。设了 spawn_rect 就沿它的长边排开（右侧大门 → 沿竖直方向排），
+## 否则保持原来的底边一字排开。
+func _spawn_position(index: int, seats: int) -> Vector2:
+	var ratio := (float(index) + 0.5) / float(seats)
+	if spawn_rect.has_area():
+		if spawn_rect.size.y >= spawn_rect.size.x:
+			return Vector2(spawn_rect.get_center().x, spawn_rect.position.y + spawn_rect.size.y * ratio)
+		return Vector2(spawn_rect.position.x + spawn_rect.size.x * ratio, spawn_rect.get_center().y)
+	return Vector2(floor_rect.position.x + floor_rect.size.x * ratio, floor_rect.end.y - 25)
 
 
 func fit_camera() -> void:
