@@ -12,6 +12,10 @@ const AIM_ACTIONS := [&"aim_left", &"aim_right", &"aim_up", &"aim_down"]
 ## 镜头从零蓄力过渡到满力视角所需的秒数，松开后以相同速度恢复。
 @export_range(0.01, 1.0, 0.01, "suffix:s") var zoom_seconds := 0.15
 
+@export_group("切车")
+## 长按切车键触发“断开全部副车”（规则二）所需的按住秒数；在此之前松手触发规则一。
+@export_range(0.05, 2.0, 0.05, "or_greater", "suffix:s") var cut_all_hold_seconds := 0.4
+
 @export_group("场景节点")
 ## 从角色中心指向鼠标或瞄准摇杆方向的指示条。长度由蓄力时间决定。
 @export var pull_indicator: Line2D
@@ -30,11 +34,15 @@ var _stick_heading := Vector2.UP
 var _aim_device := -1
 var _charge_input: InputEvent
 var _item_input: InputEvent
+var _cutting := false
+var _cut_held_seconds := 0.0
+var _cut_input: InputEvent
 
 
 func _ready() -> void:
 	super()
 	stun_started.connect(cancel_charge)
+	stun_started.connect(cancel_cut)
 	stun_started.connect(cart.sfx.play.bind(Sound.Cue.STUN))
 	world_clicked.connect(_on_world_clicked)
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
@@ -84,6 +92,11 @@ func _input(event: InputEvent) -> void:
 			update_launch_aim()
 			cart.finish_use()
 		get_viewport().set_input_as_handled()
+	elif _cutting and _released(event, &"cut_cart", _cut_input):
+		if not event.is_canceled() and not freeze and stun_left <= 0.0 and cart_train:
+			cart_train.cut_selected_cart_trailing()
+		cancel_cut()
+		get_viewport().set_input_as_handled()
 
 
 func _released(event: InputEvent, action: StringName, started_by: InputEvent) -> bool:
@@ -131,6 +144,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			cart.begin_use()
 			if cart.press_started_ms >= 0:
 				_item_input = event
+	elif event.is_action_pressed(&"cart_previous"):
+		if cart_train:
+			cart_train.cycle_selected_cart(-1)
+	elif event.is_action_pressed(&"cart_next"):
+		if cart_train:
+			cart_train.cycle_selected_cart(1)
+	elif event.is_action_pressed(&"cut_cart"):
+		if not _cutting:
+			_cutting = true
+			_cut_held_seconds = 0.0
+			_cut_input = event
 	elif event.is_action_pressed(&"inventory_previous"):
 		cart.cycle_selection(-1)
 	elif event.is_action_pressed(&"inventory_next"):
@@ -149,10 +173,23 @@ func cancel_charge() -> void:
 	pull_indicator.clear_points()
 
 
+func cancel_cut() -> void:
+	_cutting = false
+	_cut_held_seconds = 0.0
+	_cut_input = null
+
+
+func cut_hold_progress() -> float:
+	if not _cutting:
+		return 0.0
+	return clampf(_cut_held_seconds / maxf(cut_all_hold_seconds, 0.01), 0.0, 1.0)
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if charging:
 			cancel_charge()
+		cancel_cut()
 		_item_input = null
 
 
@@ -164,6 +201,8 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 		_aim_device = -1
 	if _joy_device(_charge_input) == device:
 		cancel_charge()
+	if _joy_device(_cut_input) == device:
+		cancel_cut()
 	if _joy_device(_item_input) == device:
 		_item_input = null
 		cart.cancel_use()
@@ -192,7 +231,17 @@ func try_interact_nearest() -> bool:
 func _physics_process(delta: float) -> void:
 	super(delta)
 	if stun_left > 0.0 or (freeze and not allow_ready_charge):
+		cancel_cut()
 		return
+	if _cutting:
+		if freeze or stun_left > 0.0:
+			cancel_cut()
+		else:
+			_cut_held_seconds += delta
+			if _cut_held_seconds >= cut_all_hold_seconds:
+				if cart_train:
+					cart_train.cut_all_sub_carts()
+				cancel_cut()
 	var direction := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
 	drive(direction, delta)
 	if charging:

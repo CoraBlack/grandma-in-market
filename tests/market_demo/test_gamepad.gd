@@ -179,6 +179,48 @@ func run() -> void:
 	tap(JOY_BUTTON_RIGHT_SHOULDER)
 	check(cart.selected_index == 3, "RB wraps from the second row back to the first")
 
+	# Use D-pad left/right and Y short/long press to select and cut trailers via InputActions.
+	for old_item in arena.items.get_children():
+		old_item.free()
+	player.linear_velocity = Vector2.ZERO
+	await ticks(1)
+	var anchor := player.global_position
+	var cart_scene := preload("res://scenes/items/market_cart.tscn")
+	var sub_a := cart_scene.instantiate()
+	var sub_b := cart_scene.instantiate()
+	sub_a.position = arena.carts.to_local(anchor + Vector2(-32, -20))
+	sub_b.position = arena.carts.to_local(anchor + Vector2(32, -20))
+	arena.carts.add_child(sub_a)
+	arena.carts.add_child(sub_b)
+	tap(JOY_BUTTON_A)
+	tap(JOY_BUTTON_A)
+	await ticks(1)
+	check(player.cart_train.sub_carts.size() == 2 and player.cart_train.selected_cart_index == 0,
+		"Gamepad A attaches two sub-carts while Main cart remains selected by default")
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	check(player.cart_train.selected_cart_index == 1, "D-pad Right selects the 1st sub-cart")
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	tap(JOY_BUTTON_DPAD_LEFT)
+	check(player.cart_train.selected_cart_index == 1, "D-pad Left steps back to the 1st sub-cart")
+	tap(JOY_BUTTON_Y)
+	check(player.cart_train.sub_carts.size() == 1 and player.cart_train.selected_cart_index == 1,
+		"Short Y press cuts trailing sub-carts behind the selected cart (Rule 1)")
+	var y_down := InputEventJoypadButton.new()
+	y_down.device = PAD
+	y_down.button_index = JOY_BUTTON_Y
+	y_down.pressed = true
+	Input.parse_input_event(y_down)
+	Input.flush_buffered_events()
+	await ticks(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 3)
+	var y_up := InputEventJoypadButton.new()
+	y_up.device = PAD
+	y_up.button_index = JOY_BUTTON_Y
+	y_up.pressed = false
+	Input.parse_input_event(y_up)
+	Input.flush_buffered_events()
+	check(player.cart_train.sub_carts.is_empty() and player.cart_train.selected_cart_index == 0,
+		"Long Y hold detaches all remaining sub-carts (Rule 2) and falls back selection to Main cart")
+
 	arena.finish_round()
 	tap(JOY_BUTTON_START)
 	await process_frame

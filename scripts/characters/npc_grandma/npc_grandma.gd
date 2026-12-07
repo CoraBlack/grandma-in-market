@@ -646,6 +646,16 @@ func make_space(threat: MarketCharacter = null, separate := false) -> void:
 	if retreat_point != global_position:
 		if threat and not separate and effective_cruise_speed() < cruise_speed * 0.85:
 			_try_jettison_empty_trailer()
+		if (threat and not separate and cart_train and not cart_train.sub_carts.is_empty()
+				and effective_cruise_speed() < cruise_speed * 0.72
+				and preference.guard_bias >= preference.aggression
+				and cart.own_cargo_weight() > 0.0):
+			# 遇敌逃生时若负重严重拖慢车速且主车已有贵重护送目标，保守型 NPC 执行规则二断掉全部副车极速脱身。
+			var own_cents := 0
+			for item in cart.held_items:
+				own_cents += item.savings_cents()
+			if own_cents > cart_train.train_savings_cents():
+				cart_train.cut_all_sub_carts()
 		lock_left = escape_length / minf(speed_at_current_load(cruise_speed), REFERENCE_SPEED) + 0.2
 		set_action(Action.DISPERSE if separate else Action.RETREAT, threat)
 	elif separate:
@@ -1251,12 +1261,13 @@ func _is_safe_to_reorganize() -> bool:
 func _try_jettison_empty_trailer() -> bool:
 	if not cart_train or cart_train.sub_carts.is_empty():
 		return false
-	var last_index := cart_train.sub_carts.size() - 1
-	var tail := cart_train.sub_carts[last_index]
-	if not is_instance_valid(tail) or not tail.held_items.is_empty():
-		return false
-	cart_train.detach_sub_carts_at(last_index)
-	return true
+	var last_loaded_cart_idx := 0
+	for index in range(cart_train.sub_carts.size() - 1, -1, -1):
+		var sub_cart := cart_train.sub_carts[index]
+		if is_instance_valid(sub_cart) and not sub_cart.held_items.is_empty():
+			last_loaded_cart_idx = index + 1
+			break
+	return cart_train.cut_behind_index(last_loaded_cart_idx)
 
 
 func consider_carts(avoid: Array[MarketCharacter] = []) -> void:

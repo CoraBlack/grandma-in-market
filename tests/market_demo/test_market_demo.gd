@@ -42,9 +42,12 @@ func wheel(button: MouseButton, point: Vector2) -> void:
 
 func check_inventory(bar: InventoryBar, selected: int) -> void:
 	var cart := bar.player.cart
+	var queue := bar.player.get_node("Hud/CartQueue")
 	check(bar.is_visible_in_tree() and cart.selected_index == selected, "Keep the grid visible and match cart selection")
-	check(bar.size == Vector2(112, 112) and bar.get_global_rect().end == root.get_visible_rect().end - Vector2(20, 20),
-		"Anchor the square 2x2 grid to the bottom-right corner")
+	check(bar.size == Vector2(112, 112) and bar.get_global_rect().end == root.get_visible_rect().end - Vector2(20, 76)
+		and queue.get_global_rect().end == root.get_visible_rect().end - Vector2(20, 16)
+		and bar.get_global_rect().end.y < queue.get_global_rect().position.y,
+		"Anchor the square 2x2 grid above CartQueue in the bottom-right corner")
 	check(bar.get_child_count() == cart.held_items.size(), "Display one icon for each carried piece")
 	for index in cart.held_items.size():
 		var slot: Button = bar.get_child(index)

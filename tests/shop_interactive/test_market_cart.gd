@@ -8,6 +8,7 @@ const ShopTest := preload("shop_interactive.gd")
 const SubCart := preload("res://scripts/items/market_cart/market_cart.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const InventoryBar := preload("res://scripts/characters/shop_interaction/inventory_bar.gd")
+const CartQueue := preload("res://scripts/characters/shop_interaction/cart_queue.gd")
 const NpcGrandma := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const PAD := 3
 
@@ -846,10 +847,109 @@ func test_train_weight_slowdown_player_and_npc() -> void:
 	scene.free()
 
 
+func test_cart_cutting_and_cart_queue_ui() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	root.add_child(scene)
+	await ticks(2)
+	var player := scene.player
+	var bar: InventoryBar = player.get_node("Hud/InventoryBar")
+	var queue: CartQueue = player.get_node("Hud/CartQueue")
+
+	# 1) CartQueue sits underneath InventoryBar and starts with Main cart selected (index 0).
+	bar.snap_animations()
+	queue.snap_animations()
+	var bar_rects: Array[Rect2] = bar.cart_panel_screen_rects()
+	var initial_icons: Array[Rect2] = queue.cart_icon_screen_rects()
+	check(initial_icons.size() == 1 and queue.get_global_rect().position.y > bar_rects[0].end.y,
+		"CartQueue starts with 1 Main cart icon positioned below InventoryBar")
+	check(player.cart_train.selected_cart_index == 0 and queue.cart_texture != null,
+		"Main cart is selected by default and uses cart_01_original.png")
+
+	# 2) Attach 2 sub-carts -> existing icons shift left while new icons slide in from the right.
+	var c0 := scene.spawn_cart(player.global_position + Vector2(-28, 0))
+	check(player.cart_train.try_attach_cart(c0), "Attach sub-cart 0")
+	await process_frame
+	var entering_icons: Array[Rect2] = queue.cart_icon_screen_rects()
+	check(entering_icons.size() == 2 and entering_icons[1].position.x > entering_icons[0].end.x,
+		"New cart icon enters from the right of Main cart icon")
+	queue.snap_animations()
+	var settled_two: Array[Rect2] = queue.cart_icon_screen_rects()
+	check(settled_two[0].position.x < initial_icons[0].position.x
+		and is_equal_approx(settled_two[1].position.x - settled_two[0].end.x, queue.icon_gap),
+		"Main cart icon shifts left and sits at the left end of the CartQueue")
+
+	var c1 := scene.spawn_cart(player.global_position + Vector2(-34, 0))
+	var c2 := scene.spawn_cart(player.global_position + Vector2(28, 0))
+	check(player.cart_train.try_attach_cart(c1) and player.cart_train.try_attach_cart(c2),
+		"Attach sub-carts 1 and 2")
+	queue.snap_animations()
+	check(queue.cart_icon_screen_rects().size() == 4, "CartQueue displays all 4 carts horizontally")
+
+	# 3) Ctrl + Mouse Wheel switches selected cart WITHOUT affecting inventory item selection.
+	var apple := scene.samples[0]
+	for _i in 2:
+		player.cart.try_pick_up(player.cart.spawn_item(apple, player.global_position))
+	var item_sel_before := player.cart.selected_index
+	for dir in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = dir
+		wheel.ctrl_pressed = true
+		wheel.pressed = true
+		root.push_input(wheel, true)
+	check(player.cart.selected_index == item_sel_before and player.cart_train.selected_cart_index == 0,
+		"Ctrl+Wheel cycling up and down restores cart selection without changing inventory item selection")
+
+	var wheel_next := InputEventMouseButton.new()
+	wheel_next.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel_next.ctrl_pressed = true
+	wheel_next.pressed = true
+	root.push_input(wheel_next, true)
+	check(player.cart_train.selected_cart_index == 1 and player.cart.selected_index == item_sel_before,
+		"Ctrl+Wheel Down selects sub-cart 0 (index 1) cleanly")
+
+	# 4) Short press T (Rule 1): keeps selected cart (c0) and detaches trailing c1 & c2; icons slide right out.
+	Keyboard.send_key(KEY_T, true)
+	await ticks(2)
+	Keyboard.send_key(KEY_T, false)
+	await process_frame
+	check(player.cart_train.sub_carts == [c0] and not c1.is_attached() and not c2.is_attached(),
+		"Short-press T keeps selected c0 and detaches trailing c1 & c2 (Rule 1)")
+	check(player.cart_train.selected_cart_index == 1 and queue.departing_icon_count() == 2,
+		"Selected c0 remains selected and 2 departing cart icons animate rightwards")
+	for _t in 30:
+		await process_frame
+	check(queue.departing_icon_count() == 0 and queue.cart_icon_screen_rects().size() == 2,
+		"Departing cart icons exit rightwards cleanly")
+
+	# 5) If selected sub-cart gets broken off externally, selection falls back to the last remaining cart.
+	var c3 := scene.spawn_cart(player.global_position + Vector2(-34, 0))
+	await ticks(ceili(c1.reattach_cooldown * Engine.physics_ticks_per_second) + 2)
+	check(player.cart_train.try_attach_cart(c3), "Attach c3 as 2nd sub-cart")
+	player.cart_train.select_cart(2) # Select c3 (last cart)
+	player.cart_train.detach_sub_carts_from(c3)
+	check(player.cart_train.sub_carts == [c0] and player.cart_train.selected_cart_index == 1,
+		"Breaking off selected cart falls back selection to current last cart (c0)")
+
+	# 6) Long press T (Rule 2): holding for cut_all_hold_seconds detaches all remaining sub-carts and selects Main (0).
+	check(player.cart_train.try_attach_cart(c1), "Re-attach c1 after cooldown")
+	player.cart_train.select_cart(0)
+	Keyboard.send_key(KEY_T, true)
+	await ticks(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 3)
+	check(player.cart_train.sub_carts.is_empty() and player.cart_train.selected_cart_index == 0,
+		"Holding T for cut_all_hold_seconds executes Rule 2 and falls back to Main cart")
+	Keyboard.send_key(KEY_T, false)
+	await process_frame
+	check(player.cart_train.sub_carts.is_empty(),
+		"Releasing T after Rule 2 does not re-trigger Rule 1")
+
+	scene.free()
+
+
 func run_tests() -> void:
 	await test_spawn_and_attachment_rules()
 	await test_capacity_expansion_bundled_cargo_and_hud()
 	await test_train_weight_slowdown_player_and_npc()
+	await test_cart_cutting_and_cart_queue_ui()
 	await test_front_attach_does_not_jam_player()
 	await test_multi_cart_stop_no_bounce()
 	await test_mutual_force_and_turning_dynamics()

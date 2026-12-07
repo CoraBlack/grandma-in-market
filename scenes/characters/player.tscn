@@ -3,6 +3,8 @@
 [ext_resource type="Script" uid="uid://cxu4vt8nnd6h4" path="res://scripts/characters/player.gd" id="1_player"]
 [ext_resource type="PackedScene" uid="uid://bkr52pbhq4jhf" path="res://scenes/characters/market_character.tscn" id="2_base"]
 [ext_resource type="Script" uid="uid://vn5rcv58tvmb" path="res://scripts/characters/shop_interaction/inventory_bar.gd" id="3_bar"]
+[ext_resource type="Script" path="res://scripts/characters/shop_interaction/cart_queue.gd" id="4_queue"]
+[ext_resource type="Texture2D" uid="uid://cw2kigiuwnne1" path="res://asserts/texture/charactor/parts/cart/cart_01_original.png" id="5_cart_tex"]
 
 [sub_resource type="StyleBoxFlat" id="Slot"]
 content_margin_left = 6.0
@@ -82,12 +84,30 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -132.0
-offset_top = -132.0
+offset_top = -188.0
 offset_right = -20.0
-offset_bottom = -20.0
+offset_bottom = -76.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
 theme = SubResource("BarTheme")
 script = ExtResource("3_bar")
 player = NodePath("../..")
+
+[node name="CartQueue" type="Control" parent="Hud" index="1" node_paths=PackedStringArray("player")]
+layout_mode = 3
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -64.0
+offset_top = -60.0
+offset_right = -20.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("4_queue")
+player = NodePath("../..")
+cart_texture = ExtResource("5_cart_tex")

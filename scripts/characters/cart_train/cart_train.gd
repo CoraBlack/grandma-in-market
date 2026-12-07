@@ -4,6 +4,7 @@ extends Node2D
 
 signal sub_carts_changed
 signal train_cargo_changed
+signal cart_selection_changed
 
 const Sound := preload("res://scripts/characters/character_audio.gd")
 const CHAIN_CONSTRAINT_ITERATIONS := 6
@@ -18,6 +19,51 @@ const CHAIN_CONSTRAINT_ITERATIONS := 6
 @export var character: MarketCharacter
 
 var sub_carts: Array[MarketCart] = []
+## 当前选中的车厢序号：0 表示主车，1..sub_carts.size() 表示对应副车厢。
+var selected_cart_index := 0
+
+
+func cart_count() -> int:
+	return 1 + sub_carts.size()
+
+
+func select_cart(index: int) -> void:
+	var clamped := clampi(index, 0, sub_carts.size())
+	if clamped != selected_cart_index:
+		selected_cart_index = clamped
+		cart_selection_changed.emit()
+
+
+func cycle_selected_cart(step: int) -> void:
+	var total := cart_count()
+	if total < 2 or step == 0:
+		return
+	var next := posmod(selected_cart_index + step, total)
+	if next != selected_cart_index:
+		selected_cart_index = next
+		cart_selection_changed.emit()
+
+
+## 切车规则一：保留 cart_index 所在车厢，断开其身后的全部尾续副车厢。
+func cut_behind_index(cart_index: int) -> bool:
+	var start_sub_index := clampi(cart_index, 0, sub_carts.size())
+	if start_sub_index >= sub_carts.size():
+		return false
+	detach_sub_carts_at(start_sub_index)
+	return true
+
+
+## 切车规则一（按当前选中游标）：从当前选中的车厢起保留本身，断开其后所有车厢。
+func cut_selected_cart_trailing() -> bool:
+	return cut_behind_index(selected_cart_index)
+
+
+## 切车规则二：断开全部副车厢，仅保留主车。
+func cut_all_sub_carts() -> bool:
+	if sub_carts.is_empty():
+		return false
+	detach_sub_carts_at(0)
+	return true
 
 
 func can_attach_more_carts() -> bool:
@@ -166,8 +212,14 @@ func detach_sub_carts_at(start_index: int) -> void:
 			if detached.cargo_changed.is_connected(_on_sub_cart_cargo_changed):
 				detached.cargo_changed.disconnect(_on_sub_cart_cargo_changed)
 			detached.detach()
+	var selection_updated := false
+	if selected_cart_index > sub_carts.size():
+		selected_cart_index = sub_carts.size()
+		selection_updated = true
 	character.cart.sfx.play(Sound.Cue.DROP)
 	sub_carts_changed.emit()
+	if selection_updated:
+		cart_selection_changed.emit()
 
 
 func _physics_process(delta: float) -> void:

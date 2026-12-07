@@ -125,4 +125,4 @@ position = Vector2(791, 207)
 stream = ExtResource("battle_music")
 bus = &"BGM"
 
-[node name="Carts" type="Node2D" parent="."]
+[node name="Carts" type="Node2D" parent="." unique_id=1278316846]
