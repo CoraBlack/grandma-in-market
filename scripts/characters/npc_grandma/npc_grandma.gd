@@ -854,7 +854,9 @@ func consider_goods(avoid: Array[MarketCharacter] = []) -> float:
 				nearby_carts += 1
 				rival_in_reach = rival_in_reach or (rival.stun_left <= 0.0 and rival_distance <= rival.cart.pickup_radius)
 				fighting = fighting or recently_fighting(rival)
-		# 靠近自己的散货优先抢。赶到时别人早已能拾取且现场正在混战，则放弃这件货。
+		# 靠近自己的散货优先抢。赶到时别人早已能拾取且现场正在混战，或已有 3 车扎堆，则放弃这件货避免演变为大混战。
+		if distance > cart.pickup_radius and nearby_carts >= 3:
+			continue
 		if rival_in_reach and fighting and nearby_carts >= 2 and travel > speed_at_current_load(cruise_speed) * DECISION_INTERVAL:
 			continue
 		best_rate = maxf(best_rate, rate)
@@ -998,8 +1000,21 @@ func throw_score(rival: MarketCharacter, ammo: ItemData, velocity: Vector2, dist
 
 
 # 没有可达且能增值的地货时，才考虑到远处抢货、截断带货副车或等散货。
+func _rivals_near(point: Vector2, ignore: MarketCharacter = null) -> int:
+	var count := 0
+	for other in rivals:
+		if other == self or other == ignore or other.freeze:
+			continue
+		if other.global_position.distance_squared_to(point) <= CONTEST_RADIUS * CONTEST_RADIUS:
+			count += 1
+	return count
+
+
 func consider_raid(rival: MarketCharacter) -> void:
 	if ignored_until.get(rival.get_instance_id(), 0.0) > drive_time or (preference.ram_bias <= 0 and preference.throw_bias <= 0):
+		return
+	# 目标身边已有 2 辆以上其他车辆时，不再从远处赶去凑成 4 车以上大扎堆。
+	if global_position.distance_to(rival.global_position) > dash_distance and _rivals_near(rival.global_position, rival) >= 2:
 		return
 	var contest := assess_contest(rival)
 	_consider_trailer_raid(rival, contest)
@@ -1307,7 +1322,7 @@ func consider_carts(avoid: Array[MarketCharacter] = []) -> void:
 		var cargo_cents := candidate.savings_cents()
 
 		if cargo_cents > 0:
-			if rival_in_reach and nearby_carts >= 2 and travel > maxf(effective_cruise_speed(), 40.0) * DECISION_INTERVAL:
+			if distance > cart.pickup_radius and (nearby_carts >= 3 or (rival_in_reach and nearby_carts >= 2 and travel > maxf(effective_cruise_speed(), 40.0) * DECISION_INTERVAL)):
 				continue
 			var travel_seconds := DECISION_INTERVAL + travel / maxf(effective_cruise_speed(), 40.0)
 			var rate := cargo_cents / travel_seconds
@@ -1390,6 +1405,8 @@ func consider_rival_trailers(rival: MarketCharacter, goods_rate := 0.0, scarce :
 			continue
 		var distance := global_position.distance_to(trailer.global_position)
 		if distance > ram_reach or not can_break_trailer_by_ram(trailer):
+			continue
+		if distance > dash_distance and _rivals_near(trailer.global_position, rival) >= 2:
 			continue
 		var road := route_distance(global_position, trailer.global_position)
 		if is_inf(road) or road > ram_reach:

@@ -19,9 +19,17 @@ min_attack_score = 0.4
 dash_distance = 124.0
 dash_seconds = 0.31
 throw_action_seconds = 0.35
-approach_distance = 40.0
+approach_distance = 20.0
 approach_speed = 120.0
 patrol_speed = 100.0
+stall_window = 0.8
+minimum_progress = 8.0
+failed_goal_delay = 2.0
+squeeze_seconds = 0.5
+crowd_radius = 120.0
+crowd_delay = 2.0
+crowd_clearance = 160.0
+reorganize_interval = 0.5
 recovery_seconds = 2.0
 
 [node name="Interaction" parent="." index="2" unique_id=2124568234]
