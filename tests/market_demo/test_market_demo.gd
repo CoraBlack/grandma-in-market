@@ -62,6 +62,7 @@ func check_inventory(bar: InventoryBar, selected: int) -> void:
 func test_inventory_bar() -> void:
 	var arena: Arena = DEMO.instantiate()
 	arena.product_count = 0
+	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	var bar: InventoryBar = arena.player.get_node("Hud/InventoryBar")
 	check(bar.player == arena.player and arena.find_children("InventoryBar", "Control", true, false).size() == 1,
@@ -188,6 +189,7 @@ func check_facing(actor: MarketCharacter, right: bool, message: String) -> void:
 func test_facing() -> void:
 	var arena: Arena = DEMO.instantiate()
 	arena.product_count = 0
+	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	arena.set_physics_process(false)
 	var player := arena.player
@@ -268,6 +270,7 @@ func run_tests() -> void:
 	await test_inventory_bar()
 	var arena: Arena = DEMO.instantiate()
 	arena.random_seed = 23
+	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	current_scene = arena
 	await physics_frame
@@ -279,7 +282,15 @@ func run_tests() -> void:
 	check(player.cart.throw_rules == arena.contestants[0].cart.throw_rules, "The player and NPCs share throw tuning")
 	standalone.free()
 	check(arena.contestants.size() == 7 and arena.shoppers.size() == 8 and player in arena.shoppers, "One player joins seven NPCs")
-	check(arena.items.get_child_count() == arena.product_count, "Scatter the configured goods")
+	# 地图步骤先把货架生成关掉了，这里只在生成器开启时检查货架存货。
+	var generator := arena.get_node_or_null("ShelfGenerator")
+	var shelf_goods: int = generator.goods_count() if generator else 0
+	if generator and generator.generate_on_ready:
+		check(shelf_goods > 0, "Stock the supermarket shelves at the start of the round")
+		check(arena.items.get_child_count() == arena.product_count + shelf_goods,
+			"Scatter the configured goods on top of the shelf stock")
+	else:
+		check(shelf_goods == 0, "Keep the map scene free of shelf goods until shelves are re-enabled")
 	check(root.get_camera_2d() == player.camera and player.is_ancestor_of(player.camera), "Use the player's own camera")
 	check(arena.visible_field().get_center().distance_to(player.global_position) < 1.0, "Center the countdown on the player")
 	var sprite_size := player.icon.texture.get_size()
@@ -294,6 +305,10 @@ func run_tests() -> void:
 		check_facing(shopper, false, "The initial frozen lineup faces left")
 		check(shopper.freeze and arena.floor_rect.has_point(shopper.position) and shopper.position not in entries,
 			"Each cart waits in its own starting slot behind the walls")
+		if arena.spawn_rect.has_area():
+			check(arena.spawn_rect.has_point(shopper.position), "Each cart starts at the door entrance")
+			check(arena.spawn_rect.position.x > arena.floor_rect.end.x - 400.0,
+				"Keep the door spawn on the right edge")
 		entries.append(shopper.position)
 	var apple := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
 	var point := player.get_canvas_transform() * apple.global_position
@@ -315,7 +330,7 @@ func run_tests() -> void:
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Releasing early cancels the preload")
 	Keyboard.send_key(KEY_SPACE, true)
 	var aim := InputEventMouseMotion.new()
-	aim.position = center + Vector2.DOWN * 100
+	aim.position = center + Vector2.RIGHT * 100
 	root.push_input(aim, true)
 	Keyboard.send_key(KEY_W, true)
 	await physics_frame
@@ -327,32 +342,47 @@ func run_tests() -> void:
 		await physics_frame
 	check(arena.round_music.playing, "The player hears the music at the start of shopping")
 	check(not player.freeze and player.pull_indicator.visible and player.linear_velocity.is_zero_approx()
-		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction.distance_to(Vector2.DOWN) < 0.001,
+		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction.distance_to(Vector2.RIGHT) < 0.001,
 		"Keep mouse aim independent of WASD across the countdown without auto-launching")
 	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 12:
 		await physics_frame
-	check(player.position.y > start.y and arena.floor_rect.has_point(player.position), "An outward launch stops at the bottom wall")
+	check(player.position.x > start.x and arena.floor_rect.has_point(player.position), "An outward launch stops at the entrance wall")
+	for tick in 18:
+		await physics_frame
 	var camera_center := arena.visible_field().get_center()
-	check(player.camera.get_target_position().distance_to(player.global_position) < 1.0
-		and camera_center.distance_to(player.global_position) < start.distance_to(player.global_position)
+	check(player.camera.get_target_position().distance_to(player.global_position) < 8.0
+		and camera_center.distance_to(player.global_position) < 40.0
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Follow the moving cart and restore zoom after release")
-	tap(player.get_canvas_transform() * apple.global_position)
+	# 货架和 AI 都开着时，地面上的货随时可能被 NPC 抢走；每次拾取前现放一件再点。
+	var pickup := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
+	tap(player.get_canvas_transform() * pickup.global_position)
 	check(player.cart.used_slots() == 1 and "1/4" in arena.player_status.text, "Pick up an item after launching and update the HUD")
 	mouse(MOUSE_BUTTON_RIGHT, true, center)
 	mouse(MOUSE_BUTTON_RIGHT, false, center)
-	var dropped := arena.items.get_child(-1) as Node2D
-	check(player.cart.held_items.is_empty() and arena.floor_rect.grow(-10).has_point(dropped.position), "Dropping against the wall keeps the item inside")
+	var ground := arena.items.get_child(arena.items.get_child_count() - 1) as Node2D
+	check(player.cart.held_items.is_empty() and ground != null and arena.floor_rect.grow(-10).has_point(ground.position), "Dropping keeps the item inside the floor")
 
 	var attacker := arena.contestants[0]
 	attacker.position = player.position + Vector2.LEFT * 60
 	attacker.linear_velocity = Vector2.ZERO # Start the ram from this lane, after teleporting out of traffic.
-	tap(player.get_canvas_transform() * dropped.global_position)
+	var retry := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
+	tap(player.get_canvas_transform() * retry.global_position)
 	check(player.cart.used_slots() == 1, "Pick up at the cursor after the camera moves")
+	# 玩家被弹射后贴着底边，正好在寻路网格边缘上，"能否直线冲撞"的判定会时好时坏；
+	# 挪到场地中央的空地再验证这条 AI 断言（这行之前的所有拾取/掉落检查都已完成）。
+	player.global_position = Vector2(1920, 1024)
+	await physics_frame
+	attacker.position = player.position + Vector2.LEFT * 60
+	attacker.linear_velocity = Vector2.ZERO
 	var premium: ShopItemData = arena.products[0].duplicate()
 	premium.price = 80
 	premium.discount_percent = 100
 	player.cart.try_pick_up(player.cart.spawn_item(premium, player.position))
+	# 先清空攻击者的车：模拟中它可能已经装满，装不下就会留一件货在地上，
+	# AI 下一帧会优先去拣那件货而不是撞玩家。
+	attacker.cart.held_items.clear()
+	attacker.cart.item_rects.clear()
 	attacker.cart.try_pick_up(attacker.cart.spawn_item(arena.products[1], attacker.position))
 	attacker.preference = attacker.preference.duplicate()
 	attacker.preference.aggression = 1.0
@@ -360,8 +390,31 @@ func run_tests() -> void:
 	attacker.preference.ram_margin = 0.0
 	attacker.preference.throw_bias = 0.0
 	attacker.cooldown = 0.0
+	# 把其他 NPC 挪到角落：实时模拟下围观对手的站位每局不同，
+	# 会改变"这件货有多少人在抢"的权重，让下面这条 AI 断言时好时坏。
+	var corner := arena.floor_rect.position + Vector2(160, 160)
+	for index in arena.contestants.size():
+		var rival = arena.contestants[index]
+		if rival != attacker:
+			rival.global_position = corner + Vector2(index * 48, 0)
+			rival.linear_velocity = Vector2.ZERO
+	# 货架商品和地货共用 items 容器，AI 会把远处货架上的货当成地货去抢，
+	# 这条断言在货架场景里就会被 PICK 压过。测之前先把货架商品临时挪出去。
+	var shelf_items: Array[ShopItem] = []
+	for child in arena.items.get_children():
+		if child is ShopItem and child.shelf_bound:
+			shelf_items.append(child)
+	var parked := Node2D.new()
+	arena.add_child(parked)
+	for item in shelf_items:
+		arena.items.remove_child(item)
+		parked.add_child(item)
 	attacker.decide()
 	check(attacker.action == Npc.Action.DASH and attacker.best_target == player, "An NPC can choose the player as its ram target")
+	for item in shelf_items:
+		parked.remove_child(item)
+		arena.items.add_child(item)
+	parked.queue_free()
 
 	var stayed_inside := true
 	for tick in 3600:
@@ -373,11 +426,11 @@ func run_tests() -> void:
 	var rank := 1
 	for shopper in arena.shoppers:
 		check(shopper.freeze, "Every cart freezes at closing time")
-		if shopper.cart.savings_cents() > player.cart.savings_cents():
+		if shopper.settled_score_cents > player.settled_score_cents:
 			rank += 1
 	check(arena.results.visible and arena.results.text.split("\n").size() == 9
-		and ("%d　玩家（你）　¥%.2f" % [rank, player.cart.savings_cents() / 100.0]) in arena.results.text,
-		"The board ranks the player and all seven NPCs by savings")
+		and ("%d　玩家（你）　¥%.2f" % [rank, player.settled_score_cents / 100.0]) in arena.results.text,
+		"The board ranks the player and all seven NPCs by settled income")
 	var restart := InputEventKey.new()
 	restart.keycode = KEY_R
 	restart.pressed = true

@@ -1645,12 +1645,18 @@ func run_tests() -> void:
 	check(consistent, "All 20 goods conserved, carts within capacity and weights displayed through the entire round")
 	check(seen.has(Npc.Action.PICK) and seen.has(Npc.Action.DASH) and seen.has(Npc.Action.THROW) and seen.has(Npc.Action.STUN), "Seeded match exhibits shopping and both forms of combat")
 	check(arena.phase == Arena.Phase.FINISHED and arena.results.visible, "Finish and show standings")
+	# 排名口径是累计收银收益：给两位老奶记两笔结算后重排，验证名次与并列。
+	var leader := arena.contestants[0]
+	var runner := arena.contestants[1]
+	leader.add_settlement(1000, 1200, 2)
+	runner.add_settlement(500, 500, 1)
+	arena.finish_round()
 	for npc in arena.contestants:
 		var rank := 1
 		for rival in arena.contestants:
-			if rival.cart.savings_cents() > npc.cart.savings_cents():
+			if rival.settled_score_cents > npc.settled_score_cents:
 				rank += 1
-		check(("%d　%s　¥%.2f" % [rank, npc.preference.nickname, npc.cart.savings_cents() / 100.0]) in arena.results.text, "Rank by current cargo, sharing ties")
+		check(("%d　%s　¥%.2f" % [rank, npc.preference.nickname, npc.settled_score_cents / 100.0]) in arena.results.text, "Rank by settled income, sharing ties")
 	var final_goods := spawn_signature(arena)
 	var final_positions: Array[Vector2] = []
 	for npc in arena.contestants:

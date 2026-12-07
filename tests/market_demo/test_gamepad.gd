@@ -47,6 +47,7 @@ func ticks(count: int) -> void:
 func run() -> void:
 	var arena: Arena = DEMO.instantiate()
 	arena.product_count = 0
+	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	current_scene = arena
 	var player := arena.player

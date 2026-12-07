@@ -156,6 +156,87 @@ func slot_limit() -> int:
 	return extra_capacity
 
 
+func used_slots() -> int:
+	var total := 0
+	for data in held_items:
+		total += data.slots
+	return total
+
+
+func savings_cents() -> int:
+	var total := 0
+	for data in held_items:
+		total += data.savings_cents()
+	return total
+
+
+## 收银结算：清空车厢商品（不生成地面商品），保留车体与挂接状态。
+func clear_cargo() -> void:
+	if held_items.is_empty() and item_rects.is_empty():
+		return
+	held_items.clear()
+	item_rects.clear()
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	cargo_changed.emit()
+
+
+func can_fit(data: ItemData) -> bool:
+	return not Grid.with_item(held_items, item_rects, data, grid_size).is_empty()
+
+
+func try_add_item(data: ItemData) -> bool:
+	var layout := Grid.with_item(held_items, item_rects, data, grid_size)
+	if layout.is_empty():
+		return false
+	held_items.append(data)
+	item_rects = layout
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	cargo_changed.emit()
+	return true
+
+
+func row_order() -> Array:
+	var order := range(item_rects.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var first := item_rects[a].position
+		var second := item_rects[b].position
+		return first.x < second.x if first.y == second.y else first.y < second.y)
+	return order
+
+
+func apply_offer(data: ItemData, offer: Grid.Offer) -> Array[ItemData]:
+	var removed: Array[ItemData] = []
+	for i in range(offer.removed.size() - 1, -1, -1):
+		removed.append(held_items.pop_at(offer.removed[i]))
+		item_rects.remove_at(offer.removed[i])
+	held_items.append(data)
+	item_rects = offer.layout
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	cargo_changed.emit()
+	return removed
+
+
+func pop_item_at(index: int) -> ItemData:
+	var data: ItemData = held_items.pop_at(index)
+	item_rects.remove_at(index)
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	cargo_changed.emit()
+	return data
+
+
+func set_cargo_state(new_items: Array[ItemData], new_rects: Array[Rect2i], emit_signal := true) -> void:
+	held_items = new_items.duplicate()
+	item_rects = new_rects.duplicate()
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	if emit_signal:
+		cargo_changed.emit()
+
+
 func _sync_link_style() -> void:
 	if not link_line:
 		return

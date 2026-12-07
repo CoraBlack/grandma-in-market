@@ -1,0 +1,43 @@
+# 商品配表
+# 以 # 开头的行是注释，策划可以直接改这个文件，生成器每次开局都会重新读取。
+# category: 家电 / 生鲜 / 日用 / 烘焙
+# price: 促销前单价（元）　discount: 折扣百分比（30 表示省 30%）
+# weight: 重量（千克，同时是刚体质量）　slots: 占用的购物车格数
+# texture: 贴图路径（都在 res://asserts/texture/items/ 下），留空时用 Godot 图标并按 category 染色
+#
+# 注意：下面的价格、折扣、重量是占位数值，等策划的正式 items.csv 出来后直接替换本文件。
+category,name,price,discount,weight,slots,texture
+家电,电视机,2999,30,32,2,res://asserts/texture/items/item_appl_tv.png
+家电,洗衣机,2199,35,42,2,res://asserts/texture/items/item_appl_washer.png
+家电,空调,2699,25,45,2,res://asserts/texture/items/item_appl_ac.png
+家电,音响,1299,40,18,2,res://asserts/texture/items/item_appl_speaker.png
+家电,烤箱,899,30,14,2,res://asserts/texture/items/item_appl_oven.png
+家电,电饭锅,399,25,3.5,1,res://asserts/texture/items/item_appl_ricecooker.png
+家电,电熨斗,199,35,1.5,1,res://asserts/texture/items/item_appl_iron.png
+家电,电吹风,129,30,0.6,1,res://asserts/texture/items/item_appl_hairdryer.png
+家电,小风扇,59,40,1.2,1,res://asserts/texture/items/item_appl_fan.png
+生鲜,帝王蟹,299,20,2.5,1,res://asserts/texture/items/item_fresh_crab.png
+生鲜,鳗鱼,88,25,1.2,1,res://asserts/texture/items/item_fresh_eel.png
+生鲜,肉,36,30,1.0,1,res://asserts/texture/items/item_fresh_meat.png
+生鲜,臭咸鱼,18,50,0.8,1,res://asserts/texture/items/item_fresh_saltedfish.png
+生鲜,生菜,6.5,20,0.3,1,res://asserts/texture/items/item_fresh_lettuce.png
+生鲜,辣椒,12,15,0.2,1,res://asserts/texture/items/item_fresh_chili.png
+生鲜,西瓜,28,35,4.0,1,res://asserts/texture/items/item_fresh_watermelon.png
+生鲜,蛋,15,25,0.6,1,res://asserts/texture/items/item_fresh_egg.png
+日用,吸尘器,299,30,8.0,1,res://asserts/texture/items/item_daily_vacuum.png
+日用,拖鞋,25,40,0.4,1,res://asserts/texture/items/item_daily_slipper.png
+日用,马桶刷,19,25,0.3,1,res://asserts/texture/items/item_daily_brush.png
+日用,衣架,9,35,0.2,1,res://asserts/texture/items/item_daily_hanger.png
+日用,捕鼠夹,6,25,0.1,1,res://asserts/texture/items/item_daily_trap.png
+日用,剪刀,15,30,0.2,1,res://asserts/texture/items/item_daily_scissors.png
+日用,肥皂,8,20,0.15,1,res://asserts/texture/items/item_daily_soap.png
+日用,抹布,5,30,0.1,1,res://asserts/texture/items/item_daily_rag.png
+烘焙,千层蛋糕,68,25,1.2,1,res://asserts/texture/items/item_bakery_crepe.png
+烘焙,慕斯蛋糕,52,30,0.8,1,res://asserts/texture/items/item_bakery_mousse.png
+烘焙,虎皮面包,18,20,0.5,1,res://asserts/texture/items/item_bakery_tigerbread.png
+烘焙,大列巴,32,25,0.9,1,res://asserts/texture/items/item_bakery_rye.png
+烘焙,法棍,15,20,0.4,1,res://asserts/texture/items/item_bakery_baguette.png
+烘焙,芥末蛋糕,26,45,0.7,1,res://asserts/texture/items/item_bakery_mustard.png
+烘焙,麻薯,22,30,0.3,1,res://asserts/texture/items/item_bakery_mochi.png
+烘焙,吐司,12,25,0.5,1,res://asserts/texture/items/item_bakery_toast.png
+烘焙,三明治,16,30,0.4,1,res://asserts/texture/items/item_bakery_sandwich.png

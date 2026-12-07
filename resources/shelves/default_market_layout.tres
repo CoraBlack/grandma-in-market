@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="MarketLayout" format=3 uid="uid://c6sy5543lbub2"]
+
+[ext_resource type="Script" uid="uid://doij6lsoyqi6x" path="res://scripts/shelves/layout/market_layout.gd" id="1_layout"]
+[ext_resource type="Script" uid="uid://dmxv6nsdivj7i" path="res://scripts/shelves/layout/zone_plan.gd" id="2_zone"]
+[ext_resource type="Resource" path="res://resources/shelves/fresh_shelf.tres" id="3_fresh"]
+[ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="3_wh8yq"]
+[ext_resource type="Resource" path="res://resources/shelves/daily_shelf.tres" id="4_daily"]
+[ext_resource type="Resource" path="res://resources/shelves/appliance_shelf.tres" id="5_appliance"]
+[ext_resource type="Resource" path="res://resources/shelves/bakery_shelf.tres" id="6_bakery"]
+
+[sub_resource type="Resource" id="ZoneFresh"]
+script = ExtResource("2_zone")
+shelf_data = ExtResource("3_fresh")
+rect = Rect2(96, 96, 1696, 800)
+aisle = 112.0
+density = 0.85
+reserved_rects = Array[Rect2]([Rect2(1100, 360, 96, 60), Rect2(600, 480, 96, 60), Rect2(1120, 620, 120, 60)])
+
+[sub_resource type="Resource" id="ZoneDaily"]
+script = ExtResource("2_zone")
+shelf_data = ExtResource("4_daily")
+rect = Rect2(2048, 96, 1696, 800)
+density = 1.0
+
+[sub_resource type="Resource" id="ZoneAppliance"]
+script = ExtResource("2_zone")
+shelf_data = ExtResource("5_appliance")
+rect = Rect2(96, 1152, 1696, 800)
+aisle = 170.0
+density = 0.45
+
+[sub_resource type="Resource" id="ZoneBakery"]
+script = ExtResource("2_zone")
+shelf_data = ExtResource("6_bakery")
+rect = Rect2(2048, 1152, 1696, 800)
+density = 0.7
+
+[resource]
+script = ExtResource("1_layout")
+zones = Array[ExtResource("2_zone")]([SubResource("ZoneFresh"), SubResource("ZoneDaily"), SubResource("ZoneAppliance"), SubResource("ZoneBakery")])

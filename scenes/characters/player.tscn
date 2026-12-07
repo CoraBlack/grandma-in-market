@@ -40,8 +40,8 @@ corner_radius_bottom_left = 6
 
 [sub_resource type="Theme" id="BarTheme"]
 Button/colors/font_pressed_color = Color(0.83, 1, 0.9, 1)
-Button/constants/icon_max_width = 32
-Button/font_sizes/font_size = 16
+Button/constants/icon_max_width = 24
+Button/font_sizes/font_size = 14
 Button/styles/normal = SubResource("Slot")
 Button/styles/pressed = SubResource("SelectedSlot")
 

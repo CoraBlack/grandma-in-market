@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ShelfData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shelves/shelf/shelf_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+category = 0
+slot_count = 4
+slot_size = Vector2(64, 32)
+is_low = true
+body_color = Color(0.29, 0.45, 0.34, 1)
+slot_color = Color(0.42, 0.62, 0.47, 1)

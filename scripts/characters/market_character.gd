@@ -65,6 +65,11 @@ const HEADING_TURN_SPEED := 18.0
 var stun_left := 0.0
 var recovery_left := 0.0
 var travel_heading := Vector2.LEFT
+## 收银台结算累计（局内可多次收银，金额单位：分）。
+var settled_base_cents := 0
+var settled_score_cents := 0
+var settled_item_count := 0
+var checkout_count := 0
 var _previous_contacts: Array[int] = []
 var _shoved_goods: Dictionary[int, bool] = {}
 var _next_center_side := 1.0
@@ -88,6 +93,26 @@ func set_appearance(outfit_texture: Texture2D = null, cart_texture: Texture2D = 
 		outfit_sprite.texture = outfit_texture
 	if cart_texture:
 		icon.texture = cart_texture
+
+
+## 记一次有效收银：累计基础价值、最终收益、件数与次数。
+func add_settlement(base_cents: int, score_cents: int, item_count: int) -> void:
+	settled_base_cents += base_cents
+	settled_score_cents += score_cents
+	settled_item_count += item_count
+	checkout_count += 1
+
+
+## 局末/联机使用的结算记录，字段与策划案 §2.4.3 对齐。
+func settlement_record(player_id: int) -> Dictionary:
+	return {
+		"player_id": player_id,
+		"total_value": settled_base_cents,
+		"bonus_value": settled_score_cents - settled_base_cents,
+		"final_score": settled_score_cents,
+		"item_count": settled_item_count,
+		"checkout_count": checkout_count,
+	}
 
 
 func _update_mass() -> void:
@@ -165,7 +190,7 @@ func _ground_goods_at(space: PhysicsDirectSpaceState2D, pose: Transform2D) -> Ar
 			if hit.rid in excluded:
 				continue
 			excluded.append(hit.rid)
-			if item and not item.in_flight and not item.is_queued_for_deletion():
+			if item and not item.in_flight and not item.is_queued_for_deletion() and not item.shelf_bound:
 				goods.append(item)
 		if hits.size() < 32:
 			break

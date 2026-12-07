@@ -1,10 +1,15 @@
 @tool
+class_name ShopItem
 extends RigidBody2D
 
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd")
 ## 玩家与 NPC 购物车共用第 3 物理层，飞行商品只检测这一层。
 const TARGET_MASK := 1 << 2
+## 高货架占用第 4 物理层挡住投掷物。低矮货柜（烘焙区）不占这一层，所以投掷物可以飞越。
+const THROW_BLOCKER_MASK := 1 << 3
+## 飞行中的商品检测角色和高货架。
+const FLIGHT_MASK := TARGET_MASK | THROW_BLOCKER_MASK
 
 ## 为此商品指定属性资源。拾取、放下和投掷时都会沿用这份数据。
 @export var data: ItemData:
@@ -27,6 +32,8 @@ const TARGET_MASK := 1 << 2
 @export var collision_shape: CollisionShape2D
 
 var in_flight := false
+## 由货架生成器标记：摆在货架上的商品不参与车轮"拨开商品"的检测，推车经过不会把它们蹭出货架。
+var shelf_bound := false
 var flight_origin: Vector2
 var flight_velocity: Vector2
 var flight_rules: Rules
@@ -53,6 +60,9 @@ func _update_display() -> void:
 		info.text = "%s  ¥%.2f  省%d%%  %.2f kg  体积 %d × %d = %d 格" % [
 			data.item_name, data.price, data.discount_percent, data.weight, data.length, data.width, data.slots,
 		]
+		# 提前把中文排版算一遍并缓存。否则第一次进入拾取范围、标签变可见时才排版，
+		# 货架商品多的时候会在游玩过程中一顿一顿的。
+		info.get_minimum_size()
 	if not icon:
 		return
 	icon.texture = data.texture if data else null
@@ -60,7 +70,22 @@ func _update_display() -> void:
 		return
 	var fit := collision_shape.shape.get_rect().size / icon.texture.get_size().max(Vector2.ONE)
 	icon.scale = Vector2.ONE * minf(fit.x, fit.y)
-	icon.self_modulate = Color(1, 0.78, 0.42) if icon.texture == ItemData.DEFAULT_TEXTURE else Color.WHITE
+	icon.self_modulate = _category_tint() if icon.texture == ItemData.DEFAULT_TEXTURE else Color.WHITE
+
+
+## 没有美术图时，用板块颜色区分四类商品。
+func _category_tint() -> Color:
+	if not data:
+		return Color.WHITE
+	match data.category:
+		ItemData.Category.APPLIANCE:
+			return Color(0.62, 0.78, 1.0)
+		ItemData.Category.DAILY:
+			return Color(0.86, 0.86, 0.9)
+		ItemData.Category.BAKERY:
+			return Color(0.98, 0.76, 0.48)
+		_:
+			return Color(0.55, 0.9, 0.6)
 
 
 func set_recollect_cooldown(former_owner: Node, seconds := 0.5) -> void:
@@ -116,7 +141,7 @@ func launch(velocity: Vector2, rules: Rules) -> void:
 	flight_duration = rules.flight_seconds
 	flight_elapsed = 0.0
 	_hit_query.shape = collision_shape.shape
-	_hit_query.collision_mask = TARGET_MASK
+	_hit_query.collision_mask = FLIGHT_MASK
 	_hit_query.exclude = [thrower.get_rid()] if is_instance_valid(thrower) else []
 	set_physics_process(true)
 
@@ -126,7 +151,8 @@ func flight_position(progress: float, height: float) -> Vector2:
 
 
 # 使用商品自身的形状。cast_motion 会略过起点已重叠的物体，所以先检查一次起点。
-func _sweep_cart(start: Vector2, end: Vector2) -> Dictionary:
+# 命中角色或高货架都返回，由调用方决定要不要触发受击。
+func _sweep_flight(start: Vector2, end: Vector2) -> Dictionary:
 	var space := get_world_2d().direct_space_state
 	var pose := collision_shape.global_transform
 	pose.origin += start - global_position
@@ -147,7 +173,7 @@ func _sweep_cart(start: Vector2, end: Vector2) -> Dictionary:
 		_hit_query.transform = pose
 		_hit_query.motion = Vector2.ZERO
 		overlaps = space.intersect_shape(_hit_query, 1)
-	if overlaps.is_empty() or not overlaps[0].collider.has_method(&"hit_by_item"):
+	if overlaps.is_empty():
 		return {}
 	return {"target": overlaps[0].collider, "fraction": fraction, "position": start.lerp(end, fraction)}
 
@@ -170,16 +196,18 @@ func _physics_process(delta: float) -> void:
 	var previous := start
 	for step in range(1, steps + 1):
 		var next := lerpf(start, end, float(step) / steps)
-		# 经过投掷方向上的车或擦到画面上的飞行商品都算命中，优先处理最早的接触。
-		var hit := _sweep_cart(flight_position(previous, 0.0), flight_position(next, 0.0))
+		# 经过投掷方向上的车、或撞上高货架都算命中，优先处理最早的接触。
+		var hit := _sweep_flight(flight_position(previous, 0.0), flight_position(next, 0.0))
 		if flight_height != 0.0:
-			var arc_hit := _sweep_cart(flight_position(previous, flight_height), flight_position(next, flight_height))
+			var arc_hit := _sweep_flight(flight_position(previous, flight_height), flight_position(next, flight_height))
 			if not arc_hit.is_empty() and (hit.is_empty() or arc_hit.fraction < hit.fraction):
 				hit = arc_hit
 		if not hit.is_empty():
 			flight_elapsed = lerpf(previous, next, hit.fraction) * flight_duration
 			global_position = hit.position
-			hit.target.hit_by_item(data, flight_velocity, flight_rules)
+			# 命中角色才砸晕；撞上高货架只是落地。
+			if hit.target.has_method(&"hit_by_item"):
+				hit.target.hit_by_item(data, flight_velocity, flight_rules)
 			land()
 			return
 		previous = next

@@ -94,10 +94,17 @@ func _physics_process(_delta: float) -> void:
 
 
 func spawn_item(data: ItemData, world_position: Vector2) -> Item:
+	return spawn_in(items_parent, data, world_position)
+
+
+## 不依赖角色实例的生成入口：把商品挂到 parent 下，供货架生成器等系统复用。
+static func spawn_in(parent: Node2D, data: ItemData, world_position: Vector2) -> Item:
+	if not parent:
+		return null
 	var item: Item = ITEM_SCENE.instantiate()
 	item.data = data
-	item.position = items_parent.to_local(world_position)
-	items_parent.add_child(item)
+	item.position = parent.to_local(world_position)
+	parent.add_child(item)
 	return item
 
 
@@ -323,6 +330,20 @@ func throw_at(index: int, direction: Vector2, charge: float) -> Item:
 
 func throw_velocity(ammo: ItemData, direction: Vector2, charge: float) -> Vector2:
 	return throw_rules.velocity(direction, ammo.weight, charge, (get_parent() as RigidBody2D).linear_velocity)
+
+
+## 收银结算：把主车和全部尾接子车厢的商品从背包移除（不生成地面商品），车链保持挂接。
+func clear_cargo() -> void:
+	cancel_use()
+	held_items.clear()
+	item_rects.clear()
+	selected_index = -1
+	_follow_pickups = true
+	if cart_train:
+		for sub_cart in cart_train.sub_carts:
+			if is_instance_valid(sub_cart):
+				sub_cart.clear_cargo()
+	inventory_changed.emit()
 
 
 func spill_all() -> void:
