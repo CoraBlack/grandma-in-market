@@ -10,13 +10,13 @@
 [ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="13_7qmsj"]
 [ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="apple"]
 [ext_resource type="AudioStream" uid="uid://b2c4keey5cens" path="res://asserts/audio/bgm/bgm_battle.wav" id="battle_music"]
-[ext_resource type="Resource" uid="uid://6i71e2spelyt" path="res://resources/npc_preferences/local.res" id="p1"]
-[ext_resource type="Resource" uid="uid://mljdrlv8cmr5" path="res://resources/npc_preferences/bargain.res" id="p2"]
-[ext_resource type="Resource" uid="uid://xiyyrsysiwd" path="res://resources/npc_preferences/quiet.res" id="p3"]
-[ext_resource type="Resource" uid="uid://bn2lnrrab4vb8" path="res://resources/npc_preferences/crowd.res" id="p4"]
-[ext_resource type="Resource" uid="uid://b5ovhinifxlt2" path="res://resources/npc_preferences/quick.res" id="p5"]
-[ext_resource type="Resource" uid="uid://dcltsuyl7wbnr" path="res://resources/npc_preferences/steady.res" id="p6"]
-[ext_resource type="Resource" uid="uid://c7kfqdr2gjq2g" path="res://resources/npc_preferences/off_peak.res" id="p7"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/local.res" id="p1"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/bargain.res" id="p2"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/quiet.res" id="p3"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/crowd.res" id="p4"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/quick.res" id="p5"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/steady.res" id="p6"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/off_peak.res" id="p7"]
 [ext_resource type="Resource" uid="uid://bxssif0y1srwa" path="res://resources/items/rice.res" id="rice"]
 
 [sub_resource type="StyleBoxFlat" id="ResultsPanel"]
@@ -32,12 +32,10 @@ corner_radius_bottom_left = 8
 
 [node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "navigation_sources", "items", "carts", "clock_label", "results", "camera", "round_music", "checkout_note")]
 script = ExtResource("1_market")
-arena_size = Vector2i(3840, 2048)
 product_count = 0
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
 products = Array[ExtResource("3_item")]([ExtResource("apple"), ExtResource("rice"), ExtResource("13_7qmsj")])
 perimeter = NodePath("Walls/Perimeter")
-obstacles_enabled = false
 navigation_sources = [NodePath("Map/Fixtures")]
 items = NodePath("Items")
 carts = NodePath("Carts")
@@ -45,8 +43,6 @@ clock_label = NodePath("Hud/Clock")
 results = NodePath("Hud/Results")
 camera = NodePath("Camera")
 round_music = NodePath("RoundMusic")
-spawn_rect = Rect2(3686, 896, 100, 256)
-checkout_rect = Rect2(3392, 1120, 416, 320)
 checkout_note = NodePath("Hud/CheckoutNote")
 
 [node name="Map" parent="." unique_id=589087700 instance=ExtResource("7_map")]
@@ -68,8 +64,8 @@ layout = ExtResource("5_layout")
 [node name="ShelfGenerator" type="Node2D" parent="." unique_id=1598047374 node_paths=PackedStringArray("shelves_parent", "items_parent", "navigation_owner")]
 script = ExtResource("4_generator")
 layout = ExtResource("5_layout")
-total_goods = 20
-random_seed = 7
+total_goods = 50
+randomize_layout = null
 shelves_parent = NodePath("../Shelves")
 items_parent = NodePath("../Items")
 navigation_owner = NodePath("..")
@@ -113,12 +109,11 @@ theme_override_font_sizes/font_size = 19
 theme_override_styles/normal = SubResource("ResultsPanel")
 horizontal_alignment = 1
 
-[node name="CheckoutNote" type="Label" parent="Hud"]
+[node name="CheckoutNote" type="Label" parent="Hud" unique_id=2044969100]
 visible = false
+anchors_preset = 5
 anchor_left = 0.5
-anchor_top = 0.0
 anchor_right = 0.5
-anchor_bottom = 0.0
 offset_left = -220.0
 offset_top = 58.0
 offset_right = 220.0

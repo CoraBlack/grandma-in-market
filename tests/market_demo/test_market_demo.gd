@@ -146,7 +146,10 @@ func test_inventory_bar() -> void:
 	var spilled: Item = arena.items.get_child(-1)
 	var survivors := [apple, rice, apple]
 	survivors.erase(spilled.data)
-	check(cart.held_items == survivors and cart.press_started_ms < 0 and ("%d/4" % cart.used_slots()) in arena.player_status.text,
+	var same_cargo := cart.held_items.size() == survivors.size()
+	for kind in [apple, rice]:
+		same_cargo = same_cargo and cart.held_items.count(kind) == survivors.count(kind)
+	check(same_cargo and cart.press_started_ms < 0 and ("%d/4" % cart.used_slots()) in arena.player_status.text,
 		"A projectile scatters one carried product, cancels aiming and updates the remaining cargo")
 	check_inventory(bar, cart.selected_index)
 	cart.spill_all()

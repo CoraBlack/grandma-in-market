@@ -6,6 +6,8 @@ extends Resource
 
 ## 实际过道宽度不低于这个值，避免货架挤成死路。
 const MIN_AISLE := 40.0
+## 随机阵型保证的安全过道宽度，兼容 32px 导航网格与串车通行。
+const SAFE_AISLE := 64.0
 
 ## 本板块使用的货架规格。它的 category 决定这块区域卖什么。
 @export var shelf_data: ShelfData
@@ -13,8 +15,14 @@ const MIN_AISLE := 40.0
 ## 板块在地图上的占地矩形，单位像素。
 @export var rect := Rect2(0, 0, 1024, 512)
 
-## 本板块生成多少排货架。
+## 本板块基准货架排数（未设置随机区间或关闭随机排布时使用）。
 @export_range(0, 24, 1) var shelf_count := 3
+
+## 随机货架排数下限。与 shelf_count_max 同为 0 时固定使用 shelf_count。
+@export_range(0, 24, 1) var shelf_count_min := 0
+
+## 随机货架排数上限。大于 0 时在 [shelf_count_min, shelf_count_max] 内随机抽取排数。
+@export_range(0, 24, 1) var shelf_count_max := 0
 
 ## 每行并排放几排货架。1 表示单列纵向排列。
 @export_range(1, 8, 1) var columns := 1
@@ -46,3 +54,13 @@ func spacing() -> float:
 ## 本板块是否使用自定义货物池。
 func uses_custom_pool() -> bool:
 	return not item_pool.is_empty()
+
+
+## 返回随机货架排数的 [min, max] 区间；未配置区间时固定返回 [shelf_count, shelf_count]。
+func shelf_count_range(cap: int) -> Vector2i:
+	if shelf_count_max <= 0:
+		var fixed := clampi(shelf_count, 0, cap)
+		return Vector2i(fixed, fixed)
+	var low := clampi(mini(shelf_count_min, shelf_count_max), 0, cap)
+	var high := clampi(maxi(shelf_count_min, shelf_count_max), low, cap)
+	return Vector2i(low, high)

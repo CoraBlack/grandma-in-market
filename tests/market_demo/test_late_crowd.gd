@@ -17,6 +17,8 @@ func run() -> void:
 	for seed_value in [23, 61, 851]:
 		var arena: Arena = DEMO.instantiate()
 		arena.random_seed = seed_value
+		# 关闭收银清空以便 20 件初始货架商品在后 30 秒仍留在场上供拥堵混战检验。
+		arena.checkout_rect = Rect2()
 		root.add_child(arena)
 		var previous := {}
 		var last_fight := {}

@@ -119,6 +119,9 @@ func _ready() -> void:
 		rng.randomize()
 	else:
 		rng.seed = random_seed
+		var shelf_gen := get_node_or_null("ShelfGenerator") as ShelfGenerator
+		if shelf_gen and shelf_gen.generate_on_ready:
+			shelf_gen.generate(random_seed)
 	if player:
 		player.cart.inventory_changed.connect(update_player_status)
 		player.stun_started.connect(update_player_status)
@@ -144,6 +147,9 @@ func _ready() -> void:
 			npc.ram_rng.seed = hash([rng.seed, index])
 			npc.rivals = shoppers
 			npc.navigation = navigation
+			npc.checkout_rect = _global_checkout_rect()
+			npc.chain_bonus_rate = chain_bonus_rate
+			npc.round_time_left = ROUND_SECONDS
 			contestants.append(npc)
 			shopper = npc
 		shopper.position = _spawn_position(index, seats)
@@ -377,9 +383,25 @@ func _step_cart_spawner(delta: float) -> void:
 		spawn_free_cart(point)
 
 
+func _global_checkout_rect() -> Rect2:
+	return Rect2(to_global(checkout_rect.position), checkout_rect.size) if checkout_rect.has_area() else Rect2()
+
+
+func _sync_contestants_market_state() -> void:
+	var target_rect := _global_checkout_rect()
+	var time_left := remaining if phase == Phase.SHOPPING else ROUND_SECONDS
+	for npc in contestants:
+		if not is_instance_valid(npc):
+			continue
+		npc.checkout_rect = target_rect
+		npc.chain_bonus_rate = chain_bonus_rate
+		npc.round_time_left = time_left
+
+
 func _physics_process(delta: float) -> void:
 	remaining -= delta
 	if phase == Phase.SHOPPING and remaining > 0.000001:
+		_sync_contestants_market_state()
 		_step_cart_spawner(delta)
 		_step_checkout()
 		_step_checkout_note(delta)
@@ -387,6 +409,7 @@ func _physics_process(delta: float) -> void:
 		if phase == Phase.READY:
 			phase = Phase.SHOPPING
 			remaining = ROUND_SECONDS
+			_sync_contestants_market_state()
 			round_music.play()
 			for npc in contestants:
 				npc.active = true
@@ -430,6 +453,8 @@ func settle_cart(shopper: MarketCharacter) -> Dictionary:
 	var item_count := shopper.cart.all_held_items().size()
 	shopper.cart.clear_cargo()
 	shopper.add_settlement(base, score, item_count)
+	if shopper is Npc:
+		(shopper as Npc).on_checkout_settled()
 	if shopper == player:
 		_checkout_note_left = 2.0
 		if checkout_note:

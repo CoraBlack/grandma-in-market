@@ -58,7 +58,7 @@ func round_is_consistent(arena: Arena, expected_goods := -1) -> bool:
 		var slots := 0
 		if npc.cart.item_rects.size() != npc.cart.held_items.size():
 			return false
-		total += npc.cart.held_items.size()
+		total += npc.cart.held_items.size() + npc.settled_item_count
 		var grid_bounds := Rect2i(Vector2i.ZERO, npc.cart.active_grid_size())
 		for index in npc.cart.held_items.size():
 			var product := npc.cart.held_items[index]
@@ -88,7 +88,7 @@ func round_is_consistent(arena: Arena, expected_goods := -1) -> bool:
 
 
 func test_pickup_behind_obstacle() -> void:
-	var arena := make_arena(23, Vector2i(3840, 2048), 0, true)
+	var arena := make_arena(23, Vector2i(3840, 2048), 0, false)
 	arena.set_physics_process(false)
 	var npc := arena.contestants[0]
 	var counter: StaticBody2D = arena.get_node("Map/Fixtures/StaticBody2D")
@@ -113,7 +113,9 @@ func test_arena_configuration() -> void:
 	check(arena.perimeter.polygon == PackedVector2Array([Vector2.ZERO, Vector2(3840, 0),
 		Vector2(3840, 2048), Vector2(0, 2048)]), "Align perimeter walls with the supermarket map")
 	check(arena.get_node_or_null("Map") != null, "Mount MarketMap as a child node")
-	check(arena.get_node("Shelves").get_child_count() == 12 and arena.items.get_child_count() == 20,
+	var gen := arena.get_node("ShelfGenerator") as ShelfGenerator
+	var shelf_count := arena.get_node("Shelves").get_child_count()
+	check(shelf_count >= 12 and shelf_count <= 28 and gen.goods_count() > 0 and arena.items.get_child_count() == gen.goods_count(),
 		"Populate supermarket shelves and initial shelf stock")
 	check(arena.navigation_sources.has(arena.get_node("Map/Fixtures")) and arena.navigation_sources.has(arena.get_node("Shelves")),
 		"Register checkout fixtures and generated shelves as navigation obstacles")
@@ -1510,9 +1512,11 @@ func run_tests() -> void:
 	await process_frame
 	await test_patrol()
 	var arena := make_arena(851)
+	var gen := arena.get_node("ShelfGenerator") as ShelfGenerator
 	var expected_goods := arena.items.get_child_count()
 	check(layout == spawn_signature(arena), "Same seed must reproduce all item types and positions")
-	check(arena.contestants.size() == 7 and expected_goods == 20, "Spawn seven shoppers and twenty products")
+	check(arena.contestants.size() == 7 and expected_goods == gen.goods_count() and expected_goods > 0,
+		"Spawn seven shoppers and initial shelf stock")
 	var entry: Array[Vector2] = []
 	for npc in arena.contestants:
 		entry.append(npc.position)

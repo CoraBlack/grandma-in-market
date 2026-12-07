@@ -1,12 +1,11 @@
-[gd_resource type="Resource" script_class="ShelfData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ShelfData" format=3 uid="uid://c7pm7he4eroje"]
 
-[ext_resource type="Script" path="res://scripts/shelves/shelf/shelf_data.gd" id="1_data"]
+[ext_resource type="Script" uid="uid://d2hc036mjp0ni" path="res://scripts/shelves/shelf/shelf_data.gd" id="1_data"]
 
 [resource]
 script = ExtResource("1_data")
 category = 3
-slot_count = 4
+slot_count = 5
 slot_size = Vector2(64, 32)
-is_low = true
 body_color = Color(0.26, 0.36, 0.55, 1)
 slot_color = Color(0.55, 0.66, 0.85, 1)
