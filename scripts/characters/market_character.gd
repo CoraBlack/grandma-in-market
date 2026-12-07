@@ -11,6 +11,7 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const RamRules := preload("res://scripts/characters/cart_ram_rules.gd")
 const CRUISE_RESPONSE_SECONDS := 0.12
+const HEADING_TURN_SPEED := 18.0
 
 ## 四层共用的镜像中心。
 @export var visual_root: Node2D
@@ -53,6 +54,7 @@ const CRUISE_RESPONSE_SECONDS := 0.12
 
 var stun_left := 0.0
 var recovery_left := 0.0
+var travel_heading := Vector2.LEFT
 var _previous_contacts: Array[int] = []
 var _shoved_goods: Dictionary[int, bool] = {}
 var _next_center_side := 1.0
@@ -87,6 +89,14 @@ func speed_at_current_load(empty_cart_speed: float) -> float:
 func cart_radius() -> float:
 	var axes := body_shape.global_transform.get_scale().abs()
 	return (body_shape.shape as CircleShape2D).radius * maxf(axes.x, axes.y)
+
+
+func front_anchor_global() -> Vector2:
+	return body_shape.global_position + travel_heading * cart_radius()
+
+
+func rear_anchor_global() -> Vector2:
+	return body_shape.global_position - travel_heading * cart_radius()
 
 
 func _cross_ground_goods(state: PhysicsDirectBodyState2D) -> void:
@@ -156,6 +166,12 @@ func pending_pickup(_item: Item) -> bool:
 func drive(input: Vector2, delta: float, target_speed := INF) -> void:
 	if freeze or stun_left > 0.0 or input.is_zero_approx():
 		return
+	var desired_angle := input.angle()
+	if linear_velocity.length() > facing_deadzone * 4.0 and linear_velocity.dot(input) > 0.0:
+		desired_angle = linear_velocity.angle()
+	travel_heading = Vector2.from_angle(
+		rotate_toward(travel_heading.angle(), desired_angle, HEADING_TURN_SPEED * delta)
+	)
 	var force := input.limit_length(1.0) * drive_force
 	var speed := linear_velocity.length()
 	var speed_gain := (linear_velocity + force * (delta / mass)).length() - speed
@@ -171,7 +187,8 @@ func launch(direction: Vector2, strength: float) -> void:
 	if not freeze and stun_left <= 0.0:
 		var speed_change := speed_at_current_load(launch_speed) * clampf(strength, 0.0, 1.0)
 		if speed_change > 0.0 and not direction.is_zero_approx():
-			apply_central_impulse(direction.normalized() * speed_change * mass)
+			travel_heading = direction.normalized()
+			apply_central_impulse(travel_heading * speed_change * mass)
 			cart.sfx.play(Sound.Cue.DASH)
 
 
@@ -185,6 +202,12 @@ func _update_facing(horizontal_speed: float) -> void:
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	_cross_ground_goods(state)
 	state.linear_velocity = state.linear_velocity.move_toward(Vector2.ZERO, deceleration * state.step)
+	# 仅在前向滑行时微调朝向，避免停车或被后车轻拉时朝向 180° 翻转。
+	if (not freeze and stun_left <= 0.0 and state.linear_velocity.length() > facing_deadzone * 10.0
+			and state.linear_velocity.dot(travel_heading) > 0.0):
+		travel_heading = Vector2.from_angle(
+			rotate_toward(travel_heading.angle(), state.linear_velocity.angle(), HEADING_TURN_SPEED * state.step)
+		)
 	_update_facing(state.linear_velocity.x)
 	if state.get_contact_count() == 0:
 		_previous_contacts.clear()

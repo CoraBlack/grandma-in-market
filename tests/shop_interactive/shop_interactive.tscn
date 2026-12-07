@@ -2,18 +2,37 @@
 
 [ext_resource type="Script" uid="uid://p3ufobbivndu" path="res://tests/shop_interactive/shop_interactive.gd" id="1_test"]
 [ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
+[ext_resource type="Texture2D" uid="uid://bbgei47my5ai7" path="res://asserts/texture/gd_icon.svg" id="3_icon"]
 [ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="4_data"]
 [ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="5_7hj0g"]
 [ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="6_apple"]
 [ext_resource type="Resource" uid="uid://bxssif0y1srwa" path="res://resources/items/rice.res" id="7_rice"]
+[ext_resource type="PackedScene" path="res://scenes/items/market_cart.tscn" id="8_cart"]
 
-[node name="ShopInteractive" type="Node2D" unique_id=89968319 node_paths=PackedStringArray("player", "items")]
+[sub_resource type="RectangleShape2D" id="ObstacleShape"]
+size = Vector2(128, 128)
+
+[node name="ShopInteractive" type="Node2D" unique_id=89968319 node_paths=PackedStringArray("player", "items", "carts", "obstacle")]
 script = ExtResource("1_test")
 samples = Array[ExtResource("4_data")]([ExtResource("6_apple"), ExtResource("7_rice"), ExtResource("5_7hj0g")])
+cart_scene = ExtResource("8_cart")
 player = NodePath("Player")
 items = NodePath("Items")
+carts = NodePath("Carts")
+obstacle = NodePath("TestObstacle")
+
+[node name="TestObstacle" type="StaticBody2D" parent="."]
+position = Vector2(-200, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="TestObstacle"]
+texture = ExtResource("3_icon")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TestObstacle"]
+shape = SubResource("ObstacleShape")
 
 [node name="Items" type="Node2D" parent="." unique_id=1797893603]
+
+[node name="Carts" type="Node2D" parent="."]
 
 [node name="Player" parent="." unique_id=1715940118 instance=ExtResource("2_player")]
 ram_rules = null
@@ -24,4 +43,4 @@ ram_rules = null
 offset_left = 14.0
 offset_top = 10.0
 theme_override_constants/outline_size = 3
-text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，按住蓄力，松开投掷　·　G 生成测试商品"
+text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取或挂车　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，按住蓄力，松开投掷　·　G 生成测试商品　·　C 生成购物车车厢"

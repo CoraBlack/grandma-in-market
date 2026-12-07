@@ -48,6 +48,7 @@ script = ExtResource("1_player")
 max_pull_length = 120.0
 pull_zoom = 0.9
 zoom_seconds = 0.15
+max_sub_carts = 3
 pull_indicator = NodePath("PullIndicator")
 camera = NodePath("Camera")
 
@@ -71,10 +72,10 @@ zoom = Vector2(3, 3)
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
 
-[node name="Hud" type="CanvasLayer" parent="." index="5"]
+[node name="Hud" type="CanvasLayer" parent="." index="5" unique_id=1803646243]
 layer = 2
 
-[node name="InventoryBar" type="Control" parent="Hud" unique_id=1797727964 node_paths=PackedStringArray("player")]
+[node name="InventoryBar" type="Control" parent="Hud" index="0" unique_id=1797727964 node_paths=PackedStringArray("player")]
 layout_mode = 3
 anchors_preset = 3
 anchor_left = 1.0

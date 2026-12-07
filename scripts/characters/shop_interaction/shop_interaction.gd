@@ -77,9 +77,9 @@ func try_pick_up_at(world_position: Vector2) -> bool:
 	return false
 
 
-func try_pick_up_nearest() -> bool:
+func nearest_pickable_item() -> Item:
 	if not items_parent:
-		return false
+		return null
 	var nearest: Item
 	var best_distance := INF
 	for item: Item in items_parent.get_children():
@@ -89,6 +89,11 @@ func try_pick_up_nearest() -> bool:
 		if distance < best_distance:
 			nearest = item
 			best_distance = distance
+	return nearest
+
+
+func try_pick_up_nearest() -> bool:
+	var nearest := nearest_pickable_item()
 	return try_pick_up(nearest) if nearest else false
 
 
