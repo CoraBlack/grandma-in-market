@@ -6,6 +6,7 @@ const Profile := preload("res://scripts/characters/npc_grandma/npc_preference.gd
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
+const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
 const FLOOR_ORIGIN := Vector2(20, 84)
 const BOTTOM_MARGIN := 22.0
@@ -26,6 +27,19 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var profiles: Array[Profile]
 ## 开局从此列表有放回地抽取商品，同一种商品可以出现多次。
 @export var products: Array[ItemData]
+@export_group("购物车刷新")
+## 场内刷新使用的无主购物车场景。
+@export var cart_scene: PackedScene = CART_SCENE
+## 全场同时存在的子购物车总数上限（含已挂载与无主空车）。设为 0 关闭刷车。
+@export_range(0, 32, 1, "or_greater") var max_total_carts := 12
+## 开局在场地公共区投放的初始无主空车数。
+@export_range(0, 32, 1, "or_greater") var initial_free_carts := 4
+## 场上同时存在的无主空车上限；达到上限后暂停定时补刷，被挂走后自动恢复。
+@export_range(0, 32, 1, "or_greater") var max_free_carts := 12
+## 抢购阶段定时补刷一辆无主空车的间隔秒数。
+@export_range(0.5, 60.0, 0.5, "or_greater", "suffix:s") var cart_spawn_interval := 3.0
+## 刷新空车时与角色及已有车厢之间保持的最小安全距离。
+@export_range(0.0, 200.0, 5.0, "or_greater", "suffix:px") var cart_spawn_safe_radius := 100.0
 @export_group("场景节点")
 ## 包围可行走区域的物理边界，会按场地尺寸生成。
 @export var perimeter: CollisionPolygon2D
@@ -37,6 +51,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var navigation_sources: Array[Node2D]
 ## 地面商品和飞行中商品的父节点。
 @export var items: Node2D
+## 场内子购物车的父节点。留空时开局自动创建。
+@export var carts: Node2D
 ## 显示准备、比赛倒计时和结算状态。
 @export var clock_label: Label
 ## 结算时展示并列排名、老奶名字及最终收益。
@@ -63,6 +79,7 @@ var floor_rect: Rect2
 var item_cell: Rect2
 var obstacle_bounds: Array[Rect2] = []
 var navigation := Navigation.new()
+var _cart_spawn_elapsed := 0.0
 
 
 func _ready() -> void:
@@ -97,6 +114,10 @@ func _ready() -> void:
 	else:
 		get_viewport().size_changed.connect(fit_camera)
 		fit_camera()
+	if not carts:
+		carts = Node2D.new()
+		carts.name = "Carts"
+		add_child(carts)
 	var seats := SHOPPERS + int(player != null)
 	for index in seats:
 		var shopper: MarketCharacter
@@ -116,6 +137,8 @@ func _ready() -> void:
 		shopper.cart.items_parent = items
 		shopper.cart.spill_rng = rng
 		shopper.cart.ground_bounds = global_transform * floor_rect.grow(-16)
+		if shopper.cart_train:
+			shopper.cart_train.carts_parent = carts
 		shoppers.append(shopper)
 		if shopper != player:
 			add_child(shopper)
@@ -128,6 +151,7 @@ func _ready() -> void:
 	camera.force_update_scroll()
 	camera.reset_smoothing()
 	scatter_products()
+	scatter_free_carts()
 	update_player_status()
 	update_clock()
 	arrange_captions()
@@ -248,8 +272,102 @@ func scatter_products() -> void:
 		contestants[0].cart.spawn_item(product, to_global(cell + jitter - item_cell.get_center()))
 
 
+func total_cart_count() -> int:
+	if not carts:
+		return 0
+	var count := 0
+	for child in carts.get_children():
+		if child is MarketCart and not child.is_queued_for_deletion():
+			count += 1
+	return count
+
+
+func free_cart_count() -> int:
+	if not carts:
+		return 0
+	var count := 0
+	for child in carts.get_children():
+		var sub_cart := child as MarketCart
+		if sub_cart and not sub_cart.is_queued_for_deletion() and not sub_cart.is_attached():
+			count += 1
+	return count
+
+
+func _can_spawn_more_carts() -> bool:
+	if not cart_scene or not carts or max_total_carts <= 0 or max_free_carts <= 0:
+		return false
+	return total_cart_count() < max_total_carts and free_cart_count() < max_free_carts
+
+
+func _cart_spawn_point_is_safe(local_point: Vector2) -> bool:
+	var clearance := Rect2(local_point - Vector2(20, 20), Vector2(40, 40))
+	if obstacle_bounds.any(clearance.intersects):
+		return false
+	var world_point := to_global(local_point)
+	var min_sq := cart_spawn_safe_radius * cart_spawn_safe_radius
+	for shopper in shoppers:
+		if is_instance_valid(shopper) and shopper.global_position.distance_squared_to(world_point) < min_sq:
+			return false
+	if carts:
+		for child in carts.get_children():
+			var sub_cart := child as MarketCart
+			if sub_cart and not sub_cart.is_queued_for_deletion() and sub_cart.global_position.distance_squared_to(world_point) < min_sq:
+				return false
+	return true
+
+
+func find_cart_spawn_point() -> Vector2:
+	var area := spawn_area().grow(-24.0)
+	if not area.has_area():
+		return Vector2.INF
+	for _attempt in 24:
+		var candidate := Vector2(
+			rng.randf_range(area.position.x, area.end.x),
+			rng.randf_range(area.position.y, area.end.y)
+		)
+		if _cart_spawn_point_is_safe(candidate):
+			return to_global(candidate)
+	return Vector2.INF
+
+
+func spawn_free_cart(world_position: Vector2) -> MarketCart:
+	if not cart_scene or not carts:
+		return null
+	var sub_cart: MarketCart = cart_scene.instantiate()
+	sub_cart.position = carts.to_local(world_position)
+	carts.add_child(sub_cart)
+	return sub_cart
+
+
+func scatter_free_carts() -> void:
+	if not _can_spawn_more_carts() or initial_free_carts <= 0:
+		return
+	var target_count := mini(initial_free_carts, mini(max_total_carts, max_free_carts))
+	for _index in target_count:
+		if not _can_spawn_more_carts():
+			break
+		var point := find_cart_spawn_point()
+		if point.is_finite():
+			spawn_free_cart(point)
+
+
+func _step_cart_spawner(delta: float) -> void:
+	if not _can_spawn_more_carts():
+		_cart_spawn_elapsed = 0.0
+		return
+	_cart_spawn_elapsed += delta
+	if _cart_spawn_elapsed < cart_spawn_interval:
+		return
+	_cart_spawn_elapsed = 0.0
+	var point := find_cart_spawn_point()
+	if point.is_finite():
+		spawn_free_cart(point)
+
+
 func _physics_process(delta: float) -> void:
 	remaining -= delta
+	if phase == Phase.SHOPPING and remaining > 0.000001:
+		_step_cart_spawner(delta)
 	if remaining <= 0.000001:
 		if phase == Phase.READY:
 			phase = Phase.SHOPPING
@@ -280,7 +398,7 @@ func update_player_status() -> void:
 		elif player.recovery_left > 0:
 			state = "　保护中"
 		player_status.text = "你的购物车　%d/%d 格　%.2f kg　已省 ¥%.2f%s" % [
-			player.cart.used_slots(), player.cart.slot_limit, player.mass, player.cart.savings_cents() / 100.0, state]
+			player.cart.used_slots(), player.cart.slot_limit, player.cart.cart_weight(), player.cart.savings_cents() / 100.0, state]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -306,6 +424,12 @@ func finish_round() -> void:
 	for item: Item in items.get_children():
 		item.freeze = true
 		item.set_physics_process(false)
+	if carts:
+		for child in carts.get_children():
+			var sub_cart := child as MarketCart
+			if sub_cart:
+				sub_cart.freeze = true
+				sub_cart.linear_velocity = Vector2.ZERO
 	var sorted: Array[MarketCharacter] = shoppers.duplicate()
 	sorted.sort_custom(func(a: MarketCharacter, b: MarketCharacter) -> bool:
 		if a.cart.savings_cents() == b.cart.savings_cents():

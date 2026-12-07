@@ -113,11 +113,11 @@ func test_sealed_goods_and_pickup_side() -> void:
 	for tick in 100:
 		await physics_frame
 	check(npc.cart.held_items.size() == 1 and npc.target != sealed and not sealed.is_queued_for_deletion(), "Take only the accessible product and leave the sealed one")
-	for i in 8:
+	for i in 3:
 		npc.cart.try_pick_up(npc.cart.spawn_item(arena.products[0], npc.position))
 	sealed.data = arena.products[1]
 	npc.decide()
-	check(npc.cart.used_slots() == 9 and npc.action == Npc.Action.PATROL and npc.target != sealed,
+	check(npc.cart.used_slots() == 4 and npc.action == Npc.Action.PATROL and npc.target != sealed,
 		"A full shopper never discards cargo for an unreachable upgrade")
 	arena.free()
 

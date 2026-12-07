@@ -3,9 +3,10 @@ extends "res://scripts/characters/market_character.gd"
 
 const Profile := preload("res://scripts/characters/npc_grandma/npc_preference.gd")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
+const Crowd := preload("res://scripts/characters/npc_grandma/crowd_encounter.gd")
 const Traffic := preload("res://scripts/characters/npc_grandma/cart_traffic.gd")
 
-enum Action { WAIT, PICK, CHASE, DASH, THROW, STUN, DONE, RETREAT, PATROL, SWAP, HUNT, SHADOW, AIM_THROW }
+enum Action { WAIT, PICK, CHASE, DASH, THROW, STUN, DONE, RETREAT, PATROL, SWAP, HUNT, SHADOW, AIM_THROW, DISPERSE, ATTACH_CART, CHASE_TRAILER }
 const DECISION_INTERVAL := 0.2
 const REFERENCE_SPEED := 140.0
 const WAYPOINT_RADIUS := 8.0
@@ -49,6 +50,18 @@ const Loot := preload("res://scripts/characters/npc_grandma/loot_estimate.gd")
 ## 攻击性高于护货倾向时，一次遇到同一前车最多低速挤位多少秒。设为 0 直接选择超车或让行。
 @export_range(0.0, 2.0, 0.05, "or_greater", "suffix:s") var squeeze_seconds := 0.5
 
+@export_group("拥堵避让")
+## 同一辆可见购物车持续停留在此范围内，才累计僵持时间。
+@export_range(1.0, 400.0, 1.0, "or_greater", "suffix:px") var crowd_radius := 120.0
+## 持续靠近且没有拿货、换货或交锋多少秒后，选择压分或驶离。
+@export_range(0.2, 10.0, 0.1, "or_greater", "suffix:s") var crowd_delay := 2.0
+## 要与原来那组车拉开的距离，实际使用值至少为拥堵判定半径。
+@export_range(1.0, 500.0, 1.0, "or_greater", "suffix:px") var crowd_clearance := 160.0
+
+@export_group("串车决策")
+## 在安全状态下整理多车厢物资的最小冷却间隔（秒）。
+@export_range(0.1, 10.0, 0.1, "or_greater", "suffix:s") var reorganize_interval := 0.5
+
 # 旧场景保存的远距离速度覆盖值迁移到共享的巡航参数。
 var sprint_speed: float:
 	get: return cruise_speed
@@ -85,6 +98,9 @@ var best_score: float
 var throw_held_seconds := 0.0
 var pending_ammo: ItemData
 var countering := false
+var pressing_score := false
+var _best_pressure := false
+var crowd := Crowd.new()
 var raid_reach := 0.0
 var raid_by_throw := false
 var navigation: Navigation
@@ -94,8 +110,7 @@ var routed_goal := Vector2.INF
 var route_key: Variant
 var drive_time := 0.0
 var stalled_time := 0.0
-var progress := 0.0
-var previous_position: Vector2
+var progress_origin := Vector2.INF
 var previous_heading := Vector2.ZERO
 var failed_routes := 0
 var retry_goal: Vector2
@@ -107,6 +122,7 @@ var _visible_throwers: Dictionary[int, bool] = {}
 var _incoming_thrower: MarketCharacter
 var ram_rng := RandomNumberGenerator.new()
 var _weight_estimates: Dictionary[int, WeightEstimate] = {}
+var _reorganize_cooldown := 0.0
 
 
 class ThrowAim:
@@ -138,22 +154,33 @@ func _ready() -> void:
 
 
 func _on_inventory_changed() -> void:
-	if action == Action.AIM_THROW and pending_ammo not in cart.held_items:
+	crowd.reset_observation()
+	if action == Action.AIM_THROW and pending_ammo not in cart.all_held_items():
 		set_action(Action.WAIT)
 		decision_left = 0.0
 	else:
 		refresh_caption()
 
 
-func set_action(next: Action, next_target: Node2D = null, counter := false) -> void:
+func set_action(next: Action, next_target: Node2D = null, counter := false, pressure := false) -> void:
 	if next != action or next_target != target:
 		travel_charge = 0.0
 		travel_boost_used = false
 		reset_route()
 	if action == Action.AIM_THROW and next != action:
+		if next != Action.THROW:
+			crowd.opponent = null
 		cart.sfx.set_charge(Sound.Cue.THROW_CHARGE, false)
+	if action == Action.DASH and next != action:
+		crowd.opponent = null
 	if next != Action.AIM_THROW:
 		pending_ammo = null
+	if next == Action.STUN or next == Action.DONE:
+		crowd.reset_observation()
+		crowd.opponent = null
+	if next != Action.DISPERSE:
+		crowd.leaving.clear()
+	pressing_score = pressure
 	action = next
 	target = next_target
 	countering = counter
@@ -173,14 +200,22 @@ func refresh_caption() -> void:
 		Action.DASH: verb = "反击（冲撞）" if countering else "冲撞"
 		Action.AIM_THROW: verb = "反击（投掷蓄力）" if countering else "投掷蓄力"
 		Action.THROW: verb = "反击（投掷）" if countering else "投掷"
+		Action.DISPERSE: verb = "避开拥堵"
 		Action.STUN: verb = "眩晕"
 		Action.RETREAT: verb = "护货避让" if is_instance_valid(target) else "拉开距离"
 		Action.PATROL: verb = "巡场找货" if cart.used_slots() < cart.slot_limit else "护货巡场"
+		Action.ATTACH_CART: verb = "接车"
+		Action.CHASE_TRAILER: verb = "切副车"
 		Action.DONE: verb = "结束"
+	if pressing_score:
+		match action:
+			Action.DASH: verb = "压分冲撞"
+			Action.AIM_THROW: verb = "压分投掷蓄力"
+			Action.THROW: verb = "压分投掷"
 	if recovery_left > 0 and active:
 		verb += "（保护）"
 	var counts := {}
-	for product in cart.held_items:
+	for product in cart.all_held_items():
 		counts[product.item_name] = counts.get(product.item_name, 0) + 1
 	var rows := PackedStringArray()
 	var row := PackedStringArray()
@@ -203,8 +238,10 @@ func _physics_process(delta: float) -> void:
 	super(delta)
 	drive_time += delta
 	cooldown = maxf(0, cooldown - delta)
+	_reorganize_cooldown = maxf(0.0, _reorganize_cooldown - delta)
 	if action == Action.STUN:
 		return
+	crowd.sample(self)
 	if action == Action.AIM_THROW:
 		advance_throw(delta)
 		return
@@ -218,12 +255,16 @@ func _physics_process(delta: float) -> void:
 		lock_left -= delta
 		drive_towards(retreat_point, cruise_speed, WAYPOINT_RADIUS, delta)
 		var safe := is_instance_valid(target) and global_position.distance_to(target.global_position) > guard_distance() + 48.0
-		if safe or global_position.distance_to(retreat_point) < WAYPOINT_RADIUS or (not navigation and lock_left <= 0):
+		if safe or global_position.distance_to(retreat_point) < WAYPOINT_RADIUS or (lock_left <= 0 and (
+				not navigation or (not crowd.stalled.is_empty() and not traffic.in_lane_encounter()))):
 			set_action(Action.WAIT)
 			decision_left = 0
 		return
 	decision_left -= delta
-	if decision_left <= 0 or (action in [Action.PICK, Action.SWAP] and (not is_instance_valid(target) or not valid_item(target))):
+	if (decision_left <= 0
+			or (action in [Action.PICK, Action.SWAP] and (not is_instance_valid(target) or not valid_item(target)))
+			or (action == Action.ATTACH_CART and (not is_instance_valid(target) or not valid_attachable_cart(target)))
+			or (action == Action.CHASE_TRAILER and (not is_instance_valid(target) or not valid_rival_trailer(target)))):
 		decide()
 		decision_left = DECISION_INTERVAL
 	if action in [Action.DASH, Action.AIM_THROW, Action.THROW, Action.RETREAT]:
@@ -235,10 +276,45 @@ func _physics_process(delta: float) -> void:
 			decision_left = 0
 		else:
 			drive_towards(target.global_position, cruise_speed, cart.pickup_radius, delta)
+	elif action == Action.ATTACH_CART and is_instance_valid(target):
+		var candidate := target as MarketCart
+		if not valid_attachable_cart(candidate):
+			set_action(Action.WAIT)
+			decision_left = 0
+		else:
+			var in_reach := global_position.distance_to(candidate.global_position) <= cart.pickup_radius
+			if in_reach and (not navigation or navigation.clear_segment(global_position, candidate.global_position, false)) and cart_train.try_attach_cart(candidate):
+				set_action(Action.WAIT)
+				decision_left = 0
+			else:
+				drive_towards(candidate.global_position, cruise_speed, cart.pickup_radius, delta)
+	elif action == Action.CHASE_TRAILER and is_instance_valid(target):
+		var trailer := target as MarketCart
+		if not valid_rival_trailer(trailer):
+			set_action(Action.WAIT)
+			decision_left = 0
+		elif (cooldown <= 0.0 and global_position.distance_to(trailer.global_position) <= dash_distance
+				and (not navigation or navigation.clear_segment(global_position, trailer.global_position))
+				and can_break_trailer_by_ram(trailer)):
+			begin_dash(global_position.direction_to(trailer.global_position), trailer.owner_character, countering, _best_pressure)
+		else:
+			drive_towards(trailer.global_position, cruise_speed, 0.0, delta)
 	elif action == Action.CHASE and is_instance_valid(target):
 		drive_towards(target.global_position, cruise_speed, 0.0, delta)
 	elif action in [Action.HUNT, Action.SHADOW] and is_instance_valid(target):
 		follow_raid_target(target as MarketCharacter, delta)
+	elif action == Action.DISPERSE:
+		lock_left -= delta
+		if Crowd.clear_of(crowd.leaving, global_position, dispersal_distance()):
+			set_action(Action.WAIT)
+			decision_left = 0.0
+		elif lock_left <= 0.0:
+			make_space(null, true)
+		elif global_position.distance_to(retreat_point) >= WAYPOINT_RADIUS:
+			drive_towards(retreat_point, cruise_speed, WAYPOINT_RADIUS, delta)
+		else:
+			drive_velocity(Vector2.ZERO, delta)
+			lock_left = minf(lock_left, DECISION_INTERVAL)
 	elif action == Action.PATROL:
 		patrol_time_left -= delta
 		if (not navigation and patrol_time_left <= 0) or global_position.distance_to(patrol_point) < WAYPOINT_RADIUS:
@@ -253,7 +329,7 @@ func reset_route() -> void:
 	routed_goal = Vector2.INF
 	route_key = null
 	stalled_time = 0.0
-	progress = 0.0
+	progress_origin = Vector2.INF
 	previous_heading = Vector2.ZERO
 	failed_routes = 0
 	backoff_left = 0.0
@@ -264,6 +340,10 @@ func abandon_route() -> void:
 		if ignored_until[key] <= drive_time:
 			ignored_until.erase(key)
 	ignored_until[route_key] = drive_time + failed_goal_delay
+	if action == Action.DISPERSE:
+		reset_route()
+		lock_left = 0.0
+		return
 	set_action(Action.WAIT)
 	decision_left = 0.0
 
@@ -292,32 +372,36 @@ func start_backoff() -> void:
 
 func drive_towards(point: Vector2, travel_speed: float, arrival_radius: float, delta: float) -> void:
 	var key: Variant = navigation.cell(point) if navigation else Vector2i(point.round())
-	if action in [Action.PICK, Action.SWAP, Action.CHASE, Action.HUNT, Action.SHADOW] and is_instance_valid(target):
+	if action in [Action.PICK, Action.SWAP, Action.CHASE, Action.HUNT, Action.SHADOW, Action.ATTACH_CART, Action.CHASE_TRAILER] and is_instance_valid(target):
 		key = target.get_instance_id()
 	if not is_same(route_key, key):
 		reset_route()
 		route_key = key
 
-	if not previous_heading.is_zero_approx():
-		progress += (global_position - previous_position).dot(previous_heading)
-		stalled_time += delta
-		if stalled_time >= stall_window:
-			# 退让后重新开回同一堵点不算前进。用第一次受阻时的目的地作固定参照。
-			var stalled := progress < minimum_progress
-			if failed_routes > 0:
-				stalled = stalled or route_distance(global_position, retry_goal, arrival_radius) > retry_distance - minimum_progress
-			if stalled:
-				failed_routes += 1
-				if failed_routes >= 2:
-					abandon_route()
-					return
-				retry_goal = point
-				retry_distance = route_distance(global_position, point, arrival_radius)
-				start_backoff()
-			else:
-				failed_routes = 0
-			stalled_time = 0.0
-			progress = 0.0
+	if not progress_origin.is_finite():
+		progress_origin = global_position
+	stalled_time += delta
+	if stalled_time >= stall_window:
+		# 统一使用同一目的地比较路程：沿前车横移并不等于接近目的地。
+		var remaining := route_distance(global_position, point, arrival_radius)
+		var advanced := route_distance(progress_origin, point, arrival_radius) - remaining
+		var stalled := remaining > WAYPOINT_RADIUS and advanced < minimum_progress
+		if failed_routes > 0:
+			stalled = stalled or route_distance(global_position, retry_goal, arrival_radius) > retry_distance - minimum_progress
+		if stalled and not traffic.in_lane_encounter():
+			traffic.release_pass()
+			failed_routes += 1
+			if failed_routes >= 2:
+				abandon_route()
+				return
+			retry_goal = point
+			retry_distance = remaining
+			_try_jettison_empty_trailer()
+			start_backoff()
+		else:
+			failed_routes = 0
+		stalled_time = 0.0
+		progress_origin = global_position
 	if backoff_left > 0:
 		backoff_left -= delta
 		steer(backoff_point, approach_speed, 0.0, delta, true)
@@ -342,7 +426,6 @@ func drive_towards(point: Vector2, travel_speed: float, arrival_radius: float, d
 		reach = 0.0
 		if not corner and global_position.distance_to(next) < WAYPOINT_RADIUS:
 			waypoints.clear()
-	previous_position = global_position
 	previous_heading = global_position.direction_to(next)
 	if traffic.guide(self, next, travel_speed, reach, delta):
 		return
@@ -360,7 +443,7 @@ func steer(point: Vector2, travel_speed: float, arrival_radius: float, delta: fl
 	var safe_speed := sqrt(fine_speed * fine_speed + 2.0 * acceleration * braking_distance)
 	var speed_limit := minf(cruise_speed, speed_at_current_load(travel_speed))
 	var heading := offset.normalized()
-	if allow_boost and action in [Action.PICK, Action.SWAP, Action.HUNT] and not travel_boost_used and backoff_left <= 0:
+	if allow_boost and action in [Action.PICK, Action.SWAP, Action.HUNT, Action.ATTACH_CART, Action.CHASE_TRAILER] and not travel_boost_used and backoff_left <= 0:
 		var boosted_velocity := linear_velocity + heading * speed_at_current_load(launch_speed)
 		var aligned := linear_velocity.dot(heading) > 0.9 * linear_velocity.length()
 		var stop := global_position + boosted_velocity * boosted_velocity.length() / (2.0 * acceleration)
@@ -391,6 +474,19 @@ func _resume_after_stun() -> void:
 
 func valid_item(item: Node2D) -> bool:
 	return is_instance_valid(item) and item is Item and not item.is_queued_for_deletion() and not item.in_flight
+
+
+func valid_attachable_cart(node: Node2D) -> bool:
+	if not is_instance_valid(node) or not (node is MarketCart) or not cart_train or not cart_train.can_attach_more_carts():
+		return false
+	return (node as MarketCart).can_attach_for(self)
+
+
+func valid_rival_trailer(node: Node2D) -> bool:
+	if not is_instance_valid(node) or not (node is MarketCart):
+		return false
+	var trailer := node as MarketCart
+	return trailer.is_attached() and is_instance_valid(trailer.owner_character) and trailer.owner_character != self and not trailer.owner_character.freeze
 
 
 func pending_pickup(item: Item) -> bool:
@@ -494,23 +590,33 @@ func conflict_ahead() -> MarketCharacter:
 	return null
 
 
-func nearest_rival_distance(point: Vector2) -> float:
+func nearest_rival_distance(point: Vector2, lookahead := 0.0) -> float:
 	var nearest := INF
 	for rival in rivals:
 		if rival != self and not rival.freeze:
-			nearest = minf(nearest, point.distance_to(rival.global_position))
+			nearest = minf(nearest, point.distance_to(rival.global_position + rival.linear_velocity * lookahead))
+			if rival.cart_train:
+				for sub_cart in rival.cart_train.sub_carts:
+					if is_instance_valid(sub_cart):
+						nearest = minf(nearest, point.distance_to(sub_cart.global_position + sub_cart.linear_velocity * lookahead))
 	return nearest
 
 
-func make_space(threat: MarketCharacter = null) -> void:
+func dispersal_distance() -> float:
+	return maxf(crowd_radius, crowd_clearance)
+
+
+func make_space(threat: MarketCharacter = null, separate := false) -> void:
 	var initial_gap := nearest_rival_distance(global_position)
-	if not threat and initial_gap >= PERSONAL_SPACE:
+	if not separate and not threat and initial_gap >= PERSONAL_SPACE:
 		return
 	var best_gap := initial_gap
 	var escape_length := 0.0
 	retreat_point = global_position
+	var offset := maxi(0, rivals.find(self)) if separate else 0
+	var radius := dispersal_distance() + PERSONAL_SPACE if separate else RETREAT_DISTANCE
 	for index in 12:
-		var point := global_position + Vector2.RIGHT.rotated(index * TAU / 12.0) * RETREAT_DISTANCE
+		var point := global_position + Vector2.RIGHT.rotated((index + offset) * TAU / 12.0) * radius
 		if cart.ground_bounds.has_area():
 			point = point.clamp(cart.ground_bounds.position, cart.ground_bounds.end)
 		# Check the first steps too, so a shopper boxed against a wall can leave sideways.
@@ -520,7 +626,7 @@ func make_space(threat: MarketCharacter = null) -> void:
 			if gained_distance <= 0.0:
 				continue
 			gap += gained_distance
-		if gap <= best_gap or (navigation and ignored_until.get(navigation.cell(point), 0.0) > drive_time):
+		if gap <= initial_gap or (not separate and gap <= best_gap) or (navigation and ignored_until.get(navigation.cell(point), 0.0) > drive_time):
 			continue
 		var first_step := point
 		var length := global_position.distance_to(point)
@@ -530,39 +636,55 @@ func make_space(threat: MarketCharacter = null) -> void:
 				continue
 			first_step = escape[0]
 			length = Navigation.path_length(global_position, escape)
-		if nearest_rival_distance(global_position.move_toward(first_step, RETREAT_DISTANCE * 0.25)) >= minf(initial_gap, 27.0):
+		var first := global_position.move_toward(first_step, RETREAT_DISTANCE * 0.25)
+		if separate:
+			gap += nearest_rival_distance(first, Traffic.LOOKAHEAD)
+		if gap > best_gap and nearest_rival_distance(first) >= minf(initial_gap, 27.0):
 			best_gap = gap
 			retreat_point = point
 			escape_length = length
 	if retreat_point != global_position:
+		if threat and not separate and effective_cruise_speed() < cruise_speed * 0.85:
+			_try_jettison_empty_trailer()
 		lock_left = escape_length / minf(speed_at_current_load(cruise_speed), REFERENCE_SPEED) + 0.2
-		set_action(Action.RETREAT, threat)
+		set_action(Action.DISPERSE if separate else Action.RETREAT, threat)
+	elif separate:
+		# 靠墙时等到下一次决策再探路，继续遵守单车道让行权。
+		lock_left = DECISION_INTERVAL
+		set_action(Action.DISPERSE)
 
 
 func next_patrol_point() -> bool:
-	# Stagger the seven routes and alternate direction so the shoppers can meet again.
+	# 内外双环共 16 个交错巡逻点，按座位与步进错开并优先挑选远离所有对手及其副车的空旷区域。
 	var seat := maxi(0, rivals.find(self))
 	var stride := 1 if seat % 2 == 0 else -1
 	var bounds := cart.ground_bounds
+	var safe_bounds := bounds.grow(-16.0) if bounds.size.x > 48.0 and bounds.size.y > 48.0 else bounds
 	var best_clearance := -INF
 	var leg_length := 0.0
-	for step in 8:
+	var desired_gap := maxf(CONTEST_RADIUS * 1.8, dispersal_distance() * 1.4)
+	var nearby := nearest_rival_distance(global_position) < desired_gap
+	for step in 16:
+		var ring := (step + seat + patrol_leg) % 2
 		var sector := posmod(seat + (patrol_leg + step) * stride, 8)
-		var point := bounds.get_center() + Vector2.RIGHT.rotated(TAU * sector / 8.0) * bounds.size * 0.38
-		if global_position.distance_to(point) < WAYPOINT_RADIUS:
+		var angle := TAU * (sector + (0.5 if ring == 1 else 0.0)) / 8.0
+		var scale := 0.42 if ring == 0 else 0.24
+		var point := (bounds.get_center() + Vector2.RIGHT.rotated(angle) * bounds.size * scale).clamp(safe_bounds.position, safe_bounds.end)
+		if global_position.distance_to(point) < WAYPOINT_RADIUS * 4.0:
 			continue
 		if navigation and ignored_until.get(navigation.cell(point), 0.0) > drive_time:
 			continue
-		# Prefer the next sector on this shopper's route whenever the destination is clear.
-		var clearance := minf(nearest_rival_distance(point), CONTEST_RADIUS)
+		var clearance := minf(nearest_rival_distance(point), desired_gap)
+		var path := navigation.path(global_position, point) if navigation else PackedVector2Array([point])
+		if path.is_empty():
+			continue
+		if nearby:
+			clearance += minf(nearest_rival_distance(global_position.move_toward(path[0], PERSONAL_SPACE), Traffic.LOOKAHEAD), dispersal_distance())
 		if clearance > best_clearance:
-			var length := route_distance(global_position, point)
-			if is_inf(length):
-				continue
 			best_clearance = clearance
 			patrol_point = point
-			leg_length = length
-			if clearance >= CONTEST_RADIUS:
+			leg_length = Navigation.path_length(global_position, path)
+			if not nearby and clearance >= desired_gap:
 				break
 	patrol_leg += 1
 	if best_clearance == -INF:
@@ -587,9 +709,15 @@ func decide() -> void:
 	best_action = Action.WAIT
 	best_target = null
 	best_score = 0.0
+	_best_pressure = false
+	var all_goods := cart.all_held_items()
 	var threat: MarketCharacter
-	if not cart.held_items.is_empty() and recovery_left <= 0:
+	if not all_goods.is_empty() and recovery_left <= 0:
 		threat = incoming_rival()
+	if not threat and _reorganize_cooldown <= 0.0 and _is_safe_to_reorganize():
+		if cart.reorganize_valuable_to_main():
+			_reorganize_cooldown = reorganize_interval
+			all_goods = cart.all_held_items()
 	if threat:
 		if preference.aggression > preference.guard_bias and cooldown <= 0 and threat.vulnerable():
 			consider_opponent(threat, true)
@@ -597,33 +725,62 @@ func decide() -> void:
 			make_space(threat)
 			if action == Action.RETREAT:
 				return
-	elif not cart.held_items.is_empty() and preference.guard_bias > preference.aggression:
-		var conflict := conflict_ahead()
-		if conflict:
-			make_space(conflict)
-			if action == Action.RETREAT:
-				return
 	var counter := best_action != Action.WAIT
 	if not counter:
-		var goods_rate := consider_goods()
-		if preference.aggression > 0 and vulnerable():
-			# 没有升级机会也能抢附近的货，但只有真正售罄且车未满才加缺货压力。
-			var scarce := goods_rate <= 0.0 and cart.used_slots() < cart.slot_limit and not cart.items_parent.get_children().any(valid_item)
+		var duel := crowd.nearby_duel(self)
+		var avoid := crowd.leaving
+		var partner: MarketCharacter
+		if duel.has(self):
+			partner = duel[1] if duel[0] == self else duel[0]
+		elif not duel.is_empty():
+			avoid = duel
+		var goods_rate := consider_goods(avoid)
+		consider_carts(avoid)
+		if not avoid.is_empty():
+			if best_action == Action.WAIT and (action == Action.DISPERSE or not traffic.in_lane_encounter()) and not Crowd.clear_of(avoid, global_position, dispersal_distance()):
+				_disperse(avoid)
+				return
+		elif preference.aggression > 0 and vulnerable():
+			var scarce := goods_rate <= 0.0 and not cart.items_parent.get_children().any(valid_item)
+			if scarce and cart_train and not cart_train.sub_carts.is_empty():
+				var tail := cart_train.sub_carts[-1]
+				if is_instance_valid(tail) and tail.held_items.is_empty() and cart.used_slots() <= cart.slot_limit - tail.slot_limit():
+					_try_jettison_empty_trailer()
 			var opponents: Array[MarketCharacter] = []
 			for rival in rivals:
-				if rival != self and rival.vulnerable() and not rival.cart.held_items.is_empty():
+				if partner and rival != partner:
+					continue
+				if rival == self or rival.freeze:
+					continue
+				var has_loaded_trailer := rival.cart_train != null and rival.cart_train.train_savings_cents() > 0
+				if cooldown <= 0 and rival.cart_train and not rival.cart_train.sub_carts.is_empty():
+					consider_rival_trailers(rival, goods_rate, scarce)
+				var has_head_loot := rival.vulnerable() and not rival.cart.held_items.is_empty()
+				if has_head_loot or has_loaded_trailer:
 					opponents.append(rival)
-					if cooldown <= 0:
-						consider_opponent(rival, false, goods_rate, scarce)
-			if scarce and preference.scarcity_pressure > 0 and best_action == Action.WAIT:
+				if has_head_loot and cooldown <= 0:
+					consider_opponent(rival, false, goods_rate, scarce)
+			if scarce and not partner and preference.scarcity_pressure > 0 and best_action == Action.WAIT and crowd.stalled.is_empty():
 				for rival in opponents:
 					consider_raid(rival)
+		if best_action == Action.WAIT and not crowd.stalled.is_empty() and not traffic.in_lane_encounter():
+			_disperse(crowd.stalled)
+			return
+		if best_action == Action.WAIT and not all_goods.is_empty() and preference.guard_bias > preference.aggression:
+			var conflict := conflict_ahead()
+			if conflict:
+				make_space(conflict)
+				if action == Action.RETREAT:
+					return
 	if best_action == Action.CHASE and global_position.distance_to(best_target.global_position) <= dash_distance and (not navigation or navigation.clear_segment(global_position, best_target.global_position)):
-		begin_dash(global_position.direction_to(best_target.global_position), best_target, counter)
+		begin_dash(global_position.direction_to(best_target.global_position), best_target, counter, _best_pressure)
+	elif best_action == Action.CHASE_TRAILER and valid_rival_trailer(best_target) and global_position.distance_to(best_target.global_position) <= dash_distance and (not navigation or navigation.clear_segment(global_position, best_target.global_position)) and can_break_trailer_by_ram(best_target as MarketCart):
+		begin_dash(global_position.direction_to(best_target.global_position), (best_target as MarketCart).owner_character, counter, _best_pressure)
 	elif best_action == Action.THROW:
 		throw_held_seconds = 0.0
-		pending_ammo = cart.held_items.back()
-		set_action(Action.AIM_THROW, best_target, counter)
+		pending_ammo = all_goods.back()
+		crowd.announce(best_target, cart.throw_rules.hold_seconds + cart.throw_rules.charge_seconds + DECISION_INTERVAL)
+		set_action(Action.AIM_THROW, best_target, counter, _best_pressure)
 	elif best_action != Action.WAIT:
 		set_action(best_action, best_target)
 	elif action != Action.PATROL:
@@ -631,13 +788,33 @@ func decide() -> void:
 		make_space()
 		if action == Action.WAIT and cart.ground_bounds.has_area() and next_patrol_point():
 			set_action(Action.PATROL)
-	elif not cart.held_items.is_empty() and preference.guard_bias > preference.aggression:
+	elif not all_goods.is_empty() and traffic.mode == Traffic.Mode.CLEAR:
+		# 所有带货性格在游场时都按车链长度保持安全社交间距，避免多车并排擦肩扎堆（单车道会车让行期除外）。
+		var sub_count := cart_train.sub_carts.size() if cart_train else 0
+		var patrol_space := PERSONAL_SPACE + 18.0 * float(sub_count)
+		var here_gap := nearest_rival_distance(global_position)
 		var ahead := global_position.move_toward(patrol_point, PERSONAL_SPACE)
-		if nearest_rival_distance(ahead) < 35.0:
+		var ahead_gap := nearest_rival_distance(ahead, Traffic.LOOKAHEAD)
+		if here_gap < patrol_space * 0.85:
 			make_space()
+			if action == Action.PATROL and cart.ground_bounds.has_area():
+				next_patrol_point()
+		elif ahead_gap < patrol_space and cart.ground_bounds.has_area():
+			next_patrol_point()
 
 
-func consider_goods() -> float:
+func _disperse(neighbours: Array[MarketCharacter]) -> void:
+	var replan := action != Action.DISPERSE
+	for car in neighbours:
+		if not crowd.leaving.has(car):
+			crowd.leaving.append(car)
+			replan = true
+	if replan:
+		traffic.release_pass()
+		make_space(null, true)
+
+
+func consider_goods(avoid: Array[MarketCharacter] = []) -> float:
 	var best_rate := 0.0
 	var cargo_value := clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
 	# 同一轮决策中，地上同款商品的换货组合相同。
@@ -648,7 +825,8 @@ func consider_goods() -> float:
 		if ignored_until.get(item.get_instance_id(), 0.0) > drive_time:
 			continue
 		if not offers.has(item.data):
-			offers[item.data] = Interaction.Grid.offer(cart.held_items, cart.item_rects, item.data)
+			var chosen := cart.best_offer(item.data)
+			offers[item.data] = chosen.offer if not chosen.is_empty() else null
 		var offer := offers[item.data]
 		if not offer or offer.gain <= 0:
 			continue
@@ -657,10 +835,12 @@ func consider_goods() -> float:
 		if is_inf(travel):
 			continue
 		var distance := travel + minf(cart.pickup_radius, global_position.distance_to(item.global_position))
+		if distance > cart.pickup_radius and not Crowd.clear_of(avoid, item.global_position, crowd_radius):
+			continue
 		var near := 1.0 / (1.0 + distance / REFERENCE_SPEED)
 		var rate := offer.gain / (DECISION_INTERVAL + travel / speed_at_current_load(cruise_speed))
 		var value := rate / (rate + 100.0)
-		var crowd := 0
+		var nearby_carts := 0
 		var fighting := false
 		var rival_in_reach := false
 		for rival in rivals:
@@ -671,19 +851,21 @@ func consider_goods() -> float:
 			if nearby and navigation:
 				nearby = route_distance(rival.global_position, item.global_position, rival.cart.pickup_radius) <= CONTEST_RADIUS - rival.cart.pickup_radius
 			if nearby:
-				crowd += 1
+				nearby_carts += 1
 				rival_in_reach = rival_in_reach or (rival.stun_left <= 0.0 and rival_distance <= rival.cart.pickup_radius)
 				fighting = fighting or recently_fighting(rival)
-		# 靠近自己的散货优先抢。赶到时别人早已能拾取且现场正在混战，则放弃这件货。
-		if rival_in_reach and fighting and crowd >= 2 and travel > speed_at_current_load(cruise_speed) * DECISION_INTERVAL:
+		# 靠近自己的散货优先抢。赶到时别人早已能拾取且现场正在混战，或已有 3 车扎堆，则放弃这件货避免演变为大混战。
+		if distance > cart.pickup_radius and nearby_carts >= 3:
+			continue
+		if rival_in_reach and fighting and nearby_carts >= 2 and travel > speed_at_current_load(cruise_speed) * DECISION_INTERVAL:
 			continue
 		best_rate = maxf(best_rate, rate)
-		var score := lerpf(near, value, preference.value_bias) + 0.5 * preference.crowd_bias * minf(crowd / 3.0, 1.0)
+		var score := lerpf(near, value, preference.value_bias) + 0.5 * preference.crowd_bias * minf(nearby_carts / 3.0, 1.0)
 		if distance <= cart.pickup_radius:
 			score += 0.6
 		else:
 			var exposure := clampf((distance - cart.pickup_radius) / CONTEST_RADIUS, 0.0, 1.0)
-			var risk := maxi(0, crowd - 1) * (0.6 - 0.2 * preference.crowd_bias)
+			var risk := maxi(0, nearby_carts - 1) * (0.6 - 0.2 * preference.crowd_bias)
 			if fighting:
 				risk += 0.4 + preference.guard_bias * cargo_value
 			# 人多会影响相对吸引力，最后一件可拿的货仍然可以争抢。
@@ -694,11 +876,12 @@ func consider_goods() -> float:
 
 ## 针对一辆对手车实时计算；件数衡量缺货程度，空格衡量还能带走多少，车重优势和已持有的收益影响风险。
 func attack_desire(rival: MarketCharacter, sold_out: bool, by_ram := false) -> float:
-	var mine := cart.held_items.size()
+	var mine := cart.all_held_items().size()
 	var theirs := rival.cart.held_items.size()
 	var stock_gap := float(theirs - mine) / maxi(1, theirs + mine)
-	var other_mass := estimated_ram_weight(rival) if by_ram else rival.mass
-	var weight_edge := (mass - other_mass) / maxf(mass, other_mass)
+	var own_weight := total_train_weight()
+	var other_mass := estimated_ram_weight(rival) if by_ram else rival.total_train_weight()
+	var weight_edge := (own_weight - other_mass) / maxf(own_weight, other_mass)
 	var at_risk := preference.guard_bias * clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
 	var incentive := 1.0 + 0.15 * stock_gap + 0.35 * weight_edge - 0.2 * at_risk
 	if sold_out:
@@ -709,8 +892,9 @@ func attack_desire(rival: MarketCharacter, sold_out: bool, by_ram := false) -> f
 
 
 func estimated_ram_weight(rival: MarketCharacter) -> float:
+	var rival_weight := rival.total_train_weight()
 	if preference.ram_weight_error <= 0.0:
-		return rival.mass
+		return rival_weight
 	var id := rival.get_instance_id()
 	var estimate: WeightEstimate = _weight_estimates.get(id)
 	var pursuing := target == rival and (action in [Action.CHASE, Action.DASH] or (action == Action.HUNT and not raid_by_throw))
@@ -718,7 +902,7 @@ func estimated_ram_weight(rival: MarketCharacter) -> float:
 		return estimate.weight
 	estimate = WeightEstimate.new()
 	var error := ram_rng.randf_range(-preference.ram_weight_error, preference.ram_weight_error)
-	estimate.weight = rival.mass * (1.0 + error)
+	estimate.weight = rival_weight * (1.0 + error)
 	estimate.expires_at = drive_time + attack_cooldown
 	_weight_estimates[id] = estimate
 	return estimate.weight
@@ -746,11 +930,12 @@ func can_raid_by_ram(rival: MarketCharacter) -> bool:
 	if own_approach <= 0.0:
 		return false
 	own_approach /= 1.0 + preference.ram_margin
+	var own_weight := total_train_weight()
 	var other_mass := estimated_ram_weight(rival)
-	if not ram_rules.leads(mass, other_mass, own_approach, other_approach):
+	if not ram_rules.leads(own_weight, other_mass, own_approach, other_approach):
 		return false
 	var closing := own_approach + other_approach
-	var ratio := ram_rules.power_ratio(mass, other_mass, own_approach, other_approach)
+	var ratio := ram_rules.power_ratio(own_weight, other_mass, own_approach, other_approach)
 	return ram_rules.outcome(closing, ratio) == RamRules.Outcome.STUN and ram_rules.stun_duration(closing, ratio) > 0.0
 
 
@@ -762,11 +947,11 @@ func follow_raid_target(rival: MarketCharacter, delta: float) -> void:
 	var point := global_position
 	if action == Action.SHADOW and distance < raid_reach * 0.65:
 		point = rival.global_position + rival.global_position.direction_to(global_position) * raid_reach
-	elif action == Action.HUNT and raid_by_throw and cooldown <= 0 and not cart.held_items.is_empty():
+	elif action == Action.HUNT and raid_by_throw and cooldown <= 0 and not cart.all_held_items().is_empty():
 		# 已经接近却还没有合适的出手角度，移动到能在抛物线中点命中的位置。
 		var rules := cart.throw_rules
 		var center := rival.global_position + rival.linear_velocity * (0.5 * rules.flight_seconds)
-		point = center + center.direction_to(global_position) * (0.5 * full_throw_reach(cart.held_items.back()))
+		point = center + center.direction_to(global_position) * (0.5 * full_throw_reach(cart.all_held_items().back()))
 	if global_position.distance_to(point) > WAYPOINT_RADIUS and (not navigation or navigation.clear_segment(global_position, point)):
 		drive_towards(point, approach_speed, 0.0, delta)
 	else:
@@ -814,22 +999,39 @@ func throw_score(rival: MarketCharacter, ammo: ItemData, velocity: Vector2, dist
 	return preference.throw_bias * (benefit - cost)
 
 
-# 没有可达且能增值的地货时，才考虑到远处抢货或等散货。
+# 没有可达且能增值的地货时，才考虑到远处抢货、截断带货副车或等散货。
+func _rivals_near(point: Vector2, ignore: MarketCharacter = null) -> int:
+	var count := 0
+	for other in rivals:
+		if other == self or other == ignore or other.freeze:
+			continue
+		if other.global_position.distance_squared_to(point) <= CONTEST_RADIUS * CONTEST_RADIUS:
+			count += 1
+	return count
+
+
 func consider_raid(rival: MarketCharacter) -> void:
 	if ignored_until.get(rival.get_instance_id(), 0.0) > drive_time or (preference.ram_bias <= 0 and preference.throw_bias <= 0):
+		return
+	# 目标身边已有 2 辆以上其他车辆时，不再从远处赶去凑成 4 车以上大扎堆。
+	if global_position.distance_to(rival.global_position) > dash_distance and _rivals_near(rival.global_position, rival) >= 2:
+		return
+	var contest := assess_contest(rival)
+	_consider_trailer_raid(rival, contest)
+	if not rival.vulnerable() or rival.cart.held_items.is_empty():
 		return
 	var road := route_distance(global_position, rival.global_position, cart.pickup_radius)
 	if is_inf(road):
 		return
-	var contest := assess_contest(rival)
 	var share := 1.0 / contest.collectors
 	var prize := Loot.net_gain(cart, rival.cart, false, share)
 	var opportunity := 0.0
 	var by_throw := false
 	if prize > 0 and can_raid_by_ram(rival):
 		opportunity = ram_score(rival, dash_distance * 0.7, prize)
-	if preference.throw_bias > 0 and not cart.held_items.is_empty():
-		var ammo: ItemData = cart.held_items.back()
+	var all_goods := cart.all_held_items()
+	if preference.throw_bias > 0 and not all_goods.is_empty():
+		var ammo: ItemData = all_goods.back()
 		var after_throw := Loot.net_gain(cart, rival.cart, true, share)
 		var velocity := cart.throw_velocity(ammo, global_position.direction_to(rival.global_position), 1.0)
 		if after_throw > 0 and cart.throw_rules.stun_seconds(ammo.weight, velocity - rival.linear_velocity) > 0:
@@ -838,7 +1040,7 @@ func consider_raid(rival: MarketCharacter) -> void:
 				opportunity = shot
 				by_throw = true
 				prize = after_throw
-	if prize == 0:
+	if prize <= 0.0:
 		return
 	var desire := attack_desire(rival, true, not by_throw and preference.ram_bias > 0.0)
 	var weight := contest.fight_weight
@@ -856,9 +1058,42 @@ func consider_raid(rival: MarketCharacter) -> void:
 		score *= 1.0 + opportunity
 	if consider(Action.SHADOW if shadow else Action.HUNT, rival, score):
 		raid_by_throw = by_throw
-		raid_reach = full_throw_reach(cart.held_items.back()) * 0.6 if by_throw else dash_distance * 0.7
+		raid_reach = full_throw_reach(all_goods.back()) * 0.6 if by_throw else dash_distance * 0.7
 		if shadow:
 			raid_reach = maxf(PERSONAL_SPACE * 1.5, dash_distance)
+
+
+func _consider_trailer_raid(rival: MarketCharacter, contest: RaidContest) -> void:
+	if not rival.cart_train or rival.cart_train.sub_carts.is_empty():
+		return
+	if preference.ram_bias <= 0.0 or preference.trailer_cut_bias <= 0.0:
+		return
+	var can_claim := cart_train != null and cart_train.can_attach_more_carts()
+	var sub_carts := rival.cart_train.sub_carts
+	for index in sub_carts.size():
+		var trailer := sub_carts[index]
+		if not valid_rival_trailer(trailer) or ignored_until.get(trailer.get_instance_id(), 0.0) > drive_time:
+			continue
+		var severed_cents := 0
+		for tail_idx in range(index, sub_carts.size()):
+			var piece := sub_carts[tail_idx]
+			if is_instance_valid(piece):
+				severed_cents += piece.savings_cents()
+		if severed_cents <= 0:
+			continue
+		var road := route_distance(global_position, trailer.global_position)
+		if is_inf(road):
+			continue
+		var prize := float(severed_cents) / float(contest.collectors) if can_claim else float(severed_cents) * maxf(0.35, preference.pressure_weight)
+		var seconds := DECISION_INTERVAL + road / maxf(effective_cruise_speed(), 40.0) + dash_seconds
+		var return_factor := raid_return_factor(prize, seconds)
+		var desire := attack_desire(rival, true, false)
+		var opportunity := preference.ram_bias * preference.trailer_cut_bias * (0.45 + 0.45 * minf(prize / 800.0, 2.0))
+		if opportunity * desire * contest.fight_weight * return_factor <= min_attack_score:
+			continue
+		var score := desire * (0.5 + 0.25 * minf(prize / 1000.0, 2.0)) * contest.fight_weight * return_factor * (1.0 + opportunity) / (1.0 + road / maxf(effective_cruise_speed(), 40.0))
+		if consider(Action.CHASE_TRAILER, trailer, score):
+			_best_pressure = not can_claim
 
 
 func consider_opponent(rival: MarketCharacter, defending := false, goods_rate := 0.0, scarce := false) -> void:
@@ -870,19 +1105,27 @@ func consider_opponent(rival: MarketCharacter, defending := false, goods_rate :=
 	var contest := RaidContest.new() if defending else assess_contest(rival)
 	var weight := contest.fight_weight
 	var collect_seconds := DECISION_INTERVAL + road / speed_at_current_load(cruise_speed)
+	var pressure := not defending and goods_rate <= 0.0 and rival in crowd.stalled and (
+		preference.aggression > preference.guard_bias and preference.pressure_weight > 0.0 and
+		rival.cart.savings_cents() >= cart.savings_cents() and rival.cart.savings_cents() > 0)
 	if distance <= ram_reach and can_raid_by_ram(rival):
 		var ram_road := route_distance(global_position, rival.global_position)
 		if ram_road <= ram_reach and ignored_until.get(rival.get_instance_id(), 0.0) <= drive_time:
 			var gain := 0.0 if defending else Loot.net_gain(cart, rival.cart, false, 1.0 / contest.collectors)
+			var ram_pressure := pressure and distance <= dash_distance and (not navigation or navigation.clear_segment(global_position, rival.global_position))
+			if ram_pressure:
+				gain += preference.pressure_weight * Loot.rival_loss(cart, rival.cart, false, 1.0)
 			if (defending and (not navigation or navigation.clear_segment(global_position, rival.global_position))) or (
 					not defending and worth_raiding(gain, collect_seconds + dash_seconds, weight, goods_rate)):
 				var score := ram_score(rival, ram_road, gain) * weight
 				if not defending:
 					score *= raid_return_factor(gain, collect_seconds + dash_seconds)
-				consider_attack(Action.CHASE, rival, score, attack_desire(rival, scarce, true))
-	if preference.throw_bias <= 0 or cart.held_items.is_empty():
+				if consider_attack(Action.CHASE, rival, score, attack_desire(rival, scarce, true)):
+					_best_pressure = ram_pressure
+	var all_goods := cart.all_held_items()
+	if preference.throw_bias <= 0 or all_goods.is_empty():
 		return
-	var ammo: ItemData = cart.held_items.back()
+	var ammo: ItemData = all_goods.back()
 	var aim := throw_solution(rival, ammo, 0.0)
 	if not aim:
 		return
@@ -894,13 +1137,16 @@ func consider_opponent(rival: MarketCharacter, defending := false, goods_rate :=
 	var factor := weight
 	if not defending:
 		gain = Loot.net_gain(cart, rival.cart, true, chance / contest.collectors)
+		if pressure:
+			gain += preference.pressure_weight * Loot.rival_loss(cart, rival.cart, true, chance)
 		var rules := cart.throw_rules
 		var seconds := collect_seconds + rules.hold_seconds + rules.charge_seconds * aim.charge + rules.flight_seconds
 		if not worth_raiding(gain, seconds, weight, goods_rate):
 			return
 		factor *= raid_return_factor(gain, seconds)
 	var score := throw_score(rival, ammo, velocity, distance, chance, gain) * factor
-	consider_attack(Action.THROW, rival, score, attack_desire(rival, scarce))
+	if consider_attack(Action.THROW, rival, score, attack_desire(rival, scarce)):
+		_best_pressure = pressure
 
 
 # 抢夺净收益与追车耗时、现有货物的风险比较。时间成本取每秒 1 元促销价值。
@@ -945,7 +1191,8 @@ func throw_solution(rival: MarketCharacter, ammo: ItemData, charge: float) -> Th
 
 func advance_throw(delta: float) -> void:
 	throw_held_seconds += delta
-	if is_instance_valid(target) and target is MarketCharacter and target.vulnerable() and pending_ammo in cart.held_items:
+	var all_goods := cart.all_held_items()
+	if is_instance_valid(target) and target is MarketCharacter and target.vulnerable() and pending_ammo in all_goods:
 		var rival := target as MarketCharacter
 		var rules := cart.throw_rules
 		if throw_held_seconds < rules.hold_seconds:
@@ -956,8 +1203,9 @@ func advance_throw(delta: float) -> void:
 		if aim:
 			if aim.charge > charge:
 				return
-			var index := cart.held_items.rfind(pending_ammo)
-			set_action(Action.THROW, rival, countering)
+			var index := all_goods.rfind(pending_ammo)
+			crowd.announce(rival, rules.flight_seconds + throw_action_seconds)
+			set_action(Action.THROW, rival, countering, pressing_score)
 			lock_left = throw_action_seconds
 			cooldown = attack_cooldown
 			cart.throw_at(index, aim.direction, charge)
@@ -966,13 +1214,222 @@ func advance_throw(delta: float) -> void:
 	decision_left = 0.0
 
 
-func consider_attack(candidate_action: Action, rival: MarketCharacter, base_score: float, desire: float) -> bool:
+func consider_attack(candidate_action: Action, candidate: Node2D, base_score: float, desire: float) -> bool:
 	var score := base_score * desire
-	return score > min_attack_score and consider(candidate_action, rival, score)
+	return score > min_attack_score and consider(candidate_action, candidate, score)
 
 
-func begin_dash(direction: Vector2, opponent: MarketCharacter = null, counter := false) -> void:
-	set_action(Action.DASH, opponent, counter)
+func begin_dash(direction: Vector2, opponent: MarketCharacter = null, counter := false, pressure := false) -> void:
+	crowd.announce(opponent, dash_seconds + DECISION_INTERVAL)
+	set_action(Action.DASH, opponent, counter, pressure)
 	launch(direction, 1.0)
 	lock_left = dash_seconds
 	cooldown = attack_cooldown
+
+
+func _is_safe_to_reorganize() -> bool:
+	if not active or freeze or stun_left > 0.0:
+		return false
+	if not cart_train or cart_train.sub_carts.is_empty():
+		return false
+	if action in [Action.DASH, Action.AIM_THROW, Action.THROW, Action.RETREAT, Action.DISPERSE]:
+		return false
+	if is_instance_valid(_incoming_thrower):
+		return false
+	var safe_radius := guard_distance()
+	for rival in rivals:
+		if rival == self or rival.freeze or rival.stun_left > 0.0:
+			continue
+		var dist := global_position.distance_to(rival.global_position)
+		if dist < PERSONAL_SPACE * 0.85:
+			return false
+		if dist < safe_radius and (approaching_cart(rival, self) or recently_fighting(rival)):
+			return false
+	return true
+
+
+func _try_jettison_empty_trailer() -> bool:
+	if not cart_train or cart_train.sub_carts.is_empty():
+		return false
+	var last_index := cart_train.sub_carts.size() - 1
+	var tail := cart_train.sub_carts[last_index]
+	if not is_instance_valid(tail) or not tail.held_items.is_empty():
+		return false
+	cart_train.detach_sub_carts_at(last_index)
+	return true
+
+
+func consider_carts(avoid: Array[MarketCharacter] = []) -> void:
+	if not cart_train or not cart_train.can_attach_more_carts():
+		return
+	var candidates := cart_train.available_ground_carts()
+	if candidates.is_empty():
+		return
+	var free_slots := cart.slot_limit - cart.used_slots()
+	var current_sub_count := cart_train.sub_carts.size()
+	var preferred_max := preference.effective_max_sub_carts(cart_train.max_sub_carts)
+	var greed := preference.effective_cart_greed()
+	var ground_goods_count := 0
+	var ground_goods_slots := 0
+	var unfit_high_value_cents := 0
+	if cart.items_parent:
+		for item: Item in cart.items_parent.get_children():
+			if not valid_item(item):
+				continue
+			if ignored_until.get(item.get_instance_id(), 0.0) > drive_time:
+				continue
+			if is_inf(route_distance(global_position, item.global_position, cart.pickup_radius)):
+				continue
+			if Interaction.Grid.with_item([], [], item.data, cart.grid_size).is_empty():
+				continue
+			ground_goods_count += 1
+			ground_goods_slots += item.data.slots
+			if not cart.can_fit(item.data):
+				unfit_high_value_cents = maxi(unfit_high_value_cents, item.data.savings_cents())
+	var current_speed_ratio := effective_cruise_speed() / maxf(cruise_speed, 1.0)
+	var current_weight := total_train_weight()
+	var base_weight := maxf(cart.empty_cart_weight, 0.1)
+	var own_cargo_value := clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
+
+	for candidate in candidates:
+		if not valid_attachable_cart(candidate):
+			continue
+		if ignored_until.get(candidate.get_instance_id(), 0.0) > drive_time:
+			continue
+		var travel := route_distance(global_position, candidate.global_position, cart.pickup_radius)
+		if is_inf(travel):
+			continue
+		var distance := travel + minf(cart.pickup_radius, global_position.distance_to(candidate.global_position))
+		if distance > cart.pickup_radius and not Crowd.clear_of(avoid, candidate.global_position, crowd_radius):
+			continue
+		var nearby_carts := 0
+		var fighting := false
+		var rival_in_reach := false
+		for rival in rivals:
+			if rival == self or rival.freeze:
+				continue
+			var rival_distance := rival.global_position.distance_to(candidate.global_position)
+			if rival_distance <= CONTEST_RADIUS:
+				nearby_carts += 1
+				rival_in_reach = rival_in_reach or (rival.stun_left <= 0.0 and rival_distance <= rival.cart.pickup_radius)
+				fighting = fighting or recently_fighting(rival)
+
+		var added_weight := candidate.empty_cart_weight * cart_train.trailer_weight_factor + candidate.cargo_weight()
+		var extra_after := maxf(0.0, current_weight + added_weight - base_weight) / base_weight
+		var ratio_after := maxf(min_load_speed_ratio, 1.0 / (1.0 + load_slowdown_factor * extra_after))
+		var speed_loss := maxf(0.0, current_speed_ratio - ratio_after)
+		var near := 1.0 / (1.0 + distance / REFERENCE_SPEED)
+		var cargo_cents := candidate.savings_cents()
+
+		if cargo_cents > 0:
+			if distance > cart.pickup_radius and (nearby_carts >= 3 or (rival_in_reach and nearby_carts >= 2 and travel > maxf(effective_cruise_speed(), 40.0) * DECISION_INTERVAL)):
+				continue
+			var travel_seconds := DECISION_INTERVAL + travel / maxf(effective_cruise_speed(), 40.0)
+			var rate := cargo_cents / travel_seconds
+			var value_score := rate / (rate + 120.0)
+			var score := lerpf(near, value_score, maxf(0.5, preference.value_bias)) * (0.95 + 0.35 * greed)
+			if current_sub_count >= preferred_max:
+				score *= 0.72
+			var risk := (float(current_sub_count) * (0.18 + 0.25 * preference.guard_bias)
+				+ speed_loss * (1.2 + preference.guard_bias)
+				+ maxi(0, nearby_carts - 1) * (0.35 - 0.12 * preference.crowd_bias))
+			if fighting:
+				risk += 0.35 + preference.guard_bias * own_cargo_value
+			score /= (1.0 + maxf(0.0, risk))
+			if distance <= cart.pickup_radius:
+				score += 0.55
+			consider(Action.ATTACH_CART, candidate, score)
+		else:
+			if current_sub_count >= preferred_max or ground_goods_count <= 0:
+				continue
+			# 避免多名 NPC 扎堆争抢同一辆空车，也避免全场仅剩零星商品时还专门远赴接空车。
+			if distance > cart.pickup_radius and (nearby_carts >= 2 or (nearby_carts >= 1 and (fighting or rival_in_reach))):
+				continue
+			var need_slots := free_slots <= 1
+			var want_greedy_expand := greed >= 0.95 and free_slots <= 2 and ground_goods_slots > free_slots and ground_goods_count >= 2
+			if not (need_slots or want_greedy_expand):
+				continue
+			if ground_goods_count <= 1 and distance > CONTEST_RADIUS * 1.5:
+				continue
+			var capacity_utility := clampf(float(mini(ground_goods_slots, candidate.slot_limit())) / 4.0, 0.25, 1.0)
+			if unfit_high_value_cents > 0:
+				capacity_utility += clampf(unfit_high_value_cents / 1200.0, 0.0, 0.6)
+			var base_score := near * capacity_utility * (0.55 + 0.55 * greed)
+			var chain_risk := float(current_sub_count) * (0.32 + 0.45 * preference.guard_bias)
+			var weight_penalty := speed_loss * (1.8 + 1.4 * preference.guard_bias)
+			var crowd_risk := float(nearby_carts) * (0.28 + 0.22 * preference.guard_bias - 0.1 * preference.crowd_bias)
+			if fighting:
+				crowd_risk += 0.5 + preference.guard_bias
+			var score := base_score / (1.0 + chain_risk + weight_penalty + maxf(0.0, crowd_risk))
+			if distance <= cart.pickup_radius and need_slots:
+				score += 0.35
+			consider(Action.ATTACH_CART, candidate, score)
+
+
+func can_break_trailer_by_ram(trailer: MarketCart) -> bool:
+	if preference.ram_bias <= 0.0 or preference.trailer_cut_bias <= 0.0 or not valid_rival_trailer(trailer):
+		return false
+	var offset := (trailer.global_position - global_position).limit_length(dash_distance)
+	if offset.is_zero_approx():
+		return false
+	var heading := offset.normalized()
+	var launch_velocity := linear_velocity + heading * speed_at_current_load(launch_speed)
+	var relative := launch_velocity - trailer.linear_velocity
+	var closing := relative.dot(heading)
+	if closing <= 0.0:
+		return false
+	var travel := maxf(0.0, offset.length() - (cart_radius() + trailer.cart_radius()))
+	var seconds := travel / maxf(closing, 1.0)
+	var own_at_hit := launch_velocity.move_toward(Vector2.ZERO, deceleration * seconds).dot(heading)
+	var other_at_hit := trailer.linear_velocity.move_toward(Vector2.ZERO, trailer.attached_deceleration * seconds).dot(heading)
+	var impact_closing := (own_at_hit - other_at_hit) / (1.0 + preference.ram_margin)
+	return impact_closing >= trailer.impact_break_speed
+
+
+func consider_rival_trailers(rival: MarketCharacter, goods_rate := 0.0, scarce := false) -> void:
+	if not rival.cart_train or rival.cart_train.sub_carts.is_empty():
+		return
+	if preference.ram_bias <= 0.0 or preference.trailer_cut_bias <= 0.0:
+		return
+	var ram_reach := dash_distance * (2.2 if scarce else 1.8)
+	var contest := assess_contest(rival)
+	var can_claim := cart_train != null and cart_train.can_attach_more_carts()
+	var rival_heavier := rival.total_train_weight() > total_train_weight()
+	var sub_carts := rival.cart_train.sub_carts
+
+	for index in sub_carts.size():
+		var trailer := sub_carts[index]
+		if not valid_rival_trailer(trailer):
+			continue
+		if ignored_until.get(trailer.get_instance_id(), 0.0) > drive_time:
+			continue
+		var distance := global_position.distance_to(trailer.global_position)
+		if distance > ram_reach or not can_break_trailer_by_ram(trailer):
+			continue
+		if distance > dash_distance and _rivals_near(trailer.global_position, rival) >= 2:
+			continue
+		var road := route_distance(global_position, trailer.global_position)
+		if is_inf(road) or road > ram_reach:
+			continue
+		var severed_cents := 0
+		var severed_weight := 0.0
+		for tail_idx in range(index, sub_carts.size()):
+			var piece := sub_carts[tail_idx]
+			if is_instance_valid(piece):
+				severed_cents += piece.savings_cents()
+				severed_weight += piece.cart_weight()
+		var steal_gain := float(severed_cents) / float(contest.collectors) if can_claim else 0.0
+		var denial_gain := float(severed_cents) * maxf(0.35, preference.pressure_weight) + severed_weight * 25.0
+		var gain := steal_gain + (denial_gain if (steal_gain <= 0.0 or rival_heavier or not rival.vulnerable()) else denial_gain * 0.25)
+		var collect_seconds := DECISION_INTERVAL + road / maxf(effective_cruise_speed(), 40.0) + dash_seconds
+		if not worth_raiding(gain, collect_seconds, contest.fight_weight, goods_rate):
+			continue
+		var approach := maxf(0.0, road - dash_distance) / REFERENCE_SPEED
+		var haul_bonus := 0.45 * minf(gain / 800.0, 2.0)
+		var tactical_bonus := 0.25 if (rival_heavier or not rival.vulnerable()) else 0.0
+		var proximity := 1.0 / (1.0 + road / dash_distance)
+		var base_score := preference.ram_bias * preference.trailer_cut_bias * (0.4 + proximity + haul_bonus + tactical_bonus) / (1.0 + approach)
+		base_score *= contest.fight_weight * raid_return_factor(gain, collect_seconds)
+		var desire := attack_desire(rival, scarce, false)
+		if consider_attack(Action.CHASE_TRAILER, trailer, base_score, desire):
+			_best_pressure = not can_claim or severed_cents == 0

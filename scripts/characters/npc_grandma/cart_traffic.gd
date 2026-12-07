@@ -17,6 +17,16 @@ var _pullout := Vector2.INF
 var _wait_time := 0.0
 
 
+func in_lane_encounter() -> bool:
+	return _priority_set and is_instance_valid(blocker) and mode in [Mode.FOLLOW, Mode.YIELD]
+
+
+func release_pass() -> void:
+	if not in_lane_encounter():
+		blocker = null
+		mode = Mode.CLEAR
+
+
 func _clear(npc: MarketGrandma, start: Vector2, end: Vector2) -> bool:
 	if npc.navigation:
 		return npc.navigation.clear_segment(start, end)

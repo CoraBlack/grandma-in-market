@@ -36,7 +36,7 @@ func _ready() -> void:
 	super()
 	stun_started.connect(cancel_charge)
 	stun_started.connect(cart.sfx.play.bind(Sound.Cue.STUN))
-	world_clicked.connect(cart.try_pick_up_at)
+	world_clicked.connect(_on_world_clicked)
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	pointer_screen = get_viewport().get_mouse_position()
 	normal_zoom = camera.zoom
@@ -124,7 +124,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_use_device_aim(event)
 			world_clicked.emit(pointer_world_position())
 		else:
-			cart.try_pick_up_nearest()
+			try_interact_nearest()
 	elif event.is_action_pressed(&"use_item"):
 		if cart.press_started_ms < 0:
 			_use_device_aim(event)
@@ -167,6 +167,26 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	if _joy_device(_item_input) == device:
 		_item_input = null
 		cart.cancel_use()
+
+
+func _on_world_clicked(world_position: Vector2) -> void:
+	if not cart_train.try_attach_cart_at(world_position):
+		cart.try_pick_up_at(world_position)
+
+
+## 手柄 A：在拾取范围内最近的商品与散落车厢之间择近交互，车链已满时只拾取商品。
+func try_interact_nearest() -> bool:
+	var nearest_cart := cart_train.nearest_attachable_cart()
+	var nearest_item := cart.nearest_pickable_item()
+	if nearest_cart and nearest_item:
+		var cart_dist := cart.global_position.distance_squared_to(nearest_cart.global_position)
+		var item_dist := cart.global_position.distance_squared_to(nearest_item.global_position)
+		if cart_dist <= item_dist:
+			return cart_train.try_attach_cart(nearest_cart)
+		return cart.try_pick_up(nearest_item)
+	if nearest_cart:
+		return cart_train.try_attach_cart(nearest_cart)
+	return cart.try_pick_up(nearest_item) if nearest_item else false
 
 
 func _physics_process(delta: float) -> void:

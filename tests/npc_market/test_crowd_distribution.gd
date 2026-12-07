@@ -92,10 +92,15 @@ func run() -> void:
 			for item in arena.items.get_children():
 				if not item.is_queued_for_deletion():
 					count += 1
+			if arena.carts:
+				for child in arena.carts.get_children():
+					var free_cart := child as MarketCart
+					if free_cart and not free_cart.is_queued_for_deletion() and not free_cart.is_attached():
+						count += free_cart.held_items.size()
 			var peak := 0
 			for npc: Npc in arena.contestants:
 				conserved = conserved and npc.cart.used_slots() <= npc.cart.slot_limit
-				count += npc.cart.held_items.size()
+				count += npc.cart.all_held_items().size()
 				if arena.remaining > 40.0001:
 					continue
 				saw_loot = saw_loot or npc.action in [Npc.Action.PICK, Npc.Action.SWAP]

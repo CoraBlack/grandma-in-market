@@ -47,31 +47,56 @@ func round_is_consistent(arena: Arena) -> bool:
 	for item: Item in arena.items.get_children():
 		if not item.is_queued_for_deletion():
 			total += 1
+	if arena.carts:
+		for child in arena.carts.get_children():
+			var free_cart := child as MarketCart
+			if free_cart and not free_cart.is_queued_for_deletion() and not free_cart.is_attached():
+				total += free_cart.held_items.size()
 	for npc in arena.contestants:
 		if not arena.floor_rect.has_point(npc.global_position):
 			return false
-		total += npc.cart.held_items.size()
 		var counts := {}
-		var weight := npc.cart.empty_cart_weight
+		var own_weight := npc.cart.empty_cart_weight
+		var total_weight := npc.cart.empty_cart_weight
 		var slots := 0
 		if npc.cart.item_rects.size() != npc.cart.held_items.size():
 			return false
+		total += npc.cart.held_items.size()
 		for index in npc.cart.held_items.size():
 			var product := npc.cart.held_items[index]
 			var rect := npc.cart.item_rects[index]
 			var size := Vector2i(product.length, product.width)
-			if not Rect2i(0, 0, 3, 3).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
+			if not Rect2i(Vector2i.ZERO, npc.cart.grid_size).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
 				return false
 			for prior in index:
 				if rect.intersects(npc.cart.item_rects[prior]):
 					return false
 			counts[product.item_name] = counts.get(product.item_name, 0) + 1
-			weight += product.weight
+			own_weight += product.weight
+			total_weight += product.weight
 			slots += product.slots
+		if npc.cart_train:
+			for sub_cart in npc.cart_train.sub_carts:
+				if not is_instance_valid(sub_cart) or sub_cart.item_rects.size() != sub_cart.held_items.size():
+					return false
+				total += sub_cart.held_items.size()
+				total_weight += sub_cart.empty_cart_weight * npc.cart_train.trailer_weight_factor
+				for index in sub_cart.held_items.size():
+					var product := sub_cart.held_items[index]
+					var rect := sub_cart.item_rects[index]
+					var size := Vector2i(product.length, product.width)
+					if not Rect2i(Vector2i.ZERO, sub_cart.grid_size).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
+						return false
+					for prior in index:
+						if rect.intersects(sub_cart.item_rects[prior]):
+							return false
+					counts[product.item_name] = counts.get(product.item_name, 0) + 1
+					total_weight += product.weight
+					slots += product.slots
 		for item_name in counts:
 			if not ("%s×%d" % [item_name, counts[item_name]]) in npc.caption.text:
 				return false
-		if not is_equal_approx(weight, npc.mass) or slots > 9 or not ("%d/9格 · 总重 %.2f kg" % [slots, weight]) in npc.caption.text:
+		if not is_equal_approx(own_weight, npc.mass) or slots > npc.cart.slot_limit or not ("%d/%d格 · 总重 %.2f kg" % [slots, npc.cart.slot_limit, total_weight]) in npc.caption.text:
 			return false
 	return total == arena.product_count
 
@@ -227,9 +252,8 @@ func test_upgrade_cart(seat: int) -> void:
 	shopper.active = true
 	var apple := arena.products[0]
 	var rice := arena.products[1]
-	for i in 3:
-		give(shopper, rice)
-	for i in 3:
+	give(shopper, rice)
+	for i in 2:
 		give(shopper, apple)
 	var before := shopper.cart.savings_cents()
 	var item := shopper.cart.spawn_item(rice, shopper.position + Vector2.UP * 100)
@@ -237,14 +261,14 @@ func test_upgrade_cart(seat: int) -> void:
 	shopper.decide()
 	check(shopper.action == Npc.Action.SWAP and shopper.target == item and "挑货换货" in shopper.caption.text,
 		"%s leaves patrol for a profitable upgrade" % shopper.preference.nickname)
-	check(not shopper.cart.try_pick_up(item, true) and shopper.cart.used_slots() == 9, "No advance payment for a distant item")
+	check(not shopper.cart.try_pick_up(item, true) and shopper.cart.used_slots() == 4, "No advance payment for a distant item")
 	rival.position = item.position
 	rival.cart.try_pick_up(item)
 	check(not shopper.cart.try_pick_up(item, true) and shopper.cart.savings_cents() == before,
 		"Losing a race never drops the shopper's own cargo")
 	var upgrade := shopper.cart.spawn_item(rice, shopper.position)
 	shopper._physics_process(1.0 / 60)
-	check(upgrade.is_queued_for_deletion() and shopper.cart.used_slots() == 9
+	check(upgrade.is_queued_for_deletion() and shopper.cart.used_slots() == 4
 		and shopper.cart.savings_cents() == before + 700 and is_equal_approx(shopper.mass, shopper.cart.cart_weight()),
 		"Arrival exchanges exactly two apples for rice and updates the physical mass")
 	var dropped := 0
@@ -257,6 +281,7 @@ func test_upgrade_cart(seat: int) -> void:
 	check(shopper.cart.exchange_indices(same_value).is_empty(), "Equal savings never triggers a swap")
 	shopper.cart.spill_all()
 	rival.cart.spill_all()
+	shopper.cart.grid_size = Vector2i(3, 3)
 	var box: Data = rice.duplicate()
 	box.length = 2
 	box.width = 2
@@ -283,11 +308,10 @@ func test_loaded_defense() -> void:
 	var fighter := arena.contestants[3] # 爱凑热闹
 	var apple := arena.products[0]
 	var rice := arena.products[1]
-	for i in 9:
-		give(guard, apple)
 	for i in 4:
+		give(guard, apple)
+	for i in 2:
 		give(fighter, rice)
-	give(fighter, apple)
 	guard.active = true
 	fighter.active = true
 	fighter.set_physics_process(false)
@@ -326,10 +350,10 @@ func test_loaded_defense() -> void:
 	guard.position = fighter.position + Vector2(80, -36)
 	guard.linear_velocity = guard.position.direction_to(fighter.position) * 160.0
 	fighter.decide()
-	check(fighter.action == Npc.Action.AIM_THROW and fighter.countering and fighter.cart.used_slots() == 9,
+	check(fighter.action == Npc.Action.AIM_THROW and fighter.countering and fighter.cart.used_slots() == 4,
 		"The defender commits to a counterthrow while keeping its ammo through windup")
 	fighter.advance_throw(fighter.cart.throw_rules.hold_seconds + fighter.cart.throw_rules.charge_seconds)
-	check(fighter.action == Npc.Action.THROW and fighter.countering and fighter.cart.used_slots() == 8
+	check(fighter.action == Npc.Action.THROW and fighter.countering and fighter.cart.used_slots() == 2
 		and (arena.items.get_child(-1) as Item).in_flight, "A full defender can also counter with a real aimed throw")
 	arena.free()
 
@@ -917,7 +941,7 @@ func test_profitable_full_cart_raid() -> void:
 	hunter.preference.throw_bias = 0
 	var apple := arena.products[0]
 	var rice := arena.products[1]
-	for i in 9:
+	for i in 4:
 		give(hunter, apple)
 	give(rival, rice)
 	hunter.active = true
@@ -925,7 +949,7 @@ func test_profitable_full_cart_raid() -> void:
 	rival.set_physics_process(false)
 	var before := hunter.cart.savings_cents()
 	hunter.decide()
-	check(hunter.action == Npc.Action.DASH and hunter.target == rival and hunter.cart.used_slots() == 9,
+	check(hunter.action == Npc.Action.DASH and hunter.target == rival and hunter.cart.used_slots() == 4,
 		"A full cart can raid an isolated rival whose rice is a profitable upgrade")
 	for tick in 180:
 		await physics_frame
@@ -976,6 +1000,99 @@ func test_third_party_choice() -> void:
 	fourth.position = rival.position + Vector2.UP * 50
 	fourth.recovery_left = 0.5
 	check(is_equal_approx(shopper.assess_contest(rival).fight_weight, 0.25), "Each additional observed fighter compounds the penalty")
+	arena.free()
+
+
+# 在开阔处贴近两秒，期间正常推进物理时钟，但让各车先观察再决定。
+func test_standoff(use_player: bool, throw_only: bool, expensive: bool = false) -> void:
+	var arena := make_arena(43, Vector2i(1112, 542), 0)
+	arena.set_physics_process(false)
+	var attacker := arena.contestants[0]
+	var rival: Character = arena.contestants[1]
+	var third := arena.contestants[2]
+	if use_player:
+		rival = PLAYER.instantiate()
+		rival.cart.items_parent = arena.items
+		arena.add_child(rival)
+		arena.shoppers.append(rival)
+	for npc in [attacker, third]:
+		npc.active = true
+		npc.decision_left = 10.0
+		npc.preference = npc.preference.duplicate()
+		npc.preference.aggression = 1
+		npc.preference.guard_bias = 0.1
+		npc.preference.ram_weight_error = 0
+		npc.preference.ram_margin = 0
+		npc.preference.ram_bias = 0 if throw_only else 1
+		npc.preference.throw_bias = 1 if throw_only else 0
+	if rival is Npc:
+		rival.active = true
+		rival.decision_left = 10.0
+	attacker.position = Vector2(305, 402)
+	rival.position = Vector2(388, 402)
+	third.position = Vector2(337, 493)
+	var apple := arena.products[0]
+	var ammo: Data = apple.duplicate()
+	var stock: Data = apple.duplicate()
+	if expensive:
+		ammo.price = 40.0
+		ammo.discount_percent = 100
+		stock.price = 6.0
+		stock.discount_percent = 100
+	for i in 4:
+		give(attacker, ammo if i == 3 else apple)
+		give(rival, stock)
+		if i < 3:
+			give(third, apple)
+	var notional := Npc.Loot.rival_loss(attacker.cart, rival.cart, throw_only, 1.0)
+	var net := Npc.Loot.net_gain(attacker.cart, rival.cart, throw_only, 1.0)
+	check(is_equal_approx(notional, (2.0 if throw_only else 4.0) * stock.savings_cents()), "Pressure uses the expected fraction of the victim's cargo")
+	check(is_equal_approx(Npc.Loot.rival_loss(attacker.cart, rival.cart, throw_only, 0.5), notional * 0.5),
+		"Only credit the rival's expected loss on a hit")
+	check(net <= 0.0 and (net + 0.5 * notional <= 0.0) == expensive, "Separate opportunity to score from benefit of denial")
+	for tick in Engine.physics_ticks_per_second:
+		await physics_frame
+	check(attacker.crowd.stalled.is_empty(), "A brief encounter is not a standoff")
+	for tick in ceili((attacker.crowd_delay - 1.0 + 0.3) * Engine.physics_ticks_per_second):
+		await physics_frame
+	check(attacker.crowd.stalled.has(rival) and attacker.crowd.stalled.has(third), "Recognize the same neighbours before halftime")
+	var upgrade := attacker.cart.spawn_item(arena.products[1], attacker.position)
+	attacker.decide()
+	check(attacker.action == Npc.Action.SWAP and attacker.target == upgrade, "Prefer the safe upgrade even during a standoff")
+	upgrade.queue_free()
+	if expensive:
+		third.preference.aggression = 0
+		attacker.decide()
+		third.decide()
+		check(attacker.action == Npc.Action.DISPERSE and not attacker.cart.held_items.is_empty(),
+			"Keep expensive ammo when the expected score swing is negative")
+		check(third.action == Npc.Action.DISPERSE, "A peaceful personality yields instead of provoking")
+	else:
+		attacker.preference.pressure_weight = 0
+		attacker.decide()
+		check(attacker.action == Npc.Action.DISPERSE, "Setting pressure weight to zero disables denial-only attacks")
+		attacker.set_action(Npc.Action.WAIT)
+		attacker.preference.pressure_weight = 0.5
+		rival.recovery_left = 0.4
+		attacker.decide()
+		check(attacker.action != Npc.Action.DASH and attacker.action != Npc.Action.AIM_THROW, "A protected scoring rival is ineligible")
+		attacker.set_action(Npc.Action.WAIT)
+		rival.recovery_left = 0
+		attacker.decide()
+		check(attacker.target == rival and attacker.pressing_score and "压分" in attacker.caption.text,
+			"Challenge the equally ranked loaded opponent even with a full cart")
+		third.decide()
+		check(third.action == Npc.Action.DISPERSE and "避开拥堵" in third.caption.text, "A willing third attacker leaves the visible duel")
+	var left_group := false
+	var saw_hit := false
+	for tick in 3 * Engine.physics_ticks_per_second:
+		await physics_frame
+		saw_hit = saw_hit or rival.stun_left > 0.0
+		if third.position.distance_to(attacker.position) >= third.dispersal_distance() and third.position.distance_to(rival.position) >= third.dispersal_distance():
+			left_group = true
+	check(left_group, "The third cart actually opens a 160 px gap beside the obstacle")
+	if not expensive:
+		check(saw_hit and rival.cart.held_items.size() < 4, "The pressure attack hits and removes scoring goods")
 	arena.free()
 
 
@@ -1084,7 +1201,7 @@ func test_airborne_hit(duration: float, drop_count: int) -> void:
 		npc.active = true
 	var apple := arena.products[0]
 	var rice := arena.products[1]
-	var cargo: Array[Data] = [apple, rice, rice]
+	var cargo: Array[Data] = [apple, rice]
 	give(shooter, apple)
 	for product in cargo:
 		give(near_cart, product)
@@ -1092,7 +1209,7 @@ func test_airborne_hit(duration: float, drop_count: int) -> void:
 	var rules := shooter.cart.throw_rules
 	rules.light_drops = Vector2i(drop_count, drop_count)
 	var kept := maxi(0, cargo.size() - drop_count)
-	var total_value := apple.savings_cents() + 2 * rice.savings_cents()
+	var total_value := apple.savings_cents() + rice.savings_cents()
 	var expected_prize := total_value * (float(cargo.size() - kept) / cargo.size()) - apple.savings_cents()
 	check(is_equal_approx(Npc.Loot.net_gain(shooter.cart, near_cart.cart, true, 1.0), expected_prize)
 		and Npc.Loot.net_gain(shooter.cart, near_cart.cart, false, 1.0) == total_value,
@@ -1119,7 +1236,7 @@ func test_airborne_hit(duration: float, drop_count: int) -> void:
 		if item != shot and not item.is_queued_for_deletion():
 			on_floor.append(item.data)
 	var accounted := remaining + on_floor
-	check(on_floor.size() == cargo.size() - kept and accounted.count(apple) == 1 and accounted.count(rice) == 2,
+	check(on_floor.size() == cargo.size() - kept and accounted.count(apple) == 1 and accounted.count(rice) == 1,
 		"Each carried piece is either kept or scattered once, independently of its slot size")
 	var expected_weight := near_cart.cart.empty_cart_weight
 	for product in remaining:
@@ -1186,20 +1303,20 @@ func test_combat(arena: Arena) -> void:
 	var apple := arena.products[0]
 	var rice := arena.products[1]
 	var box: Data = apple.duplicate()
-	box.length = 3
-	box.width = 2
+	box.length = 2
+	box.width = 1
 	a.position = Vector2(280, 400)
 	b.position = Vector2(310, 400)
-	check(give(a, box) and give(a, rice), "Fit a 3x2 box and a two-cell strip in an empty cart")
+	check(give(a, box) and give(a, apple), "Fit a 2x1 box and an apple in an empty 2x2 cart")
 	var rejected := a.cart.spawn_item(rice, a.global_position)
 	var loaded_mass := a.mass
 	check(not a.cart.try_pick_up(rejected) and not rejected.is_queued_for_deletion() and rejected.visible
-		and a.cart.held_items == [box, rice] and a.mass == loaded_mass, "Refuse 8 + 2 without consuming the goods or changing cart mass")
+		and a.cart.held_items == [box, apple] and a.mass == loaded_mass, "Refuse 3 + 2 without consuming the goods or changing cart mass")
 	var last := a.cart.spawn_item(apple, a.global_position)
-	check(a.cart.try_pick_up(last) and not b.cart.try_pick_up(last), "Allow 8 + 1 and only one claimant")
-	check(a.cart.used_slots() == 9 and "苹果×2" in a.caption.text and "12.50 kg" in a.caption.text, "Pickup updates head label")
+	check(a.cart.try_pick_up(last) and not b.cart.try_pick_up(last), "Allow 3 + 1 and only one claimant")
+	check(a.cart.used_slots() == 4 and "苹果×3" in a.caption.text and ("%.2f kg" % a.total_train_weight()) in a.caption.text, "Pickup updates head label")
 	var thrown_apple := a.cart.throw_last(Vector2.UP)
-	check(thrown_apple.data == apple and a.cart.used_slots() == 8 and give(a, apple) and a.cart.used_slots() == 9,
+	check(thrown_apple.data == apple and a.cart.used_slots() == 3 and give(a, apple) and a.cart.used_slots() == 4,
 		"Throwing from a full NPC cart frees a slot for a new pickup")
 	a.cart.spill_all()
 	check("空车" in a.caption.text and "10.00 kg" in a.caption.text, "Spill updates head label")
@@ -1408,12 +1525,12 @@ func test_raid_opportunities() -> void:
 	hunter.decide()
 	check(hunter.action == Npc.Action.PICK and hunter.target == nearby, "New ground loot immediately competes under normal shopping rules")
 	nearby.queue_free()
-	for i in 7:
+	for i in 2:
 		give(hunter, apple)
 	rival.position = hunter.position + Vector2.RIGHT * 100
 	hunter.cooldown = 0.0
 	hunter.decide()
-	check(hunter.cart.used_slots() == 9 and hunter.action == Npc.Action.PATROL, "A full cart leaves an isolated nearby rival alone when its apple cannot upgrade the cargo")
+	check(hunter.cart.used_slots() == 4 and hunter.action == Npc.Action.PATROL, "A full cart leaves an isolated nearby rival alone when its apple cannot upgrade the cargo")
 	arena.free()
 
 
@@ -1471,6 +1588,9 @@ func run_tests() -> void:
 	test_attack_preferences()
 	await test_profitable_full_cart_raid()
 	test_third_party_choice()
+	await test_standoff(false, false)
+	await test_standoff(true, true)
+	await test_standoff(false, true, true)
 	await test_attack_launch()
 	test_ram_boundaries()
 	await test_empty_cart_cutoff()

@@ -43,8 +43,8 @@ func wheel(button: MouseButton, point: Vector2) -> void:
 func check_inventory(bar: InventoryBar, selected: int) -> void:
 	var cart := bar.player.cart
 	check(bar.is_visible_in_tree() and cart.selected_index == selected, "Keep the grid visible and match cart selection")
-	check(bar.size == Vector2(168, 168) and bar.get_global_rect().end == root.get_visible_rect().end - Vector2(20, 20),
-		"Anchor the square 3x3 grid to the bottom-right corner")
+	check(bar.size == Vector2(112, 112) and bar.get_global_rect().end == root.get_visible_rect().end - Vector2(20, 20),
+		"Anchor the square 2x2 grid to the bottom-right corner")
 	check(bar.get_child_count() == cart.held_items.size(), "Display one icon for each carried piece")
 	for index in cart.held_items.size():
 		var slot: Button = bar.get_child(index)
@@ -78,7 +78,7 @@ func test_inventory_bar() -> void:
 	var cart := player.cart
 	var apple := arena.products[0]
 	var rice: ShopItemData = arena.products[1].duplicate()
-	rice.length = 2
+	rice.length = 1
 	rice.width = 1
 	var soap := apple.duplicate() as ShopItemData
 	soap.item_name = "肥皂"
@@ -142,7 +142,7 @@ func test_inventory_bar() -> void:
 	var spilled: Item = arena.items.get_child(-1)
 	var survivors := [apple, apple, rice]
 	survivors.erase(spilled.data)
-	check(cart.held_items == survivors and cart.press_started_ms < 0 and ("%d/9" % cart.used_slots()) in arena.player_status.text,
+	check(cart.held_items == survivors and cart.press_started_ms < 0 and ("%d/4" % cart.used_slots()) in arena.player_status.text,
 		"A projectile scatters one carried product, cancels aiming and updates the remaining cargo")
 	cart.spill_all()
 	check_inventory(bar, -1)
@@ -352,7 +352,7 @@ func run_tests() -> void:
 	# 货架和 AI 都开着时，地面上的货随时可能被 NPC 抢走；每次拾取前现放一件再点。
 	var pickup := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
 	tap(player.get_canvas_transform() * pickup.global_position)
-	check(player.cart.used_slots() == 1 and "1/9" in arena.player_status.text, "Pick up an item after launching and update the HUD")
+	check(player.cart.used_slots() == 1 and "1/4" in arena.player_status.text, "Pick up an item after launching and update the HUD")
 	mouse(MOUSE_BUTTON_RIGHT, true, center)
 	mouse(MOUSE_BUTTON_RIGHT, false, center)
 	var ground := arena.items.get_child(arena.items.get_child_count() - 1) as Node2D
