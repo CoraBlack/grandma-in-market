@@ -2,6 +2,7 @@ extends "res://tests/gameplay_test.gd"
 
 const FIXTURE := preload("shop_interactive.tscn")
 const CHARACTER_SCENE := preload("res://scenes/characters/market_character.tscn")
+const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
 const Keyboard := preload("res://tests/keyboard_input.gd")
 const ShopTest := preload("shop_interactive.gd")
 const SubCart := preload("res://scripts/items/market_cart/market_cart.gd")
@@ -66,7 +67,7 @@ func test_spawn_and_attachment_rules() -> void:
 	await ticks(2)
 
 	var player := scene.player
-	check(player.max_sub_carts == 3, "Player defaults to a maximum of 3 sub-carts")
+	check(player.cart_train.max_sub_carts == 3, "Player defaults to a maximum of 3 sub-carts")
 	check(scene.obstacle != null and not (scene.obstacle.get_node("CollisionShape2D") as CollisionShape2D).disabled,
 		"ShopInteractive includes an active test obstacle")
 
@@ -90,14 +91,14 @@ func test_spawn_and_attachment_rules() -> void:
 
 	# Out of 64 px pickup_radius: click must not attach.
 	tap_mouse(cart_0.global_position)
-	check(player.sub_carts.is_empty() and not cart_0.is_attached(),
+	check(player.cart_train.sub_carts.is_empty() and not cart_0.is_attached(),
 		"Cannot attach a MarketCart outside the player's pickup_radius (64 px)")
 
 	# Within 64 px pickup_radius: left click attaches without teleporting.
 	cart_0.global_position = player.global_position + Vector2(58, 0)
 	var before_attach_pos := cart_0.global_position
 	tap_mouse(cart_0.global_position)
-	check(player.sub_carts == [cart_0] and cart_0.is_attached() and cart_0.front_vehicle == player,
+	check(player.cart_train.sub_carts == [cart_0] and cart_0.is_attached() and cart_0.front_vehicle == player,
 		"Clicking a MarketCart within 64 px attaches it to the player")
 	check(cart_0.global_position.is_equal_approx(before_attach_pos),
 		"Attaching in place does not teleport the MarketCart")
@@ -111,7 +112,7 @@ func test_spawn_and_attachment_rules() -> void:
 	var near_cart := scene.spawn_cart(player.global_position + Vector2(0, 26))
 	var far_item := player.cart.spawn_item(scene.samples[0], player.global_position + Vector2(0, -58))
 	tap_pad(JOY_BUTTON_A)
-	check(player.sub_carts == [cart_0, near_cart] and near_cart.front_vehicle == cart_0
+	check(player.cart_train.sub_carts == [cart_0, near_cart] and near_cart.front_vehicle == cart_0
 		and not far_item.is_queued_for_deletion(),
 		"Gamepad A attaches the nearer scattered cart onto the tail of the chain")
 
@@ -119,17 +120,17 @@ func test_spawn_and_attachment_rules() -> void:
 	var third_cart := scene.spawn_cart(player.global_position + Vector2(-48, 0))
 	var third_start := third_cart.global_position
 	tap_pad(JOY_BUTTON_A)
-	check(near_item.is_queued_for_deletion() and player.sub_carts.size() == 2,
+	check(near_item.is_queued_for_deletion() and player.cart_train.sub_carts.size() == 2,
 		"Gamepad A picks up the nearer product when a product is closer than a scattered cart")
 
 	tap_pad(JOY_BUTTON_A)
-	check(player.sub_carts == [cart_0, near_cart, third_cart] and third_cart.front_vehicle == near_cart
+	check(player.cart_train.sub_carts == [cart_0, near_cart, third_cart] and third_cart.front_vehicle == near_cart
 		and third_cart.global_position.is_equal_approx(third_start),
 		"Next Gamepad A attaches the 3rd cart to the 2nd cart's tail without teleporting")
 
 	var fourth_cart := scene.spawn_cart(player.global_position + Vector2(20, 0))
 	tap_mouse(fourth_cart.global_position)
-	check(player.sub_carts.size() == 3 and not fourth_cart.is_attached(),
+	check(player.cart_train.sub_carts.size() == 3 and not fourth_cart.is_attached(),
 		"Mouse click refuses a 4th cart when max_sub_carts (3) is reached")
 
 	# Even though fourth_cart (20 px) is closer than far_item (48 px), Gamepad A skips carts at max capacity and picks far_item.
@@ -148,7 +149,7 @@ func measure_launch_displacement(attached_count: int) -> float:
 	player.travel_heading = Vector2.RIGHT
 	for i in attached_count:
 		var c := scene.spawn_cart(player.global_position + Vector2(-28 * (i + 1), 0))
-		check(player.try_attach_cart(c), "Attach test cart %d" % i)
+		check(player.cart_train.try_attach_cart(c), "Attach test cart %d" % i)
 	await ticks(3)
 	var start_x := player.global_position.x
 	player.launch(Vector2.RIGHT, 1.0)
@@ -173,7 +174,7 @@ func test_mutual_force_and_turning_dynamics() -> void:
 	player.travel_heading = Vector2.RIGHT
 	var cart_0 := scene.spawn_cart(player.global_position + Vector2(-32, 0))
 	var cart_1 := scene.spawn_cart(player.global_position + Vector2(-60, 0))
-	check(player.try_attach_cart(cart_0) and player.try_attach_cart(cart_1), "Attach two carts for turning test")
+	check(player.cart_train.try_attach_cart(cart_0) and player.cart_train.try_attach_cart(cart_1), "Attach two carts for turning test")
 	cart_0._finish_reel_in(cart_0.link_max_length)
 	cart_1._finish_reel_in(cart_1.link_max_length)
 	await ticks(3)
@@ -196,7 +197,7 @@ func test_mutual_force_and_turning_dynamics() -> void:
 		max_path_deviation = maxf(max_path_deviation, nearest_to_path)
 	Keyboard.send_key(KEY_W, false)
 
-	check(player.sub_carts.size() == 2, "Open-space 90-degree turn keeps all carts connected")
+	check(player.cart_train.sub_carts.size() == 2, "Open-space 90-degree turn keeps all carts connected")
 	var dist_0 := player.rear_anchor_global().distance_to(cart_0.front_anchor_global())
 	var dist_1 := cart_0.rear_anchor_global().distance_to(cart_1.front_anchor_global())
 	check(dist_0 <= cart_0.link_max_length + 2.5 and dist_1 <= cart_1.link_max_length + 2.5,
@@ -210,7 +211,7 @@ func test_mutual_force_and_turning_dynamics() -> void:
 	Keyboard.send_key(KEY_S, true)
 	await ticks(35)
 	Keyboard.send_key(KEY_S, false)
-	check(player.sub_carts.size() == 2 and player.global_position.distance_to(cart_0.global_position) >= 20.0,
+	check(player.cart_train.sub_carts.size() == 2 and player.global_position.distance_to(cart_0.global_position) >= 20.0,
 		"Reversing into own attached cart collides solidly and never triggers impact detachment")
 
 	# Crossing ground product with trailing cart brushes product aside.
@@ -245,7 +246,7 @@ func test_obstacle_snag_break() -> void:
 	player.global_position = obs_pos + Vector2(30, -80)
 	var cart_0 := scene.spawn_cart(player.global_position + Vector2(-26, 0))
 	var cart_1 := scene.spawn_cart(player.global_position + Vector2(-52, 0))
-	check(player.try_attach_cart(cart_0) and player.try_attach_cart(cart_1),
+	check(player.cart_train.try_attach_cart(cart_0) and player.cart_train.try_attach_cart(cart_1),
 		"Attach two carts near the test obstacle")
 	# Position player past the top-right of the obstacle, Cart0 clear above, and Cart1 snagged on the left side of the obstacle.
 	player.global_position = obs_pos + Vector2(78, -74)
@@ -259,12 +260,12 @@ func test_obstacle_snag_break() -> void:
 	Keyboard.send_key(KEY_S, true)
 	for _t in 60:
 		await physics_frame
-		if player.sub_carts.size() < 2:
+		if player.cart_train.sub_carts.size() < 2:
 			break
 	Keyboard.send_key(KEY_D, false)
 	Keyboard.send_key(KEY_S, false)
 
-	check(player.sub_carts == [cart_0] and cart_0.is_attached() and not cart_1.is_attached() and not cart_1.link_line.visible,
+	check(player.cart_train.sub_carts == [cart_0] and cart_0.is_attached() and not cart_1.is_attached() and not cart_1.link_line.visible,
 		"Snagging the 2nd cart behind the gd_icon obstacle breaks off only the snagged cart and keeps the 1st cart attached")
 
 	# Verify a broken-off cart becomes an ordinary scattered cart that can be re-attached later.
@@ -276,7 +277,7 @@ func test_obstacle_snag_break() -> void:
 	cart_0.global_position = Vector2(-420, 0)
 	await ticks(2)
 	tap_mouse(cart_1.global_position)
-	check(player.sub_carts == [cart_0, cart_1] and cart_1.is_attached(),
+	check(player.cart_train.sub_carts == [cart_0, cart_1] and cart_1.is_attached(),
 		"A broken-off scattered cart can be picked up and re-attached again")
 
 	# 1) Wide turn around the gd_icon obstacle keeps all carts connected.
@@ -299,7 +300,7 @@ func test_obstacle_snag_break() -> void:
 	Keyboard.send_key(KEY_S, true)
 	await ticks(50)
 	Keyboard.send_key(KEY_S, false)
-	check(player.sub_carts.size() == 2,
+	check(player.cart_train.sub_carts.size() == 2,
 		"A wide turn clearing the gd_icon obstacle keeps all trailing carts connected")
 
 	# 2) Tight cornering / dash around the gd_icon obstacle snags and snaps trailing carts.
@@ -324,10 +325,10 @@ func test_obstacle_snag_break() -> void:
 	Keyboard.send_key(KEY_S, true)
 	for _t in 45:
 		await physics_frame
-		if player.sub_carts.size() < 2:
+		if player.cart_train.sub_carts.size() < 2:
 			break
 	Keyboard.send_key(KEY_S, false)
-	check(player.sub_carts.size() < 2,
+	check(player.cart_train.sub_carts.size() < 2,
 		"Tight cornering around the gd_icon obstacle snags and snaps off trailing carts")
 
 	scene.free()
@@ -345,7 +346,7 @@ func test_ram_break_and_head_stun() -> void:
 	var cart_0 := scene.spawn_cart(Vector2(328, 400))
 	var cart_1 := scene.spawn_cart(Vector2(346, 424))
 	var cart_2 := scene.spawn_cart(Vector2(346, 376))
-	check(player.try_attach_cart(cart_0) and player.try_attach_cart(cart_1) and player.try_attach_cart(cart_2),
+	check(player.cart_train.try_attach_cart(cart_0) and player.cart_train.try_attach_cart(cart_1) and player.cart_train.try_attach_cart(cart_2),
 		"Attach 3 sub-carts in a chain: Player -> Cart0 -> Cart1 -> Cart2")
 	cart_0.global_position = Vector2(350, 400)
 	cart_1.global_position = Vector2(400, 400)
@@ -372,7 +373,7 @@ func test_ram_break_and_head_stun() -> void:
 		await physics_frame
 		if not thrown.in_flight:
 			break
-	check(player.sub_carts == [cart_0, cart_1, cart_2],
+	check(player.cart_train.sub_carts == [cart_0, cart_1, cart_2],
 		"Airborne thrown products do not break attached MarketCarts")
 
 	# 2. Rival character ramming Cart1 detaches Cart1 and Cart2, keeping Cart0 attached and leaving Player unstunned.
@@ -389,11 +390,11 @@ func test_ram_break_and_head_stun() -> void:
 	rival.linear_velocity = Vector2.DOWN * 360.0
 	for _t in 25:
 		await physics_frame
-		if player.sub_carts.size() < 3:
+		if player.cart_train.sub_carts.size() < 3:
 			break
 	await ticks(1)
-	check(player.sub_carts == [cart_0] and cart_0.is_attached(),
-		"Ramming the 2nd cart keeps the 1st cart attached to the player (got %d carts)" % player.sub_carts.size())
+	check(player.cart_train.sub_carts == [cart_0] and cart_0.is_attached(),
+		"Ramming the 2nd cart keeps the 1st cart attached to the player (got %d carts)" % player.cart_train.sub_carts.size())
 	check(not cart_1.is_attached() and not cart_2.is_attached()
 		and not cart_1.link_line.visible and not cart_2.link_line.visible,
 		"Ramming the 2nd cart detaches both the 2nd and 3rd carts into independent scattered carts")
@@ -417,8 +418,8 @@ func test_ram_break_and_head_stun() -> void:
 		if player.stun_left > 0.0:
 			break
 	check(player.stun_left > 0.0, "Ramming the player's head cart stuns the player (stun_left=%.2f)" % player.stun_left)
-	check(player.sub_carts == [cart_0] and cart_0.is_attached(),
-		"Head stun does not detach remaining sub-carts (got %d carts)" % player.sub_carts.size())
+	check(player.cart_train.sub_carts == [cart_0] and cart_0.is_attached(),
+		"Head stun does not detach remaining sub-carts (got %d carts)" % player.cart_train.sub_carts.size())
 
 	scene.free()
 
@@ -439,7 +440,7 @@ func test_front_attach_does_not_jam_player() -> void:
 			var behind := scene.spawn_cart(player.global_position + Vector2(36 * (i + 1), 0))
 			if i > 0:
 				behind.global_position = player.global_position + Vector2(36, 0)
-			check(player.try_attach_cart(behind), "Attach existing trailing cart %d" % i)
+			check(player.cart_train.try_attach_cart(behind), "Attach existing trailing cart %d" % i)
 			behind.global_position = player.global_position + Vector2(40 * (i + 1), 0)
 			behind.travel_heading = Vector2.LEFT
 			behind._finish_reel_in(behind.link_max_length)
@@ -450,7 +451,7 @@ func test_front_attach_does_not_jam_player() -> void:
 		var front_cart := scene.spawn_cart(player.global_position + Vector2(-42, 0))
 		var front_start := front_cart.global_position
 		tap_mouse(front_cart.global_position)
-		check(player.sub_carts.size() == existing_count + 1 and front_cart.is_attached(),
+		check(player.cart_train.sub_carts.size() == existing_count + 1 and front_cart.is_attached(),
 			"Clicking a front cart with %d existing carts attaches it to the tail" % existing_count)
 		check(front_cart.global_position.is_equal_approx(front_start)
 			and front_cart.is_reeling_in() and is_equal_approx(front_cart.visual_root.modulate.a, front_cart.reel_in_alpha),
@@ -463,7 +464,7 @@ func test_front_attach_does_not_jam_player() -> void:
 		Keyboard.send_key(KEY_A, false)
 		var moved_left := start_pos.x - player.global_position.x
 		var min_expected := 42.0 if existing_count == 1 else 30.0
-		check(moved_left > min_expected and player.sub_carts.size() == existing_count + 1,
+		check(moved_left > min_expected and player.cart_train.sub_carts.size() == existing_count + 1,
 			"Player drives freely forward without jamming while front cart reels in (%d existing, moved=%.1f)" % [existing_count, moved_left])
 
 		# Continue waiting briefly until reel-in finishes and normal solid state + full opacity are restored.
@@ -483,7 +484,7 @@ func test_front_attach_does_not_jam_player() -> void:
 		Keyboard.send_key(KEY_D, true)
 		await ticks(65)
 		Keyboard.send_key(KEY_D, false)
-		check(player.global_position.x > reverse_start_x + 40.0 and player.sub_carts.size() == existing_count + 1,
+		check(player.global_position.x > reverse_start_x + 40.0 and player.cart_train.sub_carts.size() == existing_count + 1,
 			"180-degree reversal with %d+1 carts does not jam or detach the player" % existing_count)
 
 		scene.free()
@@ -500,7 +501,7 @@ func test_multi_cart_stop_no_bounce() -> void:
 	var carts: Array[SubCart] = []
 	for i in 3:
 		var c := scene.spawn_cart(player.global_position + Vector2(-36, 0))
-		check(player.try_attach_cart(c), "Attach cart %d for multi-cart stability test" % i)
+		check(player.cart_train.try_attach_cart(c), "Attach cart %d for multi-cart stability test" % i)
 		c.global_position = player.global_position + Vector2(-46 * (i + 1), 0)
 		c.travel_heading = Vector2.RIGHT
 		c._finish_reel_in(c.link_max_length)
@@ -551,8 +552,9 @@ func test_multi_cart_stop_no_bounce() -> void:
 	# 3. Full-power 3-cart launch stays tightly bounded via multi-iteration PGS solver without oscillating apart.
 	player.global_position = Vector2(400, 450)
 	player.travel_heading = Vector2.RIGHT
+	var launch_spacing := 25.0 + carts[0].link_max_length * 0.75
 	for i in 3:
-		carts[i].global_position = Vector2(400 - 52 * (i + 1), 450)
+		carts[i].global_position = Vector2(400 - launch_spacing * (i + 1), 450)
 		carts[i].linear_velocity = Vector2.ZERO
 		carts[i].travel_heading = Vector2.RIGHT
 		carts[i]._current_max_length = carts[i].link_max_length
@@ -564,8 +566,66 @@ func test_multi_cart_stop_no_bounce() -> void:
 		for c in carts:
 			var gap := c._center_gap()
 			max_link_overshoot = maxf(max_link_overshoot, gap - c.link_max_length)
-	check(player.sub_carts.size() == 3 and max_link_overshoot < 4.5,
+	check(player.cart_train.sub_carts.size() == 3 and max_link_overshoot < 4.5,
 		"PGS solver keeps all 3 links tightly converged during full-power launch (overshoot=%.2f)" % max_link_overshoot)
+
+	scene.free()
+
+
+func test_npc_cart_train() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	root.add_child(scene)
+	await ticks(2)
+
+	var npc := NPC_SCENE.instantiate()
+	npc.active = false
+	npc.freeze = false
+	npc.cart.items_parent = scene.items
+	npc.cart_train.carts_parent = scene.carts
+	scene.add_child(npc)
+	npc.global_position = Vector2(300, 150)
+	npc.travel_heading = Vector2.RIGHT
+	await ticks(2)
+
+	check(npc.cart_train != null and npc.cart_train.max_sub_carts == 3,
+		"NpcGrandma inherits CartTrain component with default max_sub_carts == 3")
+
+	var cart_0 := scene.spawn_cart(npc.global_position + Vector2(-28, 0))
+	var cart_1 := scene.spawn_cart(npc.global_position + Vector2(-34, 0))
+	check(npc.cart_train.try_attach_cart(cart_0) and npc.cart_train.try_attach_cart(cart_1),
+		"NpcGrandma can attach trailing carts via shared CartTrain mechanism")
+	var npc_spacing := 25.0 + cart_0.link_max_length * 0.75
+	cart_0.global_position = npc.global_position + Vector2(-npc_spacing, 0)
+	cart_1.global_position = npc.global_position + Vector2(-npc_spacing * 2.0, 0)
+	cart_0._finish_reel_in(cart_0.link_max_length)
+	cart_1._finish_reel_in(cart_1.link_max_length)
+	await ticks(2)
+
+	# Drive NPC forward and verify trailing carts follow via CartTrain physics.
+	var cart_1_start_x := cart_1.global_position.x
+	for _t in 55:
+		npc.drive(Vector2.RIGHT, 1.0 / Engine.physics_ticks_per_second)
+		await physics_frame
+	check(npc.cart_train.sub_carts.size() == 2 and cart_1.global_position.x > cart_1_start_x + 30.0
+		and cart_0.link_line.visible and cart_1.link_line.visible,
+		"NpcGrandma tows attached carts smoothly with active Line2D connectors")
+
+	# Ramming NPC's 2nd cart with player detaches that cart while keeping the 1st attached.
+	var player := scene.player
+	npc.linear_velocity = Vector2.ZERO
+	cart_0.linear_velocity = Vector2.ZERO
+	cart_1.linear_velocity = Vector2.ZERO
+	player.linear_velocity = Vector2.ZERO
+	player.global_position = cart_1.global_position + Vector2(0, -48)
+	await ticks(2)
+	player.linear_velocity = Vector2.DOWN * 360.0
+	for _t in 25:
+		await physics_frame
+		if npc.cart_train.sub_carts.size() < 2:
+			break
+	await ticks(1)
+	check(npc.cart_train.sub_carts == [cart_0] and cart_0.is_attached() and not cart_1.is_attached(),
+		"Ramming an NPC's trailing cart detaches it from the NPC's CartTrain")
 
 	scene.free()
 
@@ -577,6 +637,7 @@ func run_tests() -> void:
 	await test_mutual_force_and_turning_dynamics()
 	await test_obstacle_snag_break()
 	await test_ram_break_and_head_stun()
+	await test_npc_cart_train()
 	if failures == 0:
 		print("market_cart: all checks passed")
 	await finish_suite(1 if failures else 0)

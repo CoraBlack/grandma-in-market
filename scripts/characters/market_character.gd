@@ -7,6 +7,7 @@ signal recovery_ended
 
 const Sound := preload("res://scripts/characters/character_audio.gd")
 const Interaction := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
+const Train := preload("res://scripts/characters/cart_train/cart_train.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const RamRules := preload("res://scripts/characters/cart_ram_rules.gd")
@@ -20,6 +21,8 @@ const HEADING_TURN_SPEED := 18.0
 @export var outfit_sprite: Sprite2D
 ## 角色自带的物品交互组件。空车和车内商品的总重就是这个角色的物理质量。
 @export var cart: Interaction
+## 角色身后的链式购物车车厢组件，玩家与 NPC 共用。
+@export var cart_train: Train
 ## 购物车的实际圆形碰撞体，用于检测地面商品、计算会车间距和寻路。
 @export var body_shape: CollisionShape2D
 ## 水平实速超过此值才更新朝向，静止或竖直滑行时保留朝向。

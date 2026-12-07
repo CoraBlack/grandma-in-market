@@ -28,7 +28,7 @@ var next_sample := 0
 
 func _ready() -> void:
 	player.cart.items_parent = items
-	player.carts_parent = carts
+	player.cart_train.carts_parent = carts
 
 
 func _unhandled_input(event: InputEvent) -> void:

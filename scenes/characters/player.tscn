@@ -48,7 +48,6 @@ script = ExtResource("1_player")
 max_pull_length = 120.0
 pull_zoom = 0.9
 zoom_seconds = 0.15
-max_sub_carts = 3
 pull_indicator = NodePath("PullIndicator")
 camera = NodePath("Camera")
 
@@ -58,7 +57,7 @@ z_index = 1
 [node name="ActionAudio" parent="Interaction" index="0"]
 local_player = true
 
-[node name="PullIndicator" type="Line2D" parent="." index="3" unique_id=618976233]
+[node name="PullIndicator" type="Line2D" parent="." index="4" unique_id=618976233]
 visible = false
 z_index = 2
 width = 5.0
@@ -67,12 +66,12 @@ begin_cap_mode = 2
 end_cap_mode = 2
 antialiased = true
 
-[node name="Camera" type="Camera2D" parent="." index="4" unique_id=164510824]
+[node name="Camera" type="Camera2D" parent="." index="5" unique_id=164510824]
 zoom = Vector2(3, 3)
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
 
-[node name="Hud" type="CanvasLayer" parent="." index="5" unique_id=1803646243]
+[node name="Hud" type="CanvasLayer" parent="." index="6" unique_id=1803646243]
 layer = 2
 
 [node name="InventoryBar" type="Control" parent="Hud" index="0" unique_id=1797727964 node_paths=PackedStringArray("player")]
