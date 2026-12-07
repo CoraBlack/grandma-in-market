@@ -29,7 +29,7 @@ const HEADING_TURN_SPEED := 18.0
 @export_range(0.0, 50.0, 0.1, "or_greater", "suffix:px/s") var facing_deadzone := 1.0
 @export_group("角色物理")
 ## 持续驾驶时沿输入方向施加的最大力（kg·px/s²）。相同推力下，购物车越重，加速和制动越慢。
-@export_range(1.0, 20000.0, 50.0, "or_greater") var drive_force := 6000.0
+@export_range(1.0, 20000.0, 50.0, "or_greater") var drive_force := 8000.0
 ## 持续驱动的巡航速度上限。接近上限会逐渐收力，弹射和碰撞仍可使车短时超速。
 @export_range(1.0, 2000.0, 5.0, "or_greater", "suffix:px/s") var cruise_speed := 480.0
 ## 玩家按住弹射键或 NPC 向远处商品直线行驶时，蓄满一次弹射所需的秒数。
@@ -38,6 +38,13 @@ const HEADING_TURN_SPEED := 18.0
 @export_range(1.0, 2000.0, 1.0, "or_greater", "suffix:px/s") var launch_speed := 600.0
 ## 每秒自然滑行减少的速度，越小滑得越远。
 @export_range(1.0, 3000.0, 1.0, "or_greater", "suffix:px/s²") var deceleration := 450.0
+
+## 额外总重（子车厢 + 全部货物）对巡航速度上限的衰减系数。
+@export_range(0.0, 5.0, 0.05, "or_greater") var load_slowdown_factor := 0.22
+## 挂满车厢与重物时的巡航移速保底比例，避免重车完全走不动。
+@export_range(0.1, 1.0, 0.05) var min_load_speed_ratio := 0.55
+## 极重负载下弹射增量的保底比例（相对于空车弹射速度）。
+@export_range(0.1, 1.0, 0.05) var min_launch_speed_ratio := 0.35
 
 @export_group("穿过地面商品")
 ## 接触商品期间的速度衰减系数（每秒），按接触商品总重与车重之比缩放。设为 0 关闭额外减速。
@@ -69,6 +76,8 @@ var _goods_query := PhysicsShapeQueryParameters2D.new()
 func _ready() -> void:
 	_goods_query.collision_mask = 2 # 地面商品层
 	_goods_query.shape = body_shape.shape
+	if cart_train and not cart.cart_train:
+		cart.cart_train = cart_train
 	cart.inventory_changed.connect(_update_mass)
 	_update_mass()
 
@@ -82,11 +91,23 @@ func set_appearance(outfit_texture: Texture2D = null, cart_texture: Texture2D = 
 
 
 func _update_mass() -> void:
-	mass = cart.cart_weight()
+	mass = cart.own_cart_weight()
+
+
+func total_train_weight() -> float:
+	return cart.cart_weight()
+
+
+func effective_cruise_speed() -> float:
+	var base := maxf(cart.empty_cart_weight, 0.1)
+	var extra_ratio := maxf(0.0, total_train_weight() - base) / base
+	var ratio := maxf(min_load_speed_ratio, 1.0 / (1.0 + load_slowdown_factor * extra_ratio))
+	return cruise_speed * ratio
 
 
 func speed_at_current_load(empty_cart_speed: float) -> float:
-	return empty_cart_speed * cart.empty_cart_weight / mass
+	var ratio := maxf(min_launch_speed_ratio, cart.empty_cart_weight / maxf(total_train_weight(), 0.1))
+	return empty_cart_speed * ratio
 
 
 func cart_radius() -> float:
@@ -179,8 +200,9 @@ func drive(input: Vector2, delta: float, target_speed := INF) -> void:
 	var speed := linear_velocity.length()
 	var speed_gain := (linear_velocity + force * (delta / mass)).length() - speed
 	# 巡航时只补偿滑行阻力；反向制动仍可用满推力。
-	var limit := minf(cruise_speed, target_speed)
-	var allowed_gain := maxf(0.0, deceleration + (limit - speed) / CRUISE_RESPONSE_SECONDS) * delta
+	var limit := minf(effective_cruise_speed(), target_speed)
+	var extra_drag := (cart_train.attached_drag_force() / mass) if cart_train else 0.0
+	var allowed_gain := maxf(0.0, deceleration + extra_drag + (limit - speed) / CRUISE_RESPONSE_SECONDS) * delta
 	if speed_gain > allowed_gain:
 		force *= allowed_gain / speed_gain
 	apply_central_force(force)
@@ -191,7 +213,13 @@ func launch(direction: Vector2, strength: float) -> void:
 		var speed_change := speed_at_current_load(launch_speed) * clampf(strength, 0.0, 1.0)
 		if speed_change > 0.0 and not direction.is_zero_approx():
 			travel_heading = direction.normalized()
-			apply_central_impulse(travel_heading * speed_change * mass)
+			var velocity_boost := travel_heading * speed_change
+			apply_central_impulse(velocity_boost * mass)
+			# 同步为尾接子车厢施加等速度冲量，避免重车弹射时因牵引分摊出现二次减速。
+			if cart_train:
+				for sub_cart in cart_train.sub_carts:
+					if is_instance_valid(sub_cart) and not sub_cart.freeze:
+						sub_cart.apply_central_impulse(velocity_boost * sub_cart.mass)
 			cart.sfx.play(Sound.Cue.DASH)
 
 
@@ -236,7 +264,7 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 func _resolve_ram(other: MarketCharacter, axis: Vector2, own_before: Vector2, other_before: Vector2) -> void:
 	var own_approach := own_before.dot(axis)
 	var other_approach := other_before.dot(-axis)
-	if ram_rules.leads(mass, other.mass, own_approach, other_approach):
+	if ram_rules.leads(total_train_weight(), other.total_train_weight(), own_approach, other_approach):
 		_ram_into(other, axis, own_before, other_before)
 	else:
 		other._ram_into(self, -axis, other_before, own_before)
@@ -246,7 +274,7 @@ func _ram_into(defender: MarketCharacter, axis: Vector2, before: Vector2, defend
 	var own_approach := before.dot(axis)
 	var other_approach := defender_before.dot(-axis)
 	var closing := own_approach + other_approach
-	var ratio := ram_rules.power_ratio(mass, defender.mass, own_approach, other_approach)
+	var ratio := ram_rules.power_ratio(total_train_weight(), defender.total_train_weight(), own_approach, other_approach)
 	var result := ram_rules.outcome(closing, ratio)
 	match result:
 		RamRules.Outcome.STUN:

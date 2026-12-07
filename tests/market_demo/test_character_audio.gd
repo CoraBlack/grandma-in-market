@@ -74,10 +74,10 @@ func test_inventory_and_charges() -> void:
 	var far_item = cart.spawn_item(APPLE, Vector2(300, 300))
 	check(not cart.try_pick_up(far_item), "Distant goods refuse pickup")
 	expect(player_audio, [], "Spawning and a failed pickup are silent")
-	for i in 9:
+	for i in 4:
 		give(player, APPLE)
 	check(not cart.try_pick_up(cart.spawn_item(RICE, player.position)), "Full cart rejects rice")
-	check(player_audio.cues.size() == 9 and player_audio.cues.count(C.PICKUP) == 9, "Only the nine successful pickups sound")
+	check(player_audio.cues.size() == 4 and player_audio.cues.count(C.PICKUP) == 4, "Only the four successful pickups sound")
 	player_audio.cues.clear()
 	var rice = cart.spawn_item(RICE, player.position)
 	check(cart.try_pick_up(rice, true) and not cart.try_pick_up(rice), "Upgrade once by replacing two apples")

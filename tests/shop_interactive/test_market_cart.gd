@@ -7,6 +7,8 @@ const Keyboard := preload("res://tests/keyboard_input.gd")
 const ShopTest := preload("shop_interactive.gd")
 const SubCart := preload("res://scripts/items/market_cart/market_cart.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
+const InventoryBar := preload("res://scripts/characters/shop_interaction/inventory_bar.gd")
+const NpcGrandma := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const PAD := 3
 
 var failures := 0
@@ -82,8 +84,8 @@ func test_spawn_and_attachment_rules() -> void:
 	var cart_0 := scene.carts.get_child(0) as SubCart
 	check(cart_0 != null and is_equal_approx(cart_0.empty_cart_weight, 5.0) and is_equal_approx(cart_0.mass, 5.0),
 		"MarketCart defaults to 5 kg empty weight synced to rigid-body mass")
-	check(cart_0.extra_capacity == 4 and not cart_0.link_line.visible,
-		"MarketCart defaults to 4 extra capacity slots and hides LinkLine while scattered")
+	check(cart_0.grid_size == Vector2i(2, 2) and cart_0.extra_capacity == 4 and not cart_0.link_line.visible,
+		"MarketCart defaults to 2x2 (4) extra capacity slots and hides LinkLine while scattered")
 	cart_0.link_color = Color.CORAL
 	cart_0.link_width = 6.0
 	check(cart_0.link_line.default_color.is_equal_approx(Color.CORAL) and is_equal_approx(cart_0.link_line.width, 6.0),
@@ -577,7 +579,7 @@ func test_npc_cart_train() -> void:
 	root.add_child(scene)
 	await ticks(2)
 
-	var npc := NPC_SCENE.instantiate()
+	var npc: NpcGrandma = NPC_SCENE.instantiate()
 	npc.active = false
 	npc.freeze = false
 	npc.cart.items_parent = scene.items
@@ -630,8 +632,221 @@ func test_npc_cart_train() -> void:
 	scene.free()
 
 
+func test_capacity_expansion_bundled_cargo_and_hud() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	scene.player.camera.position_smoothing_enabled = false
+	root.add_child(scene)
+	await ticks(2)
+
+	var player := scene.player
+	var cart := player.cart
+	var bar: InventoryBar = player.get_node("Hud/InventoryBar")
+	check(cart.grid_size == Vector2i(2, 2) and cart.slot_limit == 4,
+		"Main cart defaults to configurable 2x2 (4 slots)")
+	check(bar.cart_panel_rects().size() == 1 and bar.cart_panel_rects()[0].size == Vector2(112, 112),
+		"InventoryBar starts with a single 2x2 panel at bottom-right")
+
+	# 1) Add 1st sub-cart -> slides in from right, main shifts left, clear gap preserved.
+	var cart_0 := scene.spawn_cart(player.global_position + Vector2(-28, 0))
+	check(player.cart_train.try_attach_cart(cart_0) and cart.slot_limit == 8,
+		"Attaching 1st sub-cart expands capacity to 8 slots")
+	await process_frame
+	var entering_1: Array[Rect2] = bar.cart_panel_screen_rects()
+	check(entering_1.size() == 2 and entering_1[1].position.x > entering_1[0].end.x,
+		"1st sub-cart panel enters from the right of the main 2x2 panel")
+	bar.snap_animations()
+	var settled_1: Array[Rect2] = bar.cart_panel_screen_rects()
+	check(is_equal_approx(settled_1[1].position.x - settled_1[0].end.x, bar.cart_gap)
+		and is_equal_approx(settled_1[0].position.y, settled_1[1].position.y),
+		"Two cart panels sit side-by-side (4x2 layout) separated by cart_gap")
+
+	# 2) Add 2nd sub-cart -> existing 4x2 shifts upward, 3rd panel pushes in from below.
+	var cart_1 := scene.spawn_cart(player.global_position + Vector2(-34, 0))
+	check(player.cart_train.try_attach_cart(cart_1) and cart.slot_limit == 12,
+		"Attaching 2nd sub-cart expands capacity to 12 slots")
+	await process_frame
+	var entering_2: Array[Rect2] = bar.cart_panel_screen_rects()
+	check(entering_2.size() == 3 and entering_2[2].position.y > settled_1[0].position.y,
+		"2nd sub-cart panel enters from below while top 4x2 pair shifts upward")
+	bar.snap_animations()
+	var settled_2: Array[Rect2] = bar.cart_panel_screen_rects()
+	check(settled_2[0].position.y < settled_1[0].position.y
+		and is_equal_approx(settled_2[2].position.y - settled_2[0].end.y, bar.cart_gap),
+		"Top 4x2 panels shift up and 3rd panel sits cleanly below with vertical cart_gap")
+
+	# 3) Add 3rd sub-cart -> pushes into bottom-right slot (2x2 of 2x2 arrays, 16 slots total).
+	var cart_2 := scene.spawn_cart(player.global_position + Vector2(28, 0))
+	check(player.cart_train.try_attach_cart(cart_2) and cart.slot_limit == 16,
+		"Attaching 3rd sub-cart expands capacity to 16 slots")
+	bar.snap_animations()
+	var settled_3: Array[Rect2] = bar.cart_panel_screen_rects()
+	check(settled_3.size() == 4
+		and is_equal_approx(settled_3[3].position.x - settled_3[2].end.x, bar.cart_gap)
+		and is_equal_approx(settled_3[3].position.y, settled_3[2].position.y),
+		"3rd sub-cart completes the 2x2 grid of cart arrays with obvious gaps")
+
+	# 4) Fill main cart (4 slots) and overflow into cart_0 and cart_1; verify bundled weights & cross-cart selection/throw.
+	var apple := scene.samples[0]
+	var rice := scene.samples[1]
+	var big_box: ShopItemData = scene.samples[2].duplicate()
+	big_box.length = 2
+	big_box.width = 2
+	big_box.weight = 4.0
+	for _i in 2:
+		check(cart.try_pick_up(cart.spawn_item(rice, player.global_position)), "Fill main cart with 2x rice (4 slots)")
+	check(cart.try_pick_up(cart.spawn_item(big_box, player.global_position)), "Overflow 2x2 big_box into 1st sub-cart")
+	check(cart.try_pick_up(cart.spawn_item(apple, player.global_position)), "Overflow apple into 2nd sub-cart")
+	check(cart.held_items.size() == 2 and cart_0.held_items == [big_box] and cart_1.held_items == [apple],
+		"Items overflow sequentially into attached sub-carts without crossing cart boundaries")
+	check(is_equal_approx(cart_0.mass, cart_0.empty_cart_weight + big_box.weight)
+		and is_equal_approx(cart_1.mass, cart_1.empty_cart_weight + apple.weight),
+		"Each sub-cart's RigidBody2D mass includes its own bundled cargo weight")
+	check(cart.used_slots() == 9 and is_equal_approx(player.total_train_weight(), 10.0 + 15.0 + 4.0 + 4.0 + 0.25),
+		"total_train_weight sums M_total = 10 + 5*N + total cargo weight")
+
+	# Verify global selection & throw from sub-cart (cart_1's apple is selected last).
+	var items_before_throw := scene.items.get_child_count()
+	var thrown := cart.throw_at(cart.selected_index, Vector2.RIGHT, 0.5)
+	check(thrown != null and thrown.data == apple and cart_1.held_items.is_empty()
+		and scene.items.get_child_count() == items_before_throw + 1,
+		"Throwing selected item from a sub-cart removes it from that sub-cart and updates inventory")
+	thrown.queue_free()
+	await process_frame
+	# Put apple back into cart_1 so we test bundled cargo on break-off.
+	check(cart.try_pick_up(cart.spawn_item(apple, player.global_position)), "Re-store apple into cart_1")
+
+	# 5) Break off from cart_1 -> cart_1 & cart_2 detach WITH their bundled cargo (no ground spill), and UI panels slide out.
+	var ground_count_before_break := scene.items.get_child_count()
+	player.cart_train.detach_sub_carts_from(cart_1)
+	check(player.cart_train.sub_carts == [cart_0] and cart.slot_limit == 8,
+		"Breaking off from cart_1 reduces capacity back to 8 slots")
+	check(scene.items.get_child_count() == ground_count_before_break
+		and cart_1.held_items == [apple] and is_equal_approx(cart_1.mass, cart_1.empty_cart_weight + apple.weight),
+		"Detached sub-cart keeps its bundled cargo intact without spilling items to the ground")
+	check(bar.departing_panel_count() == 2 and bar.get_child_count() == 3,
+		"Detaching 2 sub-carts starts reverse slide-out of departing HUD panels")
+	for _t in 30:
+		await process_frame
+	check(bar.departing_panel_count() == 0 and bar.cart_panel_rects().size() == 2,
+		"Departing HUD panels finish sliding out and leave remaining 2 panels")
+
+	# 6) Head stun spills ONLY main cart's items, keeping attached cart_0 and its bundled big_box intact.
+	player.stun(0.5)
+	check(cart.held_items.is_empty() and cart_0.held_items == [big_box]
+		and player.cart_train.sub_carts == [cart_0] and cart.all_held_items() == [big_box],
+		"Head stun spills only main cart cargo while keeping attached sub-carts and their cargo")
+
+	# 7) Another character (NPC) attaching detached cart_1 inherits both its capacity and bundled cargo.
+	var npc: NpcGrandma = NPC_SCENE.instantiate()
+	npc.active = false
+	npc.freeze = false
+	npc.cart.items_parent = scene.items
+	npc.cart_train.carts_parent = scene.carts
+	scene.add_child(npc)
+	npc.global_position = cart_1.global_position + Vector2(24, 0)
+	await ticks(2)
+	check(npc.cart_train.try_attach_cart(cart_1), "NPC attaches previously detached cart_1")
+	check(npc.cart.slot_limit == 8 and npc.cart.all_held_items() == [apple]
+		and is_equal_approx(npc.total_train_weight(), 10.0 + 5.0 + apple.weight),
+		"NPC inheriting detached sub-cart gains both its 4 extra slots and bundled cargo")
+
+	scene.free()
+
+
+func test_train_weight_slowdown_player_and_npc() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	root.add_child(scene)
+	await ticks(2)
+
+	var player := scene.player
+	var empty_cruise := player.effective_cruise_speed()
+	check(is_equal_approx(empty_cruise, player.cruise_speed),
+		"Empty head cart cruises at full authored cruise_speed")
+
+	# Attach 3 sub-carts with cargo to player and compare steady-state driving speed vs empty.
+	player.global_position = Vector2(200, 200)
+	player.travel_heading = Vector2.RIGHT
+	var heavy: ShopItemData = scene.samples[2].duplicate()
+	heavy.length = 1
+	heavy.width = 1
+	heavy.weight = 10.0
+	for i in 3:
+		var c := scene.spawn_cart(player.global_position + Vector2(-28, 0))
+		check(player.cart_train.try_attach_cart(c), "Attach cart %d for slowdown test" % i)
+		c.global_position = player.global_position + Vector2(-36 * (i + 1), 0)
+		c._finish_reel_in(c.link_max_length)
+		c.try_add_item(heavy)
+	await ticks(2)
+
+	var expected_heavy_cruise := player.effective_cruise_speed()
+	check(expected_heavy_cruise < empty_cruise * 0.65 and expected_heavy_cruise >= player.cruise_speed * player.min_load_speed_ratio - 0.01,
+		"M_total significantly lowers effective_cruise_speed while respecting min_load_speed_ratio")
+
+	Keyboard.send_key(KEY_D, true)
+	await ticks(140)
+	Keyboard.send_key(KEY_D, false)
+	var player_loaded_speed := player.linear_velocity.length()
+	check(absf(player_loaded_speed - expected_heavy_cruise) < 12.0 and player_loaded_speed < empty_cruise * 0.65,
+		"Player actual cruising speed slows down to effective_cruise_speed under sub-cart + cargo weight (got %.1f vs %.1f)" % [player_loaded_speed, expected_heavy_cruise])
+
+	# Verify NPC experiences the exact same slowdown from attached sub-carts + cargo.
+	var npc: NpcGrandma = NPC_SCENE.instantiate()
+	npc.active = false
+	npc.freeze = false
+	npc.cart.items_parent = scene.items
+	npc.cart_train.carts_parent = scene.carts
+	scene.add_child(npc)
+	npc.global_position = Vector2(200, 420)
+	npc.travel_heading = Vector2.RIGHT
+	var npc_empty_cruise: float = npc.effective_cruise_speed()
+	for i in 2:
+		var nc := scene.spawn_cart(npc.global_position + Vector2(-24, 0))
+		check(npc.cart_train.try_attach_cart(nc), "Attach NPC cart %d" % i)
+		nc.global_position = npc.global_position + Vector2(-36 * (i + 1), 0)
+		nc._finish_reel_in(nc.link_max_length)
+		nc.try_add_item(heavy)
+	await ticks(2)
+	var npc_expected_cruise: float = npc.effective_cruise_speed()
+	check(npc_expected_cruise < npc_empty_cruise * 0.7, "NPC effective_cruise_speed scales down with attached carts + cargo")
+	for _t in 140:
+		npc.drive(Vector2.RIGHT, 1.0 / Engine.physics_ticks_per_second)
+		await physics_frame
+	var npc_loaded_speed: float = npc.linear_velocity.length()
+	check(absf(npc_loaded_speed - npc_expected_cruise) < 12.0 and npc_loaded_speed < npc_empty_cruise * 0.7,
+		"NPC actual cruising speed slows down under sub-cart + cargo weight (got %.1f vs %.1f)" % [npc_loaded_speed, npc_expected_cruise])
+
+	# Verify carrying two 5 kg watermelons (1 sub-cart + 2 watermelons = 25 kg) retains brisk cruise & dash.
+	var melon_runner: NpcGrandma = NPC_SCENE.instantiate()
+	melon_runner.active = false
+	melon_runner.freeze = false
+	melon_runner.cart.items_parent = scene.items
+	melon_runner.cart_train.carts_parent = scene.carts
+	scene.add_child(melon_runner)
+	melon_runner.global_position = Vector2(200, 560)
+	melon_runner.travel_heading = Vector2.RIGHT
+	var melon_cart := scene.spawn_cart(melon_runner.global_position + Vector2(-24, 0))
+	check(melon_runner.cart_train.try_attach_cart(melon_cart), "Attach sub-cart for two-watermelon test")
+	melon_cart.global_position = melon_runner.global_position + Vector2(-36, 0)
+	melon_cart._finish_reel_in(melon_cart.link_max_length)
+	var watermelon: ShopItemData = preload("res://resources/items/watermelon.res")
+	check(melon_runner.cart.try_pick_up(melon_runner.cart.spawn_item(watermelon, melon_runner.global_position)), "Pick up watermelon 1")
+	check(melon_runner.cart.try_pick_up(melon_runner.cart.spawn_item(watermelon, melon_runner.global_position)), "Pick up watermelon 2")
+	await ticks(2)
+	check(is_equal_approx(melon_runner.total_train_weight(), 25.0)
+		and melon_runner.effective_cruise_speed() >= melon_runner.cruise_speed * 0.72,
+		"Two watermelons (25 kg) keep >= 72%% cruise speed (got %.1f vs %.1f)" % [melon_runner.effective_cruise_speed(), melon_runner.cruise_speed])
+	melon_runner.launch(Vector2.RIGHT, 1.0)
+	await ticks(4)
+	check(melon_runner.linear_velocity.length() >= melon_runner.launch_speed * 0.36,
+		"Two watermelons launch without double-penalty across attached trailer (got %.1f)" % melon_runner.linear_velocity.length())
+
+	scene.free()
+
+
 func run_tests() -> void:
 	await test_spawn_and_attachment_rules()
+	await test_capacity_expansion_bundled_cargo_and_hud()
+	await test_train_weight_slowdown_player_and_npc()
 	await test_front_attach_does_not_jam_player()
 	await test_multi_cart_stop_no_bounce()
 	await test_mutual_force_and_turning_dynamics()

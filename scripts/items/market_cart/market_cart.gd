@@ -4,6 +4,7 @@ extends RigidBody2D
 ## 可尾接在玩家身后的物理购物车车厢，通过 Line2D 施加双向弹簧阻尼牵引力。
 
 signal broken_off(cart: MarketCart)
+signal cargo_changed
 
 const GROUP_NAME := &"market_carts"
 const OBSTACLE_MASK := 1
@@ -16,6 +17,8 @@ const REEL_IN_TIMEOUT := 2.5
 const REFERENCE_CRUISE_SPEED := 301.0
 const CLICK_BOUNDS := Rect2(-14.0, -10.0, 28.0, 21.0)
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
+const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
+const Grid := preload("res://scripts/characters/shop_interaction/cart_grid.gd")
 
 @export_group("车厢属性")
 ## 空车自重（千克），决定车厢的刚体物理质量、牵引惯性与碰撞动量。
@@ -24,12 +27,19 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 		empty_cart_weight = maxf(0.1, value)
 		if is_node_ready() and not Engine.is_editor_hint():
 			_sync_mass()
-## 单节车厢提供的额外背包容量格数（备用参数，本次暂不接入实际扩容）。
-@export_range(0, 32, 1, "or_greater") var extra_capacity := 4
-## 单节车厢带来的主车减速比例（备用参数，本次暂不生效）。
+## 单节子车厢的存储网格行列尺寸（默认 2×2 = 4 格，可配置）。
+@export var grid_size := Vector2i(2, 2):
+	set(value):
+		grid_size = Vector2i(maxi(1, value.x), maxi(1, value.y))
+## 兼容读取当前车厢提供的额外容量格数（等于 grid_size.x × grid_size.y）。
+var extra_capacity: int:
+	get: return grid_size.x * grid_size.y
+## 单节车厢附加的减速权重系数（备用微调参数；实际减速统一按车链总重 M_total 计算）。
 @export_range(0.0, 1.0, 0.01) var slowdown_ratio := 0.1
-## 每秒自然滑行减少的速度，控制散落状态与松弛跟随时的滑行距离。
+## 每秒自然滑行减少的速度，控制散落状态下的滑行停止距离。
 @export_range(0.0, 3000.0, 1.0, "or_greater", "suffix:px/s²") var deceleration := 140.0
+## 挂接拖行时每节车厢自身的滚动阻尼，较小以避免挂满多节重车时总阻尼超过主车推力。
+@export_range(0.0, 500.0, 1.0, "or_greater", "suffix:px/s²") var attached_deceleration := 20.0
 ## 挂接状态下车轮的横向抓地阻尼系数，抑制转弯后无休止横向摆动。
 @export_range(0.0, 40.0, 0.5, "or_greater") var lateral_grip := 8.0
 ## 首尾连接点相对车体碰撞圆中心的偏移距离；为 0 时自动取碰撞圆半径。
@@ -103,6 +113,9 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 var front_vehicle: RigidBody2D
 var owner_character: MarketCharacter
 var travel_heading := Vector2.LEFT
+## 绑定在该车厢内的商品列表与网格占位矩形；断链后不散落地面，随车保留。
+var held_items: Array[ItemData] = []
+var item_rects: Array[Rect2i] = []
 
 var _current_max_length := 36.0
 var _reeling_in := false
@@ -139,7 +152,83 @@ func _ready() -> void:
 
 
 func _sync_mass() -> void:
-	mass = maxf(0.1, empty_cart_weight)
+	mass = maxf(0.1, cart_weight())
+
+
+func cargo_weight() -> float:
+	var total := 0.0
+	for data in held_items:
+		total += data.weight
+	return total
+
+
+func cart_weight() -> float:
+	return empty_cart_weight + cargo_weight()
+
+
+func slot_limit() -> int:
+	return grid_size.x * grid_size.y
+
+
+func used_slots() -> int:
+	var total := 0
+	for data in held_items:
+		total += data.slots
+	return total
+
+
+func savings_cents() -> int:
+	var total := 0
+	for data in held_items:
+		total += data.savings_cents()
+	return total
+
+
+func can_fit(data: ItemData) -> bool:
+	return not Grid.with_item(held_items, item_rects, data, grid_size).is_empty()
+
+
+func try_add_item(data: ItemData) -> bool:
+	var layout := Grid.with_item(held_items, item_rects, data, grid_size)
+	if layout.is_empty():
+		return false
+	held_items.append(data)
+	item_rects = layout
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	cargo_changed.emit()
+	return true
+
+
+func row_order() -> Array:
+	var order := range(item_rects.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var first := item_rects[a].position
+		var second := item_rects[b].position
+		return first.x < second.x if first.y == second.y else first.y < second.y)
+	return order
+
+
+func apply_offer(data: ItemData, offer: Grid.Offer) -> Array[ItemData]:
+	var removed: Array[ItemData] = []
+	for i in range(offer.removed.size() - 1, -1, -1):
+		removed.append(held_items.pop_at(offer.removed[i]))
+		item_rects.remove_at(offer.removed[i])
+	held_items.append(data)
+	item_rects = offer.layout
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	cargo_changed.emit()
+	return removed
+
+
+func pop_item_at(index: int) -> ItemData:
+	var data: ItemData = held_items.pop_at(index)
+	item_rects.remove_at(index)
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	cargo_changed.emit()
+	return data
 
 
 func _sync_link_style() -> void:
@@ -602,7 +691,8 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		if absf(state.linear_velocity.x) > facing_deadzone:
 			_set_facing_right(state.linear_velocity.x > 0.0)
 
-	state.linear_velocity = state.linear_velocity.move_toward(Vector2.ZERO, deceleration * state.step)
+	var active_decel := attached_deceleration if is_attached() else deceleration
+	state.linear_velocity = state.linear_velocity.move_toward(Vector2.ZERO, active_decel * state.step)
 
 	_obstacle_normals.clear()
 	for index in state.get_contact_count():

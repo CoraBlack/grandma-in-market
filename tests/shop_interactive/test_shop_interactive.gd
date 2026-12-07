@@ -322,23 +322,24 @@ func test_player_capacity() -> void:
 	var player := scene.player
 	var cart := player.cart
 	var box: ItemData = scene.samples[0].duplicate()
-	box.length = 4
+	box.length = 3
 	box.width = 1
 	var point := player.global_position + Vector2.RIGHT * 35
 	var product := cart.spawn_item(box, point)
-	check("体积 4 × 1 = 4 格" in product.info.text, "Show the item's length, width and total footprint")
+	check("体积 3 × 1 = 3 格" in product.info.text, "Show the item's length, width and total footprint")
 	tap(point)
-	check(product.visible and cart.held_items.is_empty(), "A four-cell strip cannot fit in an empty 3x3 cart")
-	box.length = 3
-	box.width = 2
-	check("体积 3 × 2 = 6 格" in product.info.text, "Refresh the footprint when the resource dimensions change")
+	check(product.visible and cart.held_items.is_empty(), "A three-cell strip cannot fit in an empty 2x2 cart")
+	box.length = 2
+	box.width = 1
+	check("体积 2 × 1 = 2 格" in product.info.text, "Refresh the footprint when the resource dimensions change")
 	tap(point)
 	var strip: ItemData = scene.samples[0].duplicate()
-	strip.width = 2
+	strip.length = 1
+	strip.width = 1
 	cart.spawn_item(strip, point)
 	tap(point)
-	check(cart.slot_limit == 9 and cart.item_rects == [Rect2i(0, 0, 3, 2), Rect2i(0, 2, 2, 1)]
-		and strip.length == 1 and strip.width == 2, "Rotate just the new piece into the last row")
+	check(cart.slot_limit == 4 and cart.item_rects == [Rect2i(0, 0, 2, 1), Rect2i(0, 1, 1, 1)],
+		"Default 2x2 cart offers 4 slots and packs 2x1 then 1x1 cleanly")
 
 	var rice := cart.spawn_item(scene.samples[1], point)
 	var loaded_mass := player.mass
@@ -347,12 +348,12 @@ func test_player_capacity() -> void:
 		"Clicking a two-slot item with one slot free leaves the goods and cart intact")
 	cart.spawn_item(scene.samples[0], point)
 	tap(point)
-	check(cart.used_slots() == 9, "A one-slot item fills the player's last slot")
+	check(cart.used_slots() == 4, "A one-slot item fills the player's last slot")
 	mouse(MOUSE_BUTTON_RIGHT, true, screen(point))
 	mouse(MOUSE_BUTTON_RIGHT, false, screen(point))
-	check(cart.used_slots() == 8, "Dropping the last item frees its slot")
+	check(cart.used_slots() == 3, "Dropping the last item frees its slot")
 	tap(player.global_position)
-	check(cart.used_slots() == 9, "The freed slot can be filled by clicking the dropped item")
+	check(cart.used_slots() == 4, "The freed slot can be filled by clicking the dropped item")
 	scene.free()
 
 
@@ -365,6 +366,8 @@ func test_grid_repacking() -> void:
 	var square: ItemData = apple.duplicate()
 	square.length = 2
 	square.width = 2
+	# Test configurable 3x3 grid_size repacking alongside default 2x2.
+	cart.grid_size = Vector2i(3, 3)
 	for i in 5:
 		cart.try_pick_up(cart.spawn_item(apple, here))
 	cart.cycle_selection(-1)
@@ -375,12 +378,13 @@ func test_grid_repacking() -> void:
 		and cart.item_rects[5] == Rect2i(0, 0, 2, 2) and cart.selected_index == selected,
 		"Repack five singles around a square and preserve the selected copy")
 	cart.spill_all()
+	cart.grid_size = Vector2i(2, 2)
 	cart.try_pick_up(cart.spawn_item(square, here))
 	var another := cart.spawn_item(square, here)
 	before = cart.item_rects.duplicate()
 	check(not cart.try_pick_up(another, true) and another.visible and not another.is_queued_for_deletion()
 		and cart.item_rects == before and cart.selected_index == 0 and cart.held_items == [square],
-		"Two equal-value squares cannot share the grid or trigger an exchange despite eight total cells")
+		"Two equal-value 2x2 squares cannot share a 2x2 grid or trigger an exchange")
 	scene.free()
 
 

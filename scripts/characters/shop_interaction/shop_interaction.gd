@@ -13,6 +13,7 @@ const ITEM_SCENE := preload("res://scenes/items/shop_item.tscn")
 const THROW_PREVIEW_SCENE := preload("res://scenes/characters/throw_preview.tscn")
 const SPILL_RADIUS := 36.0
 const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd")
+const Train := preload("res://scripts/characters/cart_train/cart_train.gd")
 
 ## 指定场景中专门存放商品的节点。商品会生成在它下面，拾取也只检查它的直接子节点。
 @export var items_parent: Node2D
@@ -24,9 +25,29 @@ const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd
 @export var throw_rules: Rules
 ## 本车的拾取、掉落与动作声源。
 @export var sfx: Sound
+## 可选：关联的车链组件，使存储容量、选物与重量计算自动覆盖全部尾接子车厢。
+@export var cart_train: Train:
+	set(value):
+		if cart_train == value:
+			return
+		if cart_train and cart_train.sub_carts_changed.is_connected(_on_train_changed):
+			cart_train.sub_carts_changed.disconnect(_on_train_changed)
+		if cart_train and cart_train.train_cargo_changed.is_connected(_on_train_cargo_changed):
+			cart_train.train_cargo_changed.disconnect(_on_train_cargo_changed)
+		cart_train = value
+		if cart_train:
+			if not cart_train.sub_carts_changed.is_connected(_on_train_changed):
+				cart_train.sub_carts_changed.connect(_on_train_changed)
+			if not cart_train.train_cargo_changed.is_connected(_on_train_cargo_changed):
+				cart_train.train_cargo_changed.connect(_on_train_cargo_changed)
 
 ## 由本地玩家控制附近商品的悬浮信息。NPC 关闭此项。
 @export var show_item_info := true
+
+## 角色自身主车的存储网格行列尺寸（默认 2×2 = 4 格，可配置）。
+@export var grid_size := Vector2i(2, 2):
+	set(value):
+		grid_size = Vector2i(maxi(1, value.x), maxi(1, value.y))
 
 ## 空购物车重量（千克）。碰撞和头顶标签均使用空车加全部商品的总重。
 @export_range(0.1, 100.0, 0.1, "or_greater", "suffix:kg") var empty_cart_weight := 10.0
@@ -35,7 +56,7 @@ var held_items: Array[ItemData] = []
 ## 每件商品独立占用一个矩形，下标与 held_items 相同。
 var item_rects: Array[Rect2i] = []
 var slot_limit: int:
-	get: return Grid.CAPACITY
+	get: return own_slot_limit() + (cart_train.extra_slots() if cart_train else 0)
 var selected_index := -1
 var _follow_pickups := true
 var press_started_ms := -1
@@ -97,29 +118,84 @@ func try_pick_up_nearest() -> bool:
 	return try_pick_up(nearest) if nearest else false
 
 
+func own_slot_limit() -> int:
+	return grid_size.x * grid_size.y
+
+
+func all_held_items() -> Array[ItemData]:
+	var total := held_items.duplicate()
+	if cart_train:
+		for sub_cart in cart_train.sub_carts:
+			if is_instance_valid(sub_cart):
+				total.append_array(sub_cart.held_items)
+	return total
+
+
 func used_slots() -> int:
 	var total := 0
 	for data in held_items:
 		total += data.slots
+	if cart_train:
+		total += cart_train.train_used_slots()
 	return total
 
 
-func cart_weight() -> float:
-	var total := empty_cart_weight
+func own_cargo_weight() -> float:
+	var total := 0.0
 	for data in held_items:
 		total += data.weight
 	return total
+
+
+func own_cart_weight() -> float:
+	return empty_cart_weight + own_cargo_weight()
+
+
+func cart_weight() -> float:
+	return own_cart_weight() + (cart_train.train_weight() if cart_train else 0.0)
 
 
 func savings_cents() -> int:
 	var total := 0
 	for data in held_items:
 		total += data.savings_cents()
+	if cart_train:
+		total += cart_train.train_savings_cents()
 	return total
 
 
 func can_fit(data: ItemData) -> bool:
-	return not Grid.with_item(held_items, item_rects, data).is_empty()
+	if not Grid.with_item(held_items, item_rects, data, grid_size).is_empty():
+		return true
+	if cart_train:
+		for sub_cart in cart_train.sub_carts:
+			if is_instance_valid(sub_cart) and sub_cart.can_fit(data):
+				return true
+	return false
+
+
+func best_offer(data: ItemData, allow_exchange := true) -> Dictionary:
+	var main_offer := Grid.offer(held_items, item_rects, data, allow_exchange, grid_size)
+	if main_offer and main_offer.removed.is_empty():
+		return {"target": self, "offer": main_offer}
+	var best_target: Variant = self if main_offer else null
+	var chosen_offer: Grid.Offer = main_offer
+	if cart_train:
+		for sub_cart in cart_train.sub_carts:
+			if not is_instance_valid(sub_cart):
+				continue
+			var sub_offer := Grid.offer(sub_cart.held_items, sub_cart.item_rects, data, allow_exchange, sub_cart.grid_size)
+			if not sub_offer:
+				continue
+			if sub_offer.removed.is_empty():
+				return {"target": sub_cart, "offer": sub_offer}
+			if (not chosen_offer or sub_offer.gain > chosen_offer.gain
+					or (sub_offer.gain == chosen_offer.gain and sub_offer.removed.size() < chosen_offer.removed.size())):
+				best_target = sub_cart
+				chosen_offer = sub_offer
+	if not chosen_offer:
+		return {}
+	return {"target": best_target, "offer": chosen_offer}
 
 
 func row_order() -> Array:
@@ -131,11 +207,30 @@ func row_order() -> Array:
 	return order
 
 
+func global_row_order() -> Array[int]:
+	var result: Array[int] = []
+	for local_idx: int in row_order():
+		result.append(local_idx)
+	var offset := held_items.size()
+	if cart_train:
+		for sub_cart in cart_train.sub_carts:
+			if not is_instance_valid(sub_cart):
+				continue
+			for local_idx: int in sub_cart.row_order():
+				result.append(offset + local_idx)
+			offset += sub_cart.held_items.size()
+	return result
+
+
 func cycle_selection(step: int) -> void:
-	if held_items.size() < 2:
+	var total := all_held_items().size()
+	if total < 2:
 		return
-	var order := row_order()
-	var next: int = order[posmod(order.find(selected_index) + step, order.size())]
+	var order := global_row_order()
+	var pos := order.find(selected_index)
+	if pos < 0:
+		pos = 0
+	var next: int = order[posmod(pos + step, order.size())]
 	if next != selected_index:
 		selected_index = next
 		_follow_pickups = false
@@ -143,12 +238,15 @@ func cycle_selection(step: int) -> void:
 
 
 func _take_at(index: int) -> ItemData:
-	if index == selected_index and held_items.size() > 1:
-		var order := row_order()
-		selected_index = order[(order.find(index) + 1) % order.size()]
+	var total_before := all_held_items().size()
+	if index == selected_index and total_before > 1:
+		var order := global_row_order()
+		var pos := order.find(index)
+		selected_index = order[(pos + 1) % order.size()] if pos >= 0 else 0
 	var data: ItemData = held_items.pop_at(index)
 	item_rects.remove_at(index)
-	if held_items.is_empty():
+	var total_after := total_before - 1
+	if total_after <= 0:
 		selected_index = -1
 		_follow_pickups = true
 	elif index < selected_index:
@@ -156,8 +254,59 @@ func _take_at(index: int) -> ItemData:
 	return data
 
 
+func _take_global_at(global_index: int) -> ItemData:
+	if global_index < 0:
+		return null
+	if global_index < held_items.size():
+		return _take_at(global_index)
+	if not cart_train:
+		return null
+	var cursor := held_items.size()
+	for sub_cart in cart_train.sub_carts:
+		if not is_instance_valid(sub_cart):
+			continue
+		var count := sub_cart.held_items.size()
+		if global_index < cursor + count:
+			var local_index := global_index - cursor
+			var total_before := all_held_items().size()
+			if global_index == selected_index and total_before > 1:
+				var order := global_row_order()
+				var pos := order.find(global_index)
+				selected_index = order[(pos + 1) % order.size()] if pos >= 0 else 0
+			var data := sub_cart.pop_item_at(local_index)
+			var total_after := total_before - 1
+			if total_after <= 0:
+				selected_index = -1
+				_follow_pickups = true
+			elif global_index < selected_index:
+				selected_index -= 1
+			return data
+		cursor += count
+	return null
+
+
+func _on_train_changed() -> void:
+	var items := all_held_items()
+	if items.is_empty():
+		selected_index = -1
+		_follow_pickups = true
+	elif selected_index < 0 or selected_index >= items.size():
+		selected_index = items.size() - 1
+	inventory_changed.emit()
+
+
+func _on_train_cargo_changed() -> void:
+	var items := all_held_items()
+	if items.is_empty():
+		selected_index = -1
+		_follow_pickups = true
+	elif selected_index >= items.size():
+		selected_index = items.size() - 1
+	inventory_changed.emit()
+
+
 func exchange_indices(incoming: ItemData) -> PackedInt32Array:
-	var offer := Grid.offer(held_items, item_rects, incoming)
+	var offer := Grid.offer(held_items, item_rects, incoming, true, grid_size)
 	return offer.removed if offer else PackedInt32Array()
 
 
@@ -166,16 +315,35 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 		return false
 	if not item.can_pick_up(global_position, pickup_radius):
 		return false
-	var offer := Grid.offer(held_items, item_rects, item.data, allow_exchange)
-	if not offer:
+	var chosen := best_offer(item.data, allow_exchange)
+	if chosen.is_empty():
 		return false
+	var offer: Grid.Offer = chosen.offer
+	var target: Variant = chosen.target
 	var removed: Array[ItemData] = []
-	for i in range(offer.removed.size() - 1, -1, -1):
-		removed.append(_take_at(offer.removed[i]))
-	held_items.append(item.data)
-	item_rects = offer.layout
+	var new_global_index := -1
+	if target == self:
+		for i in range(offer.removed.size() - 1, -1, -1):
+			removed.append(_take_at(offer.removed[i]))
+		held_items.append(item.data)
+		item_rects = offer.layout
+		new_global_index = held_items.size() - 1
+		if not _follow_pickups and selected_index >= new_global_index:
+			selected_index += 1
+	else:
+		var sub_cart := target as MarketCart
+		var sub_offset := held_items.size()
+		for sc in cart_train.sub_carts:
+			if sc == sub_cart:
+				break
+			if is_instance_valid(sc):
+				sub_offset += sc.held_items.size()
+		removed = sub_cart.apply_offer(item.data, offer)
+		new_global_index = sub_offset + sub_cart.held_items.size() - 1
+		if not _follow_pickups and selected_index >= new_global_index:
+			selected_index += 1
 	if _follow_pickups:
-		selected_index = held_items.size() - 1
+		selected_index = new_global_index
 	item.hide()
 	item.queue_free()
 	drop_cargo(removed)
@@ -187,14 +355,15 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 
 
 func throw_last(direction: Vector2, charge := 0.0) -> Item:
-	return throw_at(held_items.size() - 1, direction, charge)
+	return throw_at(all_held_items().size() - 1, direction, charge)
 
 
 func throw_at(index: int, direction: Vector2, charge: float) -> Item:
-	if index < 0 or index >= held_items.size() or direction.is_zero_approx():
+	var items := all_held_items()
+	if index < 0 or index >= items.size() or direction.is_zero_approx():
 		return null
-	var velocity := throw_velocity(held_items[index], direction, charge)
-	var item := spawn_item(_take_at(index), global_position)
+	var velocity := throw_velocity(items[index], direction, charge)
+	var item := spawn_item(_take_global_at(index), global_position)
 	item.thrower = get_parent() as CollisionObject2D
 	item.ground_bounds = ground_bounds
 	item.launch(velocity, throw_rules)
@@ -213,16 +382,21 @@ func spill_all() -> void:
 
 func spill_items(count: int) -> void:
 	cancel_use()
-	var amount := clampi(count, 0, held_items.size())
+	var total := held_items.size()
+	var amount := clampi(count, 0, total)
 	if amount == 0:
 		return
 	var cargo: Array[ItemData] = []
-	if amount == held_items.size():
+	if amount == total:
 		cargo = held_items.duplicate()
 		held_items.clear()
 		item_rects.clear()
-		selected_index = -1
-		_follow_pickups = true
+		var remaining_all := all_held_items()
+		if remaining_all.is_empty():
+			selected_index = -1
+			_follow_pickups = true
+		else:
+			selected_index = clampi(selected_index - total, 0, remaining_all.size() - 1)
 	else:
 		for i in amount:
 			cargo.append(_take_at(spill_rng.randi_range(0, held_items.size() - 1)))
@@ -250,7 +424,7 @@ func cancel_use() -> void:
 
 
 func begin_use() -> void:
-	if not held_items.is_empty() and press_started_ms < 0:
+	if not all_held_items().is_empty() and press_started_ms < 0:
 		press_started_ms = Time.get_ticks_msec()
 
 
@@ -259,12 +433,15 @@ func finish_use() -> void:
 		return
 	var held := held_seconds()
 	cancel_use()
+	var items := all_held_items()
 	if held >= throw_rules.hold_seconds:
 		throw_at(selected_index, aim_direction(), throw_rules.charge_at(held))
-	elif not held_items.is_empty():
-		drop_at(_take_at(selected_index), global_position)
-		sfx.play(Sound.Cue.DROP)
-		inventory_changed.emit()
+	elif not items.is_empty():
+		var dropped := _take_global_at(selected_index)
+		if dropped:
+			drop_at(dropped, global_position)
+			sfx.play(Sound.Cue.DROP)
+			inventory_changed.emit()
 
 
 func aim_direction() -> Vector2:
@@ -287,9 +464,10 @@ func _process(_delta: float) -> void:
 
 
 func preview_points() -> PackedVector2Array:
-	if not is_aiming() or selected_index < 0:
+	var items := all_held_items()
+	if not is_aiming() or selected_index < 0 or selected_index >= items.size():
 		return PackedVector2Array()
-	var velocity := throw_velocity(held_items[selected_index], aim_direction(), throw_rules.charge_at(held_seconds()))
+	var velocity := throw_velocity(items[selected_index], aim_direction(), throw_rules.charge_at(held_seconds()))
 	return preview_line.points_for_throw(global_position, velocity * throw_rules.flight_seconds, throw_rules.peak_height, ground_bounds)
 
 

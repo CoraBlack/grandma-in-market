@@ -64,10 +64,11 @@ texture = ExtResource("head")
 [node name="Hands" type="Sprite2D" parent="Icon" unique_id=1122998429]
 texture = ExtResource("hands")
 
-[node name="Interaction" type="Node2D" parent="." unique_id=2124568234 node_paths=PackedStringArray("sfx")]
+[node name="Interaction" type="Node2D" parent="." unique_id=2124568234 node_paths=PackedStringArray("sfx", "cart_train")]
 script = ExtResource("3_interaction")
 throw_rules = SubResource("ThrowRules")
 sfx = NodePath("ActionAudio")
+cart_train = NodePath("../CartTrain")
 
 [node name="ActionAudio" type="Node2D" parent="Interaction"]
 script = ExtResource("audio")

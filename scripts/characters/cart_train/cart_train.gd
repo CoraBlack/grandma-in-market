@@ -3,12 +3,15 @@ extends Node2D
 ## 角色身后的链式购物车车厢组件。玩家与 NPC 共用：负责尾接、断连与整条车链的约束求解。
 
 signal sub_carts_changed
+signal train_cargo_changed
 
 const Sound := preload("res://scripts/characters/character_audio.gd")
 const CHAIN_CONSTRAINT_ITERATIONS := 6
 
 ## 角色身后最多可同时尾接的子购物车车厢数量。
 @export_range(0, 16, 1, "or_greater") var max_sub_carts := 3
+## 副车空重折算系数（M_total 计算中每节副车空重的权重，默认 1.0）。
+@export_range(0.0, 2.0, 0.05, "or_greater") var trailer_weight_factor := 1.0
 ## 可选：指定场景中存放子购物车的父节点；未指定时自动在同物理世界中检索散落车厢。
 @export var carts_parent: Node2D
 ## 拥有这条车链的角色（车头）。
@@ -19,6 +22,58 @@ var sub_carts: Array[MarketCart] = []
 
 func can_attach_more_carts() -> bool:
 	return sub_carts.size() < max_sub_carts
+
+
+func extra_slots() -> int:
+	var total := 0
+	for sub_cart in sub_carts:
+		if is_instance_valid(sub_cart):
+			total += sub_cart.slot_limit()
+	return total
+
+
+func train_weight() -> float:
+	var total := 0.0
+	for sub_cart in sub_carts:
+		if is_instance_valid(sub_cart):
+			total += sub_cart.empty_cart_weight * trailer_weight_factor + sub_cart.cargo_weight()
+	return total
+
+
+func attached_drag_force() -> float:
+	var total := 0.0
+	for sub_cart in sub_carts:
+		if is_instance_valid(sub_cart):
+			total += sub_cart.mass * sub_cart.attached_deceleration
+	return total
+
+
+func train_cargo_weight() -> float:
+	var total := 0.0
+	for sub_cart in sub_carts:
+		if is_instance_valid(sub_cart):
+			total += sub_cart.cargo_weight()
+	return total
+
+
+func train_used_slots() -> int:
+	var total := 0
+	for sub_cart in sub_carts:
+		if is_instance_valid(sub_cart):
+			total += sub_cart.used_slots()
+	return total
+
+
+func train_savings_cents() -> int:
+	var total := 0
+	for sub_cart in sub_carts:
+		if is_instance_valid(sub_cart):
+			total += sub_cart.savings_cents()
+	return total
+
+
+func _on_sub_cart_cargo_changed() -> void:
+	train_cargo_changed.emit()
 
 
 func _interaction_origin() -> Vector2:
@@ -54,6 +109,8 @@ func try_attach_cart(candidate: MarketCart) -> bool:
 	var lead: RigidBody2D = character if sub_carts.is_empty() else sub_carts[-1]
 	if not candidate.broken_off.is_connected(detach_sub_carts_from):
 		candidate.broken_off.connect(detach_sub_carts_from)
+	if not candidate.cargo_changed.is_connected(_on_sub_cart_cargo_changed):
+		candidate.cargo_changed.connect(_on_sub_cart_cargo_changed)
 	sub_carts.append(candidate)
 	candidate.attach_to(lead, character)
 	character.cart.sfx.play(Sound.Cue.PICKUP)
@@ -102,6 +159,8 @@ func detach_sub_carts_at(start_index: int) -> void:
 		if is_instance_valid(detached):
 			if detached.broken_off.is_connected(detach_sub_carts_from):
 				detached.broken_off.disconnect(detach_sub_carts_from)
+			if detached.cargo_changed.is_connected(_on_sub_cart_cargo_changed):
+				detached.cargo_changed.disconnect(_on_sub_cart_cargo_changed)
 			detached.detach()
 	character.cart.sfx.play(Sound.Cue.DROP)
 	sub_carts_changed.emit()
@@ -200,5 +259,7 @@ func _exit_tree() -> void:
 		if is_instance_valid(sub_cart):
 			if sub_cart.broken_off.is_connected(detach_sub_carts_from):
 				sub_cart.broken_off.disconnect(detach_sub_carts_from)
+			if sub_cart.cargo_changed.is_connected(_on_sub_cart_cargo_changed):
+				sub_cart.cargo_changed.disconnect(_on_sub_cart_cargo_changed)
 			sub_cart.detach()
 	sub_carts.clear()

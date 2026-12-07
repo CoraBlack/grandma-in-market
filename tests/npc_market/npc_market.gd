@@ -265,7 +265,7 @@ func update_player_status() -> void:
 		elif player.recovery_left > 0:
 			state = "　保护中"
 		player_status.text = "你的购物车　%d/%d 格　%.2f kg　已省 ¥%.2f%s" % [
-			player.cart.used_slots(), player.cart.slot_limit, player.mass, player.cart.savings_cents() / 100.0, state]
+			player.cart.used_slots(), player.cart.slot_limit, player.cart.cart_weight(), player.cart.savings_cents() / 100.0, state]
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -150,7 +150,7 @@ func _ready() -> void:
 
 func _on_inventory_changed() -> void:
 	crowd.reset_observation()
-	if action == Action.AIM_THROW and pending_ammo not in cart.held_items:
+	if action == Action.AIM_THROW and pending_ammo not in cart.all_held_items():
 		set_action(Action.WAIT)
 		decision_left = 0.0
 	else:
@@ -208,7 +208,7 @@ func refresh_caption() -> void:
 	if recovery_left > 0 and active:
 		verb += "（保护）"
 	var counts := {}
-	for product in cart.held_items:
+	for product in cart.all_held_items():
 		counts[product.item_name] = counts.get(product.item_name, 0) + 1
 	var rows := PackedStringArray()
 	var row := PackedStringArray()
@@ -651,8 +651,9 @@ func decide() -> void:
 	best_target = null
 	best_score = 0.0
 	_best_pressure = false
+	var all_goods := cart.all_held_items()
 	var threat: MarketCharacter
-	if not cart.held_items.is_empty() and recovery_left <= 0:
+	if not all_goods.is_empty() and recovery_left <= 0:
 		threat = incoming_rival()
 	if threat:
 		if preference.aggression > preference.guard_bias and cooldown <= 0 and threat.vulnerable():
@@ -691,7 +692,7 @@ func decide() -> void:
 		if best_action == Action.WAIT and not crowd.stalled.is_empty() and not traffic.in_lane_encounter():
 			_disperse(crowd.stalled)
 			return
-		if best_action == Action.WAIT and not cart.held_items.is_empty() and preference.guard_bias > preference.aggression:
+		if best_action == Action.WAIT and not all_goods.is_empty() and preference.guard_bias > preference.aggression:
 			var conflict := conflict_ahead()
 			if conflict:
 				make_space(conflict)
@@ -701,7 +702,7 @@ func decide() -> void:
 		begin_dash(global_position.direction_to(best_target.global_position), best_target, counter, _best_pressure)
 	elif best_action == Action.THROW:
 		throw_held_seconds = 0.0
-		pending_ammo = cart.held_items.back()
+		pending_ammo = all_goods.back()
 		crowd.announce(best_target, cart.throw_rules.hold_seconds + cart.throw_rules.charge_seconds + DECISION_INTERVAL)
 		set_action(Action.AIM_THROW, best_target, counter, _best_pressure)
 	elif best_action != Action.WAIT:
@@ -711,7 +712,7 @@ func decide() -> void:
 		make_space()
 		if action == Action.WAIT and cart.ground_bounds.has_area() and next_patrol_point():
 			set_action(Action.PATROL)
-	elif not cart.held_items.is_empty() and preference.guard_bias > preference.aggression:
+	elif not all_goods.is_empty() and preference.guard_bias > preference.aggression:
 		var ahead := global_position.move_toward(patrol_point, PERSONAL_SPACE)
 		if nearest_rival_distance(ahead) < 35.0:
 			make_space()
@@ -739,7 +740,8 @@ func consider_goods(avoid: Array[MarketCharacter] = []) -> float:
 		if ignored_until.get(item.get_instance_id(), 0.0) > drive_time:
 			continue
 		if not offers.has(item.data):
-			offers[item.data] = Interaction.Grid.offer(cart.held_items, cart.item_rects, item.data)
+			var chosen := cart.best_offer(item.data)
+			offers[item.data] = chosen.offer if not chosen.is_empty() else null
 		var offer := offers[item.data]
 		if not offer or offer.gain <= 0:
 			continue
@@ -787,11 +789,12 @@ func consider_goods(avoid: Array[MarketCharacter] = []) -> float:
 
 ## 针对一辆对手车实时计算；件数衡量缺货程度，空格衡量还能带走多少，车重优势和已持有的收益影响风险。
 func attack_desire(rival: MarketCharacter, sold_out: bool, by_ram := false) -> float:
-	var mine := cart.held_items.size()
+	var mine := cart.all_held_items().size()
 	var theirs := rival.cart.held_items.size()
 	var stock_gap := float(theirs - mine) / maxi(1, theirs + mine)
-	var other_mass := estimated_ram_weight(rival) if by_ram else rival.mass
-	var weight_edge := (mass - other_mass) / maxf(mass, other_mass)
+	var own_weight := total_train_weight()
+	var other_mass := estimated_ram_weight(rival) if by_ram else rival.total_train_weight()
+	var weight_edge := (own_weight - other_mass) / maxf(own_weight, other_mass)
 	var at_risk := preference.guard_bias * clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
 	var incentive := 1.0 + 0.15 * stock_gap + 0.35 * weight_edge - 0.2 * at_risk
 	if sold_out:
@@ -802,8 +805,9 @@ func attack_desire(rival: MarketCharacter, sold_out: bool, by_ram := false) -> f
 
 
 func estimated_ram_weight(rival: MarketCharacter) -> float:
+	var rival_weight := rival.total_train_weight()
 	if preference.ram_weight_error <= 0.0:
-		return rival.mass
+		return rival_weight
 	var id := rival.get_instance_id()
 	var estimate: WeightEstimate = _weight_estimates.get(id)
 	var pursuing := target == rival and (action in [Action.CHASE, Action.DASH] or (action == Action.HUNT and not raid_by_throw))
@@ -811,7 +815,7 @@ func estimated_ram_weight(rival: MarketCharacter) -> float:
 		return estimate.weight
 	estimate = WeightEstimate.new()
 	var error := ram_rng.randf_range(-preference.ram_weight_error, preference.ram_weight_error)
-	estimate.weight = rival.mass * (1.0 + error)
+	estimate.weight = rival_weight * (1.0 + error)
 	estimate.expires_at = drive_time + attack_cooldown
 	_weight_estimates[id] = estimate
 	return estimate.weight
@@ -839,11 +843,12 @@ func can_raid_by_ram(rival: MarketCharacter) -> bool:
 	if own_approach <= 0.0:
 		return false
 	own_approach /= 1.0 + preference.ram_margin
+	var own_weight := total_train_weight()
 	var other_mass := estimated_ram_weight(rival)
-	if not ram_rules.leads(mass, other_mass, own_approach, other_approach):
+	if not ram_rules.leads(own_weight, other_mass, own_approach, other_approach):
 		return false
 	var closing := own_approach + other_approach
-	var ratio := ram_rules.power_ratio(mass, other_mass, own_approach, other_approach)
+	var ratio := ram_rules.power_ratio(own_weight, other_mass, own_approach, other_approach)
 	return ram_rules.outcome(closing, ratio) == RamRules.Outcome.STUN and ram_rules.stun_duration(closing, ratio) > 0.0
 
 
@@ -855,11 +860,11 @@ func follow_raid_target(rival: MarketCharacter, delta: float) -> void:
 	var point := global_position
 	if action == Action.SHADOW and distance < raid_reach * 0.65:
 		point = rival.global_position + rival.global_position.direction_to(global_position) * raid_reach
-	elif action == Action.HUNT and raid_by_throw and cooldown <= 0 and not cart.held_items.is_empty():
+	elif action == Action.HUNT and raid_by_throw and cooldown <= 0 and not cart.all_held_items().is_empty():
 		# 已经接近却还没有合适的出手角度，移动到能在抛物线中点命中的位置。
 		var rules := cart.throw_rules
 		var center := rival.global_position + rival.linear_velocity * (0.5 * rules.flight_seconds)
-		point = center + center.direction_to(global_position) * (0.5 * full_throw_reach(cart.held_items.back()))
+		point = center + center.direction_to(global_position) * (0.5 * full_throw_reach(cart.all_held_items().back()))
 	if global_position.distance_to(point) > WAYPOINT_RADIUS and (not navigation or navigation.clear_segment(global_position, point)):
 		drive_towards(point, approach_speed, 0.0, delta)
 	else:
@@ -921,8 +926,9 @@ func consider_raid(rival: MarketCharacter) -> void:
 	var by_throw := false
 	if prize > 0 and can_raid_by_ram(rival):
 		opportunity = ram_score(rival, dash_distance * 0.7, prize)
-	if preference.throw_bias > 0 and not cart.held_items.is_empty():
-		var ammo: ItemData = cart.held_items.back()
+	var all_goods := cart.all_held_items()
+	if preference.throw_bias > 0 and not all_goods.is_empty():
+		var ammo: ItemData = all_goods.back()
 		var after_throw := Loot.net_gain(cart, rival.cart, true, share)
 		var velocity := cart.throw_velocity(ammo, global_position.direction_to(rival.global_position), 1.0)
 		if after_throw > 0 and cart.throw_rules.stun_seconds(ammo.weight, velocity - rival.linear_velocity) > 0:
@@ -949,7 +955,7 @@ func consider_raid(rival: MarketCharacter) -> void:
 		score *= 1.0 + opportunity
 	if consider(Action.SHADOW if shadow else Action.HUNT, rival, score):
 		raid_by_throw = by_throw
-		raid_reach = full_throw_reach(cart.held_items.back()) * 0.6 if by_throw else dash_distance * 0.7
+		raid_reach = full_throw_reach(all_goods.back()) * 0.6 if by_throw else dash_distance * 0.7
 		if shadow:
 			raid_reach = maxf(PERSONAL_SPACE * 1.5, dash_distance)
 
@@ -980,9 +986,10 @@ func consider_opponent(rival: MarketCharacter, defending := false, goods_rate :=
 					score *= raid_return_factor(gain, collect_seconds + dash_seconds)
 				if consider_attack(Action.CHASE, rival, score, attack_desire(rival, scarce, true)):
 					_best_pressure = ram_pressure
-	if preference.throw_bias <= 0 or cart.held_items.is_empty():
+	var all_goods := cart.all_held_items()
+	if preference.throw_bias <= 0 or all_goods.is_empty():
 		return
-	var ammo: ItemData = cart.held_items.back()
+	var ammo: ItemData = all_goods.back()
 	var aim := throw_solution(rival, ammo, 0.0)
 	if not aim:
 		return
@@ -1048,7 +1055,8 @@ func throw_solution(rival: MarketCharacter, ammo: ItemData, charge: float) -> Th
 
 func advance_throw(delta: float) -> void:
 	throw_held_seconds += delta
-	if is_instance_valid(target) and target is MarketCharacter and target.vulnerable() and pending_ammo in cart.held_items:
+	var all_goods := cart.all_held_items()
+	if is_instance_valid(target) and target is MarketCharacter and target.vulnerable() and pending_ammo in all_goods:
 		var rival := target as MarketCharacter
 		var rules := cart.throw_rules
 		if throw_held_seconds < rules.hold_seconds:
@@ -1059,7 +1067,7 @@ func advance_throw(delta: float) -> void:
 		if aim:
 			if aim.charge > charge:
 				return
-			var index := cart.held_items.rfind(pending_ammo)
+			var index := all_goods.rfind(pending_ammo)
 			crowd.announce(rival, rules.flight_seconds + throw_action_seconds)
 			set_action(Action.THROW, rival, countering, pressing_score)
 			lock_left = throw_action_seconds

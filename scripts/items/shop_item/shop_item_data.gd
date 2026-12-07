@@ -27,7 +27,7 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://asserts/texture/gd_icon.svg")
 @export_range(-1440.0, 1440.0, 1.0, "or_less", "or_greater", "suffix:°/s") var throw_spin_speed := 720.0
 
 @export_group("购物车占用")
-## 商品默认横向占用的格数。购物车可将本件旋转 90°，任一边超过 3 格都无法装入。
+## 商品默认横向占用的格数。购物车可将本件旋转 90°，任一边超过当前车厢网格尺寸都无法装入。
 @export_range(1, 10, 1, "or_greater", "suffix:格") var length: int = 1:
 	set(value):
 		length = maxi(1, value)
