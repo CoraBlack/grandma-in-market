@@ -27,7 +27,7 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "obstacles", "items", "clock_label", "results", "camera", "round_music")]
+[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "obstacles", "items", "carts", "clock_label", "results", "camera", "round_music")]
 script = ExtResource("1_market")
 arena_size = Vector2i(1920, 1080)
 product_count = 30
@@ -36,6 +36,7 @@ products = Array[ExtResource("3_item")]([ExtResource("apple"), ExtResource("rice
 perimeter = NodePath("Walls/Perimeter")
 obstacles = NodePath("Obstacles")
 items = NodePath("Items")
+carts = NodePath("Carts")
 clock_label = NodePath("Hud/Clock")
 results = NodePath("Hud/Results")
 camera = NodePath("Camera")
@@ -123,3 +124,5 @@ position = Vector2(791, 207)
 [node name="RoundMusic" type="AudioStreamPlayer" parent="." unique_id=949634696]
 stream = ExtResource("battle_music")
 bus = &"BGM"
+
+[node name="Carts" type="Node2D" parent="."]

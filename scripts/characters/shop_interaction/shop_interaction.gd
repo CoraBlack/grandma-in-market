@@ -474,3 +474,100 @@ func preview_points() -> PackedVector2Array:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and press_started_ms >= 0:
 		cancel_use()
+
+
+## 将副车厢中价值更高的商品无损搬入主车厢（优先直装空位，其次与主车低价商品对调并放回副车）。
+## 单次调用最多完成一轮最有利的搬运；成功返回 true。
+func reorganize_valuable_to_main() -> bool:
+	if not cart_train or cart_train.sub_carts.is_empty():
+		return false
+	var candidates: Array[Dictionary] = []
+	for sub_cart in cart_train.sub_carts:
+		if not is_instance_valid(sub_cart):
+			continue
+		for local_index in sub_cart.held_items.size():
+			var data := sub_cart.held_items[local_index]
+			candidates.append({
+				"cart": sub_cart,
+				"index": local_index,
+				"data": data,
+				"savings": data.savings_cents(),
+				"slots": data.slots,
+			})
+	if candidates.is_empty():
+		return false
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.savings != b.savings:
+			return a.savings > b.savings
+		return a.slots > b.slots)
+
+	for entry in candidates:
+		var source_cart: MarketCart = entry.cart
+		var local_index: int = entry.index
+		var data: ItemData = entry.data
+		# 1) 主车有空位可直接装入
+		var direct_layout := Grid.with_item(held_items, item_rects, data, grid_size)
+		if not direct_layout.is_empty():
+			var next_sub_items := source_cart.held_items.duplicate()
+			var next_sub_rects := source_cart.item_rects.duplicate()
+			next_sub_items.remove_at(local_index)
+			next_sub_rects.remove_at(local_index)
+			source_cart.set_cargo_state(next_sub_items, next_sub_rects, false)
+			held_items.append(data)
+			item_rects = direct_layout
+			_sync_selection_after_reorganize()
+			inventory_changed.emit()
+			return true
+		# 2) 用更值钱的副车商品置换主车内的廉价商品，并将换出商品无损放回副车
+		var offer := Grid.offer(held_items, item_rects, data, true, grid_size)
+		if not offer or offer.gain <= 0 or offer.removed.is_empty():
+			continue
+		var displaced: Array[ItemData] = []
+		for removed_idx in offer.removed:
+			displaced.append(held_items[removed_idx])
+		displaced.sort_custom(func(a: ItemData, b: ItemData) -> bool:
+			return a.slots > b.slots)
+		var sim_items: Dictionary = {}
+		var sim_rects: Dictionary = {}
+		var order: Array[MarketCart] = [source_cart]
+		for sub_cart in cart_train.sub_carts:
+			if is_instance_valid(sub_cart):
+				sim_items[sub_cart] = sub_cart.held_items.duplicate()
+				sim_rects[sub_cart] = sub_cart.item_rects.duplicate()
+				if sub_cart != source_cart:
+					order.append(sub_cart)
+		(sim_items[source_cart] as Array).remove_at(local_index)
+		(sim_rects[source_cart] as Array).remove_at(local_index)
+		var packed_all := true
+		for item_out in displaced:
+			var placed := false
+			for dest_cart in order:
+				var dest_items: Array[ItemData] = sim_items[dest_cart]
+				var dest_rects: Array[Rect2i] = sim_rects[dest_cart]
+				var next_layout := Grid.with_item(dest_items, dest_rects, item_out, dest_cart.grid_size)
+				if not next_layout.is_empty():
+					dest_items.append(item_out)
+					sim_rects[dest_cart] = next_layout
+					placed = true
+					break
+			if not placed:
+				packed_all = false
+				break
+		if packed_all:
+			held_items = offer.goods_after(held_items, data)
+			item_rects = offer.layout
+			for dest_cart in order:
+				dest_cart.set_cargo_state(sim_items[dest_cart], sim_rects[dest_cart], false)
+			_sync_selection_after_reorganize()
+			inventory_changed.emit()
+			return true
+	return false
+
+
+func _sync_selection_after_reorganize() -> void:
+	var total := all_held_items().size()
+	if total <= 0:
+		selected_index = -1
+		_follow_pickups = true
+	elif selected_index < 0 or selected_index >= total:
+		selected_index = total - 1

@@ -49,3 +49,30 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var throw_bias := 0.4
 ## 越大越舍不得扔掉促销价值高的商品。
 @export_range(0.0, 1.0, 0.01) var throw_cost_aversion := 0.7
+
+@export_group("串车")
+## 期望最多串联的副车节数。-1 表示按护货、贪心与价值偏好自动推导：偏保守倾向 1 节，偏贪倾向 2～3 节。
+@export_range(-1, 3, 1) var preferred_sub_carts := -1
+## 串车扩容与抢夺散落车的贪心倍率。越大越愿意承受车重减速与断链风险来追求单趟更高收益。
+@export_range(0.0, 2.0, 0.05) var cart_greed := 1.0
+## 冲刺撞断对手副车的倾向权重，0 表示不主动切对方副车。
+@export_range(0.0, 1.0, 0.05) var trailer_cut_bias := 0.6
+
+
+func cart_greed_index() -> float:
+	return clampf(0.55 * value_bias + 0.45 * (1.0 - guard_bias) + 0.15 * maxf(0.0, crowd_bias), 0.0, 1.0)
+
+
+func effective_max_sub_carts(limit: int) -> int:
+	if preferred_sub_carts >= 0:
+		return mini(preferred_sub_carts, limit)
+	var index := cart_greed_index()
+	if index < 0.38:
+		return mini(1, limit)
+	if index < 0.68:
+		return mini(2, limit)
+	return mini(3, limit)
+
+
+func effective_cart_greed() -> float:
+	return cart_greed * lerpf(0.55, 1.45, cart_greed_index())

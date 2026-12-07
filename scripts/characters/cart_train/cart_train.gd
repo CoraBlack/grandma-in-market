@@ -84,6 +84,10 @@ func _interaction_radius() -> float:
 	return character.cart.pickup_radius
 
 
+func available_ground_carts() -> Array[MarketCart]:
+	return _available_ground_carts()
+
+
 func _available_ground_carts() -> Array[MarketCart]:
 	var available: Array[MarketCart] = []
 	if carts_parent:
@@ -104,7 +108,7 @@ func _available_ground_carts() -> Array[MarketCart]:
 func try_attach_cart(candidate: MarketCart) -> bool:
 	if not can_attach_more_carts() or not is_instance_valid(candidate):
 		return false
-	if not candidate.can_interact(_interaction_origin(), _interaction_radius()):
+	if not candidate.can_attach_for(character) or not candidate.can_interact(_interaction_origin(), _interaction_radius()):
 		return false
 	var lead: RigidBody2D = character if sub_carts.is_empty() else sub_carts[-1]
 	if not candidate.broken_off.is_connected(detach_sub_carts_from):
@@ -136,7 +140,7 @@ func nearest_attachable_cart() -> MarketCart:
 	var nearest: MarketCart
 	var best_distance := INF
 	for candidate in _available_ground_carts():
-		if not candidate.can_interact(origin, _interaction_radius()):
+		if not candidate.can_attach_for(character) or not candidate.can_interact(origin, _interaction_radius()):
 			continue
 		var distance := origin.distance_squared_to(candidate.global_position)
 		if distance < best_distance:

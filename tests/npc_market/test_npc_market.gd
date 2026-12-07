@@ -47,15 +47,21 @@ func round_is_consistent(arena: Arena) -> bool:
 	for item: Item in arena.items.get_children():
 		if not item.is_queued_for_deletion():
 			total += 1
+	if arena.carts:
+		for child in arena.carts.get_children():
+			var free_cart := child as MarketCart
+			if free_cart and not free_cart.is_queued_for_deletion() and not free_cart.is_attached():
+				total += free_cart.held_items.size()
 	for npc in arena.contestants:
 		if not arena.floor_rect.has_point(npc.global_position):
 			return false
-		total += npc.cart.held_items.size()
 		var counts := {}
-		var weight := npc.cart.empty_cart_weight
+		var own_weight := npc.cart.empty_cart_weight
+		var total_weight := npc.cart.empty_cart_weight
 		var slots := 0
 		if npc.cart.item_rects.size() != npc.cart.held_items.size():
 			return false
+		total += npc.cart.held_items.size()
 		for index in npc.cart.held_items.size():
 			var product := npc.cart.held_items[index]
 			var rect := npc.cart.item_rects[index]
@@ -66,12 +72,31 @@ func round_is_consistent(arena: Arena) -> bool:
 				if rect.intersects(npc.cart.item_rects[prior]):
 					return false
 			counts[product.item_name] = counts.get(product.item_name, 0) + 1
-			weight += product.weight
+			own_weight += product.weight
+			total_weight += product.weight
 			slots += product.slots
+		if npc.cart_train:
+			for sub_cart in npc.cart_train.sub_carts:
+				if not is_instance_valid(sub_cart) or sub_cart.item_rects.size() != sub_cart.held_items.size():
+					return false
+				total += sub_cart.held_items.size()
+				total_weight += sub_cart.empty_cart_weight * npc.cart_train.trailer_weight_factor
+				for index in sub_cart.held_items.size():
+					var product := sub_cart.held_items[index]
+					var rect := sub_cart.item_rects[index]
+					var size := Vector2i(product.length, product.width)
+					if not Rect2i(Vector2i.ZERO, sub_cart.grid_size).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
+						return false
+					for prior in index:
+						if rect.intersects(sub_cart.item_rects[prior]):
+							return false
+					counts[product.item_name] = counts.get(product.item_name, 0) + 1
+					total_weight += product.weight
+					slots += product.slots
 		for item_name in counts:
 			if not ("%s×%d" % [item_name, counts[item_name]]) in npc.caption.text:
 				return false
-		if not is_equal_approx(weight, npc.mass) or slots > npc.cart.slot_limit or not ("%d/%d格 · 总重 %.2f kg" % [slots, npc.cart.slot_limit, weight]) in npc.caption.text:
+		if not is_equal_approx(own_weight, npc.mass) or slots > npc.cart.slot_limit or not ("%d/%d格 · 总重 %.2f kg" % [slots, npc.cart.slot_limit, total_weight]) in npc.caption.text:
 			return false
 	return total == arena.product_count
 

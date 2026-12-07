@@ -88,6 +88,8 @@ var extra_capacity: int:
 @export_range(0.5, 11.0, 0.5, "suffix:px") var link_snag_radius := 6.0
 ## 其他角色冲撞本节车厢时的撞断相对接近速度阈值；达到后从本节车厢处断开。
 @export_range(10.0, 2000.0, 5.0, "or_greater", "suffix:px/s") var impact_break_speed := 140.0
+## 副车断开后对原主人的禁止重新吸附冷却秒数（其他角色可立即抢走）。
+@export_range(0.0, 5.0, 0.1, "or_greater", "suffix:s") var reattach_cooldown := 1.0
 
 @export_group("穿过地面商品")
 ## 接触地面商品期间的速度衰减系数（每秒），按接触商品总重与本车质量之比缩放。
@@ -124,6 +126,8 @@ var _reel_in_exemptions: Array[PhysicsBody2D] = []
 var _last_snagged := false
 var _snag_elapsed := 0.0
 var _pending_impact_break := false
+var _former_owner: MarketCharacter
+var _reattach_cooldown_left := 0.0
 var _obstacle_normals: Array[Vector2] = []
 var _shoved_goods: Dictionary[int, bool] = {}
 var _next_center_side := 1.0
@@ -231,6 +235,15 @@ func pop_item_at(index: int) -> ItemData:
 	return data
 
 
+func set_cargo_state(new_items: Array[ItemData], new_rects: Array[Rect2i], emit_signal := true) -> void:
+	held_items = new_items.duplicate()
+	item_rects = new_rects.duplicate()
+	if is_node_ready() and not Engine.is_editor_hint():
+		_sync_mass()
+	if emit_signal:
+		cargo_changed.emit()
+
+
 func _sync_link_style() -> void:
 	if not link_line:
 		return
@@ -267,6 +280,14 @@ func rear_anchor_global() -> Vector2:
 	return center - travel_heading * effective_anchor_offset()
 
 
+func can_attach_for(candidate_owner: MarketCharacter) -> bool:
+	if is_attached() or is_queued_for_deletion():
+		return false
+	if _reattach_cooldown_left > 0.0 and is_instance_valid(_former_owner) and candidate_owner == _former_owner:
+		return false
+	return true
+
+
 func can_interact(from: Vector2, radius: float) -> bool:
 	return (not is_attached() and not is_queued_for_deletion()
 		and global_position.distance_squared_to(from) <= radius * radius)
@@ -283,6 +304,8 @@ func attach_to(lead_vehicle: RigidBody2D, head_owner: MarketCharacter) -> void:
 	_clear_reel_in_state()
 	front_vehicle = lead_vehicle
 	owner_character = head_owner
+	_former_owner = null
+	_reattach_cooldown_left = 0.0
 	_snag_elapsed = 0.0
 	_pending_impact_break = false
 	_obstacle_normals.clear()
@@ -306,6 +329,12 @@ func attach_to(lead_vehicle: RigidBody2D, head_owner: MarketCharacter) -> void:
 
 func detach() -> void:
 	_clear_reel_in_state()
+	if is_instance_valid(owner_character) and reattach_cooldown > 0.0:
+		_former_owner = owner_character
+		_reattach_cooldown_left = reattach_cooldown
+	else:
+		_former_owner = null
+		_reattach_cooldown_left = 0.0
 	front_vehicle = null
 	owner_character = null
 	_last_snagged = false
@@ -691,6 +720,10 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		if absf(state.linear_velocity.x) > facing_deadzone:
 			_set_facing_right(state.linear_velocity.x > 0.0)
 
+	if _reattach_cooldown_left > 0.0:
+		_reattach_cooldown_left = maxf(0.0, _reattach_cooldown_left - state.step)
+		if _reattach_cooldown_left <= 0.0:
+			_former_owner = null
 	var active_decel := attached_deceleration if is_attached() else deceleration
 	state.linear_velocity = state.linear_velocity.move_toward(Vector2.ZERO, active_decel * state.step)
 

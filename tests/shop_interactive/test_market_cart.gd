@@ -279,8 +279,11 @@ func test_obstacle_snag_break() -> void:
 	cart_0.global_position = Vector2(-420, 0)
 	await ticks(2)
 	tap_mouse(cart_1.global_position)
+	check(not cart_1.is_attached(), "Former owner cannot immediately re-attach a detached cart during cooldown")
+	await ticks(ceili(cart_1.reattach_cooldown * Engine.physics_ticks_per_second) + 2)
+	tap_mouse(cart_1.global_position)
 	check(player.cart_train.sub_carts == [cart_0, cart_1] and cart_1.is_attached(),
-		"A broken-off scattered cart can be picked up and re-attached again")
+		"A broken-off scattered cart can be picked up and re-attached again after cooldown")
 
 	# 1) Wide turn around the gd_icon obstacle keeps all carts connected.
 	player.linear_velocity = Vector2.ZERO
