@@ -27,6 +27,47 @@ static func _placements(product: ShopItemData, grid_size: Vector2i) -> Array[Rec
 	return result
 
 
+static func _solve_layout(goods: Array[ShopItemData], preferred_rects: Array[Rect2i],
+		grid_size: Vector2i) -> Array[Rect2i]:
+	if goods.is_empty():
+		return []
+	var cols := maxi(1, grid_size.x)
+	var rows := maxi(1, grid_size.y)
+	var normalized := Vector2i(cols, rows)
+	var capacity := cols * rows
+	var total := 0
+	for data in goods:
+		total += data.slots
+	if total > capacity:
+		return []
+	var order := range(goods.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		if goods[a].slots == goods[b].slots:
+			return a < b
+		return goods[a].slots > goods[b].slots)
+	var choices: Array[Array] = []
+	for index in order:
+		var options := _placements(goods[index], normalized)
+		if options.is_empty():
+			return []
+		if index < preferred_rects.size():
+			var preferred := preferred_rects[index]
+			if options.has(preferred):
+				options.erase(preferred)
+				options.push_front(preferred)
+		choices.append(options)
+	var layout: Array[Rect2i] = []
+	layout.resize(goods.size())
+	if _arrange(order, choices, layout, 0, 0, cols):
+		return layout
+	return []
+
+
+static func repack(goods: Array[ShopItemData], grid_size := DEFAULT_SIZE,
+		preferred_rects: Array[Rect2i] = []) -> Array[Rect2i]:
+	return _solve_layout(goods, preferred_rects, grid_size)
+
+
 static func with_item(goods: Array[ShopItemData], current: Array[Rect2i], incoming: ShopItemData,
 		grid_size := DEFAULT_SIZE) -> Array[Rect2i]:
 	var cols := maxi(1, grid_size.x)
@@ -52,24 +93,7 @@ static func with_item(goods: Array[ShopItemData], current: Array[Rect2i], incomi
 	# 碎片空位触发整车试排。大件优先，同面积按拾取顺序，原位置和朝向优先。
 	var all_goods := goods.duplicate()
 	all_goods.append(incoming)
-	var order := range(all_goods.size())
-	order.sort_custom(func(a: int, b: int) -> bool:
-		if all_goods[a].slots == all_goods[b].slots:
-			return a < b
-		return all_goods[a].slots > all_goods[b].slots)
-	var choices: Array[Array] = []
-	for index in order:
-		if index == goods.size():
-			choices.append(options)
-		else:
-			var existing := _placements(goods[index], normalized)
-			existing.erase(current[index])
-			existing.push_front(current[index])
-			choices.append(existing)
-	layout.resize(all_goods.size())
-	if _arrange(order, choices, layout, 0, 0, cols):
-		return layout
-	return []
+	return _solve_layout(all_goods, current, normalized)
 
 
 static func _arrange(order: Array, choices: Array[Array], layout: Array[Rect2i],

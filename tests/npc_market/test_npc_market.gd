@@ -47,11 +47,6 @@ func round_is_consistent(arena: Arena) -> bool:
 	for item: Item in arena.items.get_children():
 		if not item.is_queued_for_deletion():
 			total += 1
-	if arena.carts:
-		for child in arena.carts.get_children():
-			var free_cart := child as MarketCart
-			if free_cart and not free_cart.is_queued_for_deletion() and not free_cart.is_attached():
-				total += free_cart.held_items.size()
 	for npc in arena.contestants:
 		if not arena.floor_rect.has_point(npc.global_position):
 			return false
@@ -62,11 +57,12 @@ func round_is_consistent(arena: Arena) -> bool:
 		if npc.cart.item_rects.size() != npc.cart.held_items.size():
 			return false
 		total += npc.cart.held_items.size()
+		var grid_bounds := Rect2i(Vector2i.ZERO, npc.cart.active_grid_size())
 		for index in npc.cart.held_items.size():
 			var product := npc.cart.held_items[index]
 			var rect := npc.cart.item_rects[index]
 			var size := Vector2i(product.length, product.width)
-			if not Rect2i(Vector2i.ZERO, npc.cart.grid_size).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
+			if not grid_bounds.encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
 				return false
 			for prior in index:
 				if rect.intersects(npc.cart.item_rects[prior]):
@@ -77,22 +73,9 @@ func round_is_consistent(arena: Arena) -> bool:
 			slots += product.slots
 		if npc.cart_train:
 			for sub_cart in npc.cart_train.sub_carts:
-				if not is_instance_valid(sub_cart) or sub_cart.item_rects.size() != sub_cart.held_items.size():
+				if not is_instance_valid(sub_cart):
 					return false
-				total += sub_cart.held_items.size()
 				total_weight += sub_cart.empty_cart_weight * npc.cart_train.trailer_weight_factor
-				for index in sub_cart.held_items.size():
-					var product := sub_cart.held_items[index]
-					var rect := sub_cart.item_rects[index]
-					var size := Vector2i(product.length, product.width)
-					if not Rect2i(Vector2i.ZERO, sub_cart.grid_size).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
-						return false
-					for prior in index:
-						if rect.intersects(sub_cart.item_rects[prior]):
-							return false
-					counts[product.item_name] = counts.get(product.item_name, 0) + 1
-					total_weight += product.weight
-					slots += product.slots
 		for item_name in counts:
 			if not ("%s×%d" % [item_name, counts[item_name]]) in npc.caption.text:
 				return false
@@ -1270,7 +1253,6 @@ func test_random_item_spill(weight: float, minimum: int, maximum: int) -> void:
 			give(victim, product)
 		for item in arena.items.get_children():
 			item.free()
-		victim.cart.cycle_selection(1 - victim.cart.selected_index)
 		var rng_state := victim.cart.spill_rng.state
 		check(Npc.Loot.net_gain(shopper.cart, victim.cart, true, 1.0) == 0.5 * (minimum + maximum) * cargo[0].savings_cents() - ammo.savings_cents() and victim.cart.spill_rng.state == rng_state,
 			"Estimate the average haul without rolling the victim's drops")
@@ -1285,8 +1267,8 @@ func test_random_item_spill(weight: float, minimum: int, maximum: int) -> void:
 			dropped_products[item.data] = true
 			item.free()
 		check(victim.cart.held_items == survivors, "Preserve the order of surviving cargo")
-		if cargo[1] in survivors:
-			check(victim.cart.selected_index == survivors.find(cargo[1]), "Keep a surviving selection on the same product")
+		check(victim.cart.selected_index == victim.cart.next_use_index(),
+			"Keep auto-mode next_use_index synchronized with surviving cargo")
 	check(counts.size() == 3 and dropped_products.size() == cargo.size(),
 		"Different seeds produce every allowed count and can scatter any pickup, including the oldest")
 	arena.free()

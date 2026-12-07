@@ -36,6 +36,8 @@ var flight_duration: float
 var thrower: CollisionObject2D
 var ground_bounds := Rect2()
 var _hit_query := PhysicsShapeQueryParameters2D.new()
+var _recollect_owner: Node
+var _recollect_cooldown := 0.0
 
 
 func _ready() -> void:
@@ -61,7 +63,24 @@ func _update_display() -> void:
 	icon.self_modulate = Color(1, 0.78, 0.42) if icon.texture == ItemData.DEFAULT_TEXTURE else Color.WHITE
 
 
-func can_pick_up(from: Vector2, radius: float) -> bool:
+func set_recollect_cooldown(former_owner: Node, seconds := 0.5) -> void:
+	if former_owner == null or seconds <= 0.0:
+		_recollect_owner = null
+		_recollect_cooldown = 0.0
+		return
+	_recollect_owner = former_owner
+	_recollect_cooldown = seconds
+	if not in_flight:
+		set_physics_process(true)
+
+
+func is_pickup_blocked_for(claimant: Node) -> bool:
+	return claimant != null and claimant == _recollect_owner and _recollect_cooldown > 0.0
+
+
+func can_pick_up(from: Vector2, radius: float, claimant: Node = null) -> bool:
+	if is_pickup_blocked_for(claimant):
+		return false
 	return (not in_flight and not is_queued_for_deletion()
 		and global_position.distance_squared_to(from) <= radius * radius)
 
@@ -134,6 +153,15 @@ func _sweep_cart(start: Vector2, end: Vector2) -> Dictionary:
 
 
 func _physics_process(delta: float) -> void:
+	if not in_flight:
+		if _recollect_cooldown > 0.0:
+			_recollect_cooldown = maxf(0.0, _recollect_cooldown - delta)
+			if _recollect_cooldown <= 0.0:
+				_recollect_owner = null
+				set_physics_process(false)
+		else:
+			set_physics_process(false)
+		return
 	var start := flight_elapsed / flight_duration
 	var elapsed := minf(flight_elapsed + delta, flight_duration)
 	var end := elapsed / flight_duration

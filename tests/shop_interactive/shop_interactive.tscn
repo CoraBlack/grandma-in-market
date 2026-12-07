@@ -42,4 +42,4 @@ ram_rules = null
 offset_left = 14.0
 offset_top = 10.0
 theme_override_constants/outline_size = 3
-text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取或挂车　·　滚轮 / LB、RB 选物　·　右键 / RT 放下或投掷　·　Ctrl+滚轮 / 十字键左右 选车　·　短按 T / Y 断尾车，长按 全断　·　G 生货　·　C 生车"
+text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取或挂车　·　Q / LB 切换模式（便宜/重量）　·　右键 / RT 放下或投掷　·　滚轮 / 十字键左右 选车　·　短按 T / Y 断尾车，长按 全断　·　G 生货　·　C 生车"

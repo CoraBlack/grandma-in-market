@@ -29,7 +29,6 @@ squeeze_seconds = 0.5
 crowd_radius = 120.0
 crowd_delay = 2.0
 crowd_clearance = 160.0
-reorganize_interval = 0.5
 recovery_seconds = 2.0
 
 [node name="Interaction" parent="." index="2" unique_id=2124568234]

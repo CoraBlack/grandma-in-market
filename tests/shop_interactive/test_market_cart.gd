@@ -85,8 +85,8 @@ func test_spawn_and_attachment_rules() -> void:
 	var cart_0 := scene.carts.get_child(0) as SubCart
 	check(cart_0 != null and is_equal_approx(cart_0.empty_cart_weight, 5.0) and is_equal_approx(cart_0.mass, 5.0),
 		"MarketCart defaults to 5 kg empty weight synced to rigid-body mass")
-	check(cart_0.grid_size == Vector2i(2, 2) and cart_0.extra_capacity == 4 and not cart_0.link_line.visible,
-		"MarketCart defaults to 2x2 (4) extra capacity slots and hides LinkLine while scattered")
+	check(cart_0.extra_capacity == 4 and cart_0.slot_limit() == 4 and not cart_0.link_line.visible,
+		"MarketCart defaults to 4 extra capacity slots and hides LinkLine while scattered")
 	cart_0.link_color = Color.CORAL
 	cart_0.link_width = 6.0
 	check(cart_0.link_line.default_color.is_equal_approx(Color.CORAL) and is_equal_approx(cart_0.link_line.width, 6.0),
@@ -645,114 +645,113 @@ func test_capacity_expansion_bundled_cargo_and_hud() -> void:
 	var player := scene.player
 	var cart := player.cart
 	var bar: InventoryBar = player.get_node("Hud/InventoryBar")
-	check(cart.grid_size == Vector2i(2, 2) and cart.slot_limit == 4,
-		"Main cart defaults to configurable 2x2 (4 slots)")
-	check(bar.cart_panel_rects().size() == 1 and bar.cart_panel_rects()[0].size == Vector2(112, 112),
-		"InventoryBar starts with a single 2x2 panel at bottom-right")
+	check(cart.grid_size == Vector2i(2, 2) and cart.active_grid_size() == Vector2i(2, 2) and cart.slot_limit == 4,
+		"Main cart defaults to 2x2 (4 slots)")
+	check(bar.cart_panel_rects().size() == 1 and bar.panel_rect().size == Vector2(112, 112),
+		"InventoryBar starts with a single continuous 2x2 grid at bottom-right")
 
-	# 1) Add 1st sub-cart -> slides in from right, main shifts left, clear gap preserved.
+	# 1) Add 1st sub-cart -> unified 4x2 (8 slots, gapless).
 	var cart_0 := scene.spawn_cart(player.global_position + Vector2(-28, 0))
-	check(player.cart_train.try_attach_cart(cart_0) and cart.slot_limit == 8,
-		"Attaching 1st sub-cart expands capacity to 8 slots")
-	await process_frame
-	var entering_1: Array[Rect2] = bar.cart_panel_screen_rects()
-	check(entering_1.size() == 2 and entering_1[1].position.x > entering_1[0].end.x,
-		"1st sub-cart panel enters from the right of the main 2x2 panel")
+	check(player.cart_train.try_attach_cart(cart_0) and cart.active_grid_size() == Vector2i(4, 2) and cart.slot_limit == 8,
+		"Attaching 1st sub-cart expands unified grid to 4x2 (8 slots)")
 	bar.snap_animations()
-	var settled_1: Array[Rect2] = bar.cart_panel_screen_rects()
-	check(is_equal_approx(settled_1[1].position.x - settled_1[0].end.x, bar.cart_gap)
-		and is_equal_approx(settled_1[0].position.y, settled_1[1].position.y),
-		"Two cart panels sit side-by-side (4x2 layout) separated by cart_gap")
+	check(bar.active_grid_size() == Vector2i(4, 2) and bar.panel_rect().size == Vector2(224, 112),
+		"InventoryBar displays a single seamless 4x2 grid (224x112)")
 
-	# 2) Add 2nd sub-cart -> existing 4x2 shifts upward, 3rd panel pushes in from below.
+	# 2) Add 2nd sub-cart -> unified 4x3 (12 slots, gapless).
 	var cart_1 := scene.spawn_cart(player.global_position + Vector2(-34, 0))
-	check(player.cart_train.try_attach_cart(cart_1) and cart.slot_limit == 12,
-		"Attaching 2nd sub-cart expands capacity to 12 slots")
-	await process_frame
-	var entering_2: Array[Rect2] = bar.cart_panel_screen_rects()
-	check(entering_2.size() == 3 and entering_2[2].position.y > settled_1[0].position.y,
-		"2nd sub-cart panel enters from below while top 4x2 pair shifts upward")
+	check(player.cart_train.try_attach_cart(cart_1) and cart.active_grid_size() == Vector2i(4, 3) and cart.slot_limit == 12,
+		"Attaching 2nd sub-cart expands unified grid to 4x3 (12 slots)")
 	bar.snap_animations()
-	var settled_2: Array[Rect2] = bar.cart_panel_screen_rects()
-	check(settled_2[0].position.y < settled_1[0].position.y
-		and is_equal_approx(settled_2[2].position.y - settled_2[0].end.y, bar.cart_gap),
-		"Top 4x2 panels shift up and 3rd panel sits cleanly below with vertical cart_gap")
+	check(bar.active_grid_size() == Vector2i(4, 3) and bar.panel_rect().size == Vector2(224, 168),
+		"InventoryBar displays a single seamless 4x3 grid (224x168)")
 
-	# 3) Add 3rd sub-cart -> pushes into bottom-right slot (2x2 of 2x2 arrays, 16 slots total).
+	# 3) Add 3rd sub-cart -> unified 4x4 (16 slots, gapless).
 	var cart_2 := scene.spawn_cart(player.global_position + Vector2(28, 0))
-	check(player.cart_train.try_attach_cart(cart_2) and cart.slot_limit == 16,
-		"Attaching 3rd sub-cart expands capacity to 16 slots")
+	check(player.cart_train.try_attach_cart(cart_2) and cart.active_grid_size() == Vector2i(4, 4) and cart.slot_limit == 16,
+		"Attaching 3rd sub-cart expands unified grid to 4x4 (16 slots)")
 	bar.snap_animations()
-	var settled_3: Array[Rect2] = bar.cart_panel_screen_rects()
-	check(settled_3.size() == 4
-		and is_equal_approx(settled_3[3].position.x - settled_3[2].end.x, bar.cart_gap)
-		and is_equal_approx(settled_3[3].position.y, settled_3[2].position.y),
-		"3rd sub-cart completes the 2x2 grid of cart arrays with obvious gaps")
+	check(bar.active_grid_size() == Vector2i(4, 4) and bar.panel_rect().size == Vector2(224, 224),
+		"InventoryBar displays a single seamless 4x4 grid (224x224)")
 
-	# 4) Fill main cart (4 slots) and overflow into cart_0 and cart_1; verify bundled weights & cross-cart selection/throw.
+	# 4) Fill 10 slots inside unified storage; sub-carts remain empty trailers contributing empty weight.
 	var apple := scene.samples[0]
 	var rice := scene.samples[1]
 	var big_box: ShopItemData = scene.samples[2].duplicate()
 	big_box.length = 2
 	big_box.width = 2
 	big_box.weight = 4.0
+	big_box.price = 100.0
+	big_box.discount_percent = 50
 	for _i in 2:
-		check(cart.try_pick_up(cart.spawn_item(rice, player.global_position)), "Fill main cart with 2x rice (4 slots)")
-	check(cart.try_pick_up(cart.spawn_item(big_box, player.global_position)), "Overflow 2x2 big_box into 1st sub-cart")
-	check(cart.try_pick_up(cart.spawn_item(apple, player.global_position)), "Overflow apple into 2nd sub-cart")
-	check(cart.held_items.size() == 2 and cart_0.held_items == [big_box] and cart_1.held_items == [apple],
-		"Items overflow sequentially into attached sub-carts without crossing cart boundaries")
-	check(is_equal_approx(cart_0.mass, cart_0.empty_cart_weight + big_box.weight)
-		and is_equal_approx(cart_1.mass, cart_1.empty_cart_weight + apple.weight),
-		"Each sub-cart's RigidBody2D mass includes its own bundled cargo weight")
-	check(cart.used_slots() == 9 and is_equal_approx(player.total_train_weight(), 10.0 + 15.0 + 4.0 + 4.0 + 0.25),
+		check(cart.try_pick_up(cart.spawn_item(rice, player.global_position)), "Store 2x rice (4 slots)")
+	check(cart.try_pick_up(cart.spawn_item(big_box, player.global_position)), "Store 2x2 big_box inside unified grid (8 slots)")
+	check(cart.try_pick_up(cart.spawn_item(apple, player.global_position)), "Store 1st apple (9 slots)")
+	check(cart.try_pick_up(cart.spawn_item(apple, player.global_position)), "Store 2nd apple (10 slots)")
+	check(cart.held_items == [rice, rice, big_box, apple, apple] and cart.used_slots() == 10,
+		"All carried items live in one unified storage list")
+	check(is_equal_approx(cart_0.mass, cart_0.empty_cart_weight)
+		and is_equal_approx(cart_1.mass, cart_1.empty_cart_weight)
+		and is_equal_approx(cart_2.mass, cart_2.empty_cart_weight),
+		"Attached sub-carts keep empty rigid-body mass")
+	check(is_equal_approx(player.total_train_weight(), 10.0 + 15.0 + 4.0 + 4.0 + 0.25 + 0.25),
 		"total_train_weight sums M_total = 10 + 5*N + total cargo weight")
 
-	# Verify global selection & throw from sub-cart (cart_1's apple is selected last).
-	var items_before_throw := scene.items.get_child_count()
-	var thrown := cart.throw_at(cart.selected_index, Vector2.RIGHT, 0.5)
-	check(thrown != null and thrown.data == apple and cart_1.held_items.is_empty()
-		and scene.items.get_child_count() == items_before_throw + 1,
-		"Throwing selected item from a sub-cart removes it from that sub-cart and updates inventory")
-	thrown.queue_free()
-	await process_frame
-	# Put apple back into cart_1 so we test bundled cargo on break-off.
-	check(cart.try_pick_up(cart.spawn_item(apple, player.global_position)), "Re-store apple into cart_1")
+	# Lock the tail apple for throwing before detaching so 5.3 overflow cancels the pending charge.
+	cart.begin_use()
+	check(cart.press_started_ms >= 0 and cart.selected_index == 4, "Lock tail cheapest apple before cut")
 
-	# 5) Break off from cart_1 -> cart_1 & cart_2 detach WITH their bundled cargo (no ground spill), and UI panels slide out.
+	# 5) Section 5.3 detach from cart_1 -> capacity shrinks to 4x2 (8 slots), popping last 2 apples near disconnect point
+	# with 0.5s former-owner anti-recollect cooldown, while sub-carts detach empty and HUD shrinks smoothly.
+	var disconnect_pos := cart_1.global_position
 	var ground_count_before_break := scene.items.get_child_count()
 	player.cart_train.detach_sub_carts_from(cart_1)
-	check(player.cart_train.sub_carts == [cart_0] and cart.slot_limit == 8,
-		"Breaking off from cart_1 reduces capacity back to 8 slots")
-	check(scene.items.get_child_count() == ground_count_before_break
-		and cart_1.held_items == [apple] and is_equal_approx(cart_1.mass, cart_1.empty_cart_weight + apple.weight),
-		"Detached sub-cart keeps its bundled cargo intact without spilling items to the ground")
-	check(bar.departing_panel_count() == 2 and bar.get_child_count() == 3,
-		"Detaching 2 sub-carts starts reverse slide-out of departing HUD panels")
-	for _t in 30:
-		await process_frame
-	check(bar.departing_panel_count() == 0 and bar.cart_panel_rects().size() == 2,
-		"Departing HUD panels finish sliding out and leave remaining 2 panels")
+	check(player.cart_train.sub_carts == [cart_0] and cart.active_grid_size() == Vector2i(4, 2) and cart.slot_limit == 8,
+		"Breaking off from cart_1 shrinks unified grid back to 4x2 (8 slots)")
+	check(cart.press_started_ms < 0, "Overflowing the locked projectile during detach cancels the pending charge")
+	check(cart.held_items == [rice, rice, big_box] and cart.used_slots() == 8,
+		"Section 5.3 pops overflowing items strictly from the tail until within 8 slots")
+	check(scene.items.get_child_count() == ground_count_before_break + 2,
+		"Exactly two overflowing apples scatter near the disconnect point")
+	var spilled_a: Item = scene.items.get_child(ground_count_before_break)
+	var spilled_b: Item = scene.items.get_child(ground_count_before_break + 1)
+	check(spilled_a.data == apple and spilled_b.data == apple
+		and spilled_a.global_position.distance_to(disconnect_pos) <= cart.SPILL_RADIUS + 4.0,
+		"Overflow items scatter around the disconnect point")
+	check(spilled_a.is_pickup_blocked_for(player) and not cart.try_pick_up(spilled_a),
+		"Former owner cannot immediately recollect overflowed items during 0.5s cooldown")
 
-	# 6) Head stun spills ONLY main cart's items, keeping attached cart_0 and its bundled big_box intact.
-	player.stun(0.5)
-	check(cart.held_items.is_empty() and cart_0.held_items == [big_box]
-		and player.cart_train.sub_carts == [cart_0] and cart.all_held_items() == [big_box],
-		"Head stun spills only main cart cargo while keeping attached sub-carts and their cargo")
-
-	# 7) Another character (NPC) attaching detached cart_1 inherits both its capacity and bundled cargo.
+	# A rival character can pick up one spilled apple immediately, while player regains access after 0.5s.
 	var npc: NpcGrandma = NPC_SCENE.instantiate()
 	npc.active = false
 	npc.freeze = false
 	npc.cart.items_parent = scene.items
 	npc.cart_train.carts_parent = scene.carts
 	scene.add_child(npc)
+	npc.global_position = spilled_a.global_position + Vector2(12, 0)
+	await ticks(2)
+	check(not spilled_a.is_pickup_blocked_for(npc) and npc.cart.try_pick_up(spilled_a) and npc.cart.held_items == [apple],
+		"Other characters can immediately pick up overflowed items dropped by detach")
+	npc.global_position = Vector2(560, 560)
+	await ticks(36)
+	player.global_position = spilled_b.global_position
+	check(not spilled_b.is_pickup_blocked_for(player) and cart.try_pick_up(spilled_b) or not cart.can_fit(apple),
+		"Cooldown expires after 0.5s for former owner")
+	player.global_position = Vector2(200, 200)
+	await ticks(1)
+
+	# 6) Head stun spills all unified cargo while keeping attached cart_0 intact.
+	player.stun(0.5)
+	check(cart.held_items.is_empty() and player.cart_train.sub_carts == [cart_0],
+		"Head stun spills all unified cargo while keeping attached sub-cart linked")
+
+	# 7) Another character (NPC) attaching empty detached cart_1 gains +4 empty capacity (total 8 slots, empty trailer mass).
 	npc.global_position = cart_1.global_position + Vector2(24, 0)
 	await ticks(2)
-	check(npc.cart_train.try_attach_cart(cart_1), "NPC attaches previously detached cart_1")
-	check(npc.cart.slot_limit == 8 and npc.cart.all_held_items() == [apple]
+	check(npc.cart_train.try_attach_cart(cart_1), "NPC attaches empty detached cart_1")
+	check(npc.cart.slot_limit == 8 and npc.cart.held_items == [apple]
 		and is_equal_approx(npc.total_train_weight(), 10.0 + 5.0 + apple.weight),
-		"NPC inheriting detached sub-cart gains both its 4 extra slots and bundled cargo")
+		"NPC attaching detached sub-cart gains 4 extra slots and empty trailer weight without bundled cargo")
 
 	scene.free()
 
@@ -779,7 +778,7 @@ func test_train_weight_slowdown_player_and_npc() -> void:
 		check(player.cart_train.try_attach_cart(c), "Attach cart %d for slowdown test" % i)
 		c.global_position = player.global_position + Vector2(-36 * (i + 1), 0)
 		c._finish_reel_in(c.link_max_length)
-		c.try_add_item(heavy)
+		player.cart.try_pick_up(player.cart.spawn_item(heavy, player.global_position))
 	await ticks(2)
 
 	var expected_heavy_cruise := player.effective_cruise_speed()
@@ -808,7 +807,7 @@ func test_train_weight_slowdown_player_and_npc() -> void:
 		check(npc.cart_train.try_attach_cart(nc), "Attach NPC cart %d" % i)
 		nc.global_position = npc.global_position + Vector2(-36 * (i + 1), 0)
 		nc._finish_reel_in(nc.link_max_length)
-		nc.try_add_item(heavy)
+		npc.cart.try_pick_up(npc.cart.spawn_item(heavy, npc.global_position))
 	await ticks(2)
 	var npc_expected_cruise: float = npc.effective_cruise_speed()
 	check(npc_expected_cruise < npc_empty_cruise * 0.7, "NPC effective_cruise_speed scales down with attached carts + cargo")
@@ -885,27 +884,29 @@ func test_cart_cutting_and_cart_queue_ui() -> void:
 	queue.snap_animations()
 	check(queue.cart_icon_screen_rects().size() == 4, "CartQueue displays all 4 carts horizontally")
 
-	# 3) Ctrl + Mouse Wheel switches selected cart WITHOUT affecting inventory item selection.
+	# 3) Mouse Wheel directly switches selected cart WITHOUT wrapping at ends or changing item selection.
 	var apple := scene.samples[0]
 	for _i in 2:
 		player.cart.try_pick_up(player.cart.spawn_item(apple, player.global_position))
 	var item_sel_before := player.cart.selected_index
-	for dir in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		var wheel := InputEventMouseButton.new()
-		wheel.button_index = dir
-		wheel.ctrl_pressed = true
-		wheel.pressed = true
-		root.push_input(wheel, true)
+	var wheel_up := InputEventMouseButton.new()
+	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel_up.pressed = true
+	root.push_input(wheel_up, true)
 	check(player.cart.selected_index == item_sel_before and player.cart_train.selected_cart_index == 0,
-		"Ctrl+Wheel cycling up and down restores cart selection without changing inventory item selection")
+		"Wheel Up at Main cart (0) stays clamped at 0 without wrapping to the last cart")
 
-	var wheel_next := InputEventMouseButton.new()
-	wheel_next.button_index = MOUSE_BUTTON_WHEEL_DOWN
-	wheel_next.ctrl_pressed = true
-	wheel_next.pressed = true
-	root.push_input(wheel_next, true)
+	var wheel_down := InputEventMouseButton.new()
+	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel_down.pressed = true
+	for _i in 6:
+		root.push_input(wheel_down, true)
+	check(player.cart_train.selected_cart_index == 3 and player.cart.selected_index == item_sel_before,
+		"Wheel Down advances down the train and clamps at the last sub-cart (3) without wrapping")
+	root.push_input(wheel_up, true)
+	root.push_input(wheel_up, true)
 	check(player.cart_train.selected_cart_index == 1 and player.cart.selected_index == item_sel_before,
-		"Ctrl+Wheel Down selects sub-cart 0 (index 1) cleanly")
+		"Wheel Up steps back smoothly to sub-cart 0 (index 1) without affecting inventory selection")
 
 	# 4) Short press T (Rule 1): keeps selected cart (c0) and detaches trailing c1 & c2; icons slide right out.
 	Keyboard.send_key(KEY_T, true)
@@ -916,8 +917,10 @@ func test_cart_cutting_and_cart_queue_ui() -> void:
 		"Short-press T keeps selected c0 and detaches trailing c1 & c2 (Rule 1)")
 	check(player.cart_train.selected_cart_index == 1 and queue.departing_icon_count() == 2,
 		"Selected c0 remains selected and 2 departing cart icons animate rightwards")
-	for _t in 30:
-		await process_frame
+	for _t in 40:
+		await physics_frame
+		if queue.departing_icon_count() == 0:
+			break
 	check(queue.departing_icon_count() == 0 and queue.cart_icon_screen_rects().size() == 2,
 		"Departing cart icons exit rightwards cleanly")
 

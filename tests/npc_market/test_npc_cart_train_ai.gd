@@ -133,8 +133,8 @@ func test_trailer_cut_vs_head_ram_decision() -> void:
 	v_sub._finish_reel_in(v_sub.link_max_length)
 	give(victim, rice)
 	give(victim, rice)
-	v_sub.try_add_item(rice)
-	v_sub.try_add_item(rice)
+	give(victim, rice)
+	give(victim, rice)
 	victim.recovery_left = 1.0 # Immune to head stun, NOT immune to trailer cut!
 
 	attacker.position = v_sub.global_position + Vector2(0, 88)
@@ -155,6 +155,8 @@ func test_trailer_cut_vs_head_ram_decision() -> void:
 	victim.set_physics_process(false)
 	if is_instance_valid(v_sub):
 		v_sub.queue_free()
+	for leftover in arena.items.get_children():
+		leftover.free()
 	await physics_frame
 	attacker.linear_velocity = Vector2.ZERO
 	victim.linear_velocity = Vector2.ZERO
@@ -192,34 +194,23 @@ func test_safe_cargo_reorganization_and_jettison() -> void:
 	# Fill main cart with 4 cheap apples, put valuable rice in sub-cart.
 	for _i in 4:
 		give(npc, apple)
-	check(sub.try_add_item(rice), "Place high-value rice in sub-cart")
-	var total_before := npc.cart.all_held_items().size()
+	var total_before := npc.cart.held_items.size()
 	var savings_before := npc.cart.savings_cents()
+	check(npc.cart.used_slots() == 4, "Main cart starts full before overflowing into sub-cart")
+	give(npc, rice)
+	check(npc.cart.held_items.size() == total_before + 1 and npc.cart.used_slots() == 6
+		and npc.cart.savings_cents() == savings_before + rice.savings_cents(),
+		"Sub-cart increases unified capacity so rice packs seamlessly")
 
-	# Unsafe: rival closely approaching -> must NOT reorganize.
-	threat.position = npc.position + Vector2(40, 0)
-	threat.linear_velocity = Vector2.LEFT * 180.0
-	npc._reorganize_cooldown = 0.0
-	npc.decide()
-	check(not (rice in npc.cart.held_items), "NPC does not reorganize cargo while a threat is right next to it")
-
-	# Safe: move threat far away -> NPC moves valuable rice into main cart and displaces apples into sub-cart losslessly.
-	threat.position = Vector2(960, 500)
-	threat.linear_velocity = Vector2.ZERO
-	npc.set_action(Npc.Action.WAIT)
-	npc._reorganize_cooldown = 0.0
-	npc.decide()
-	check(rice in npc.cart.held_items and npc.cart.all_held_items().size() == total_before
-		and npc.cart.savings_cents() == savings_before,
-		"In safety, NPC losslessly moves high-value rice into main cart and keeps total cargo conserved")
-
-	# Active jettison never drops a loaded trailer, only an empty trailing cart.
+	# Active jettison never drops a sub-cart needed for current cargo, only surplus empty capacity.
 	check(not npc._try_jettison_empty_trailer() and npc.cart_train.sub_carts.size() == 1,
-		"NPC never jettisons a trailing sub-cart that still holds cargo")
+		"NPC never jettisons a sub-cart needed to hold current 6-slot cargo")
 	var empty_tail := arena.spawn_free_cart(npc.global_position + Vector2(-24, 0))
-	check(npc.cart_train.try_attach_cart(empty_tail), "Attach empty trailing cart")
+	check(npc.cart_train.try_attach_cart(empty_tail), "Attach extra empty trailing cart (12 slots total)")
 	check(npc._try_jettison_empty_trailer() and npc.cart_train.sub_carts.size() == 1 and not empty_tail.is_attached(),
-		"NPC can jettison an empty trailing sub-cart to shed weight")
+		"NPC can jettison surplus empty trailing sub-cart to shed weight without triggering 5.3 overflow")
+	check(npc._estimate_severed_overflow_cents(npc, 0) == rice.savings_cents(),
+		"Severing at sub_cart 0 estimates exact 5.3 tail overflow value (rice)")
 	arena.free()
 
 

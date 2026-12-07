@@ -85,71 +85,70 @@ func test_inventory_bar() -> void:
 	rice.width = 1
 	var soap := apple.duplicate() as ShopItemData
 	soap.item_name = "肥皂"
+	soap.price = apple.price * 2.0
 	soap.weight = 20.0
 	soap.texture = GradientTexture2D.new()
 	var pickup := player.position + Vector2.UP * 32
 	var point := player.get_canvas_transform() * pickup
-	wheel(MOUSE_BUTTON_WHEEL_UP, point)
 	check_inventory(bar, -1)
+	check("经济模式" in bar.mode_badge_text(), "HUD displays cheapest mode by default")
 	for product in [apple, rice, apple]:
 		cart.spawn_item(product, pickup)
 		tap(point)
 	await process_frame
 	await process_frame
 	check_inventory(bar, 2)
-	var over_bar := bar.get_global_rect().get_center()
-	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
-	check_inventory(bar, 0)
-	wheel(MOUSE_BUTTON_WHEEL_UP, point)
-	check_inventory(bar, 2)
-	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	Keyboard.send_key(KEY_Q, true)
+	Keyboard.send_key(KEY_Q, false)
+	check("重击模式" in bar.mode_badge_text(), "Q switches HUD badge to heaviest mode")
 	check_inventory(bar, 1)
 	cart.spawn_item(soap, pickup)
 	tap(point)
-	check_inventory(bar, 1)
+	check_inventory(bar, 3)
 	mouse(MOUSE_BUTTON_RIGHT, true, point)
 	mouse(MOUSE_BUTTON_RIGHT, false, point)
 	var dropped := arena.items.get_child(-1) as Item
-	check(cart.held_items == [apple, apple, soap] and dropped.data == rice, "A short click drops the selected middle item")
+	check(cart.held_items == [apple, rice, apple] and dropped.data == soap,
+		"A short click drops the heaviest item (soap) in heavy mode")
 	check_inventory(bar, 1)
 	tap(player.get_canvas_transform() * dropped.global_position)
-	check(cart.row_order() == [0, 3, 1, 2], "Return the rice to its old hole in the first row despite being picked last")
-	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	check(cart.held_items == [apple, rice, apple, soap], "Re-picking soap appends it into the open cell")
 	check_inventory(bar, 3)
-	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
-	check_inventory(bar, 1)
+	Keyboard.send_key(KEY_Q, true)
+	Keyboard.send_key(KEY_Q, false)
+	check_inventory(bar, 2)
+	Keyboard.send_key(KEY_Q, true)
+	Keyboard.send_key(KEY_Q, false)
+	check_inventory(bar, 3)
 	mouse(MOUSE_BUTTON_RIGHT, true, point)
 	var aim_ready := Time.get_ticks_msec() + ceili(cart.throw_rules.hold_seconds * 1000) + 10
 	while Time.get_ticks_msec() < aim_ready:
 		await process_frame
 	check(cart.is_aiming(), "Right hold reaches the throw preview")
 	cart.preview_line.preview_percent = 100
-	var previous_reach := cart.preview_points()[-1].length()
+	var heavy_reach := cart.preview_points()[-1].length()
 	var pressed_at := cart.press_started_ms
-	wheel(MOUSE_BUTTON_WHEEL_DOWN, over_bar)
-	check_inventory(bar, 2)
-	check(cart.press_started_ms == pressed_at and cart.preview_points()[-1].length() < previous_reach,
-		"Switching to a 20 kg product shortens the preview without restarting the charge")
+	Keyboard.send_key(KEY_Q, true)
+	Keyboard.send_key(KEY_Q, false)
+	check(cart.press_started_ms == pressed_at and is_equal_approx(cart.preview_points()[-1].length(), heavy_reach)
+		and "经济模式" in bar.mode_badge_text(),
+		"Toggling mode mid-charge updates HUD mode for next action while keeping the locked 20 kg projectile and charge intact")
 	mouse(MOUSE_BUTTON_RIGHT, false, point)
 	var thrown := arena.items.get_child(-1) as Item
-	check(thrown.in_flight and thrown.data == soap and cart.held_items == [apple, apple, rice],
-		"Releasing a long press throws the item highlighted after scrolling during aim")
-	check_inventory(bar, 0)
-	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
+	check(thrown.in_flight and thrown.data == soap and cart.held_items == [apple, rice, apple],
+		"Releasing a long press throws the item locked at press start")
 	check_inventory(bar, 2)
 	var rules := cart.throw_rules.duplicate() as ThrowRules
 	rules.light_drops = Vector2i.ONE
 	cart.begin_use()
 	player.hit_by_item(apple, Vector2.RIGHT * rules.base_speed, rules)
-	check_inventory(bar, cart.held_items.find(rice) if rice in cart.held_items else 1)
 	var spilled: Item = arena.items.get_child(-1)
-	var survivors := [apple, apple, rice]
+	var survivors := [apple, rice, apple]
 	survivors.erase(spilled.data)
 	check(cart.held_items == survivors and cart.press_started_ms < 0 and ("%d/4" % cart.used_slots()) in arena.player_status.text,
 		"A projectile scatters one carried product, cancels aiming and updates the remaining cargo")
+	check_inventory(bar, cart.selected_index)
 	cart.spill_all()
-	check_inventory(bar, -1)
-	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
 	check_inventory(bar, -1)
 	arena.finish_round()
 	check_inventory(bar, -1)

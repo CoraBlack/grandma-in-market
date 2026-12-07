@@ -155,10 +155,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cutting = true
 			_cut_held_seconds = 0.0
 			_cut_input = event
-	elif event.is_action_pressed(&"inventory_previous"):
-		cart.cycle_selection(-1)
-	elif event.is_action_pressed(&"inventory_next"):
-		cart.cycle_selection(1)
+	elif event.is_action_pressed(&"switch_throw_mode"):
+		cart.toggle_throw_mode()
 	else:
 		return
 	get_viewport().set_input_as_handled()
