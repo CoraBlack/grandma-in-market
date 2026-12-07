@@ -56,7 +56,7 @@ func run() -> void:
 	var entrance := player.position
 	var apple := arena.products[0]
 	var rice := arena.products[1]
-	cart.spawn_item(apple, entrance + Vector2.UP * 50)
+	cart.spawn_item(apple, entrance + Vector2.LEFT * 36)
 	tap(JOY_BUTTON_A)
 	axis(JOY_AXIS_LEFT_X, -0.7)
 	axis(JOY_AXIS_RIGHT_X, 1.0)

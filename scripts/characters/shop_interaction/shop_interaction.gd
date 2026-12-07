@@ -332,18 +332,13 @@ func throw_velocity(ammo: ItemData, direction: Vector2, charge: float) -> Vector
 	return throw_rules.velocity(direction, ammo.weight, charge, (get_parent() as RigidBody2D).linear_velocity)
 
 
-## 收银结算：把主车和全部尾接子车厢的商品从背包移除（不生成地面商品），车链保持挂接。
+## 收银结算：清空统一背包商品（不生成地面商品），车链保持挂接。
 func clear_cargo() -> void:
 	cancel_use()
 	held_items.clear()
 	item_rects.clear()
-	selected_index = -1
-	_follow_pickups = true
-	if cart_train:
-		for sub_cart in cart_train.sub_carts:
-			if is_instance_valid(sub_cart):
-				sub_cart.clear_cargo()
 	inventory_changed.emit()
+	selection_changed.emit()
 
 
 func spill_all() -> void:

@@ -95,21 +95,21 @@ func run_tests() -> void:
 	move_and_step(arena, player, true)
 	check(player.checkout_count == 2, "An empty cart does not settle")
 
-	# 4) 串车倍率：挂 1 节带货车厢，倍率 1.1；清空子车厢但保留车链。
+	# 4) 串车倍率：挂 1 节副车厢，倍率 1.1；清空背包但保留车链。
 	var sub: MarketCart = Cart.instantiate()
 	sub.freeze = true
 	arena.carts.add_child(sub)
 	player.cart_train.sub_carts.append(sub)
-	sub.try_add_item(apple)
+	give_item(player, apple)
 	var before_score: int = player.settled_score_cents
 	var before_base: int = player.settled_base_cents
 	var train_base := player.cart.savings_cents()
-	check(train_base > 0, "The sub cart contributes to the shared cargo")
+	check(train_base > 0, "The cart chain holds the test product")
 	move_and_step(arena, player, false)
 	move_and_step(arena, player, true)
 	check(player.checkout_count == 3, "The chain cart still triggers a checkout")
-	check(sub.held_items.is_empty() and player.cart_train.sub_carts.has(sub),
-		"Empty the sub cart but keep it attached to the chain")
+	check(player.cart.held_items.is_empty() and player.cart_train.sub_carts.has(sub),
+		"Empty the shared cargo but keep the sub cart attached to the chain")
 	check(player.settled_score_cents == before_score + roundi(float(train_base) * 1.1),
 		"Apply the 1.1 chain multiplier for one sub cart")
 	check(player.settled_base_cents == before_base + train_base,
