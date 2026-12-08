@@ -20,11 +20,18 @@ func check(ok: bool, message: String) -> void:
 func fixture() -> Arena:
 	var arena: Arena = MARKET.instantiate()
 	# Each scenario supplies its own walls and lanes, independent of the demo layout.
-	for block in arena.obstacles.get_children():
-		block.free()
+	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
+	if gen:
+		gen.generate_on_ready = false
+	var obs := Node2D.new()
+	obs.name = "Obstacles"
+	arena.obstacles = obs
+	arena.obstacles_enabled = true
+	arena.add_child(obs)
 	arena.product_count = 0
 	arena.random_seed = 23
 	arena.arena_size = Vector2i(720, 512)
+	arena.spawn_rect = Rect2()
 	return arena
 
 

@@ -3,6 +3,7 @@ extends "res://tests/gameplay_test.gd"
 const DEMO := preload("market_demo.tscn")
 const Arena := preload("res://tests/npc_market/npc_market.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
+const Interact := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
 const Keyboard := preload("res://tests/keyboard_input.gd")
 const PAD := 2
 
@@ -55,7 +56,7 @@ func run() -> void:
 	var entrance := player.position
 	var apple := arena.products[0]
 	var rice := arena.products[1]
-	cart.spawn_item(apple, entrance + Vector2.UP * 50)
+	cart.spawn_item(apple, entrance + Vector2.LEFT * 36)
 	tap(JOY_BUTTON_A)
 	axis(JOY_AXIS_LEFT_X, -0.7)
 	axis(JOY_AXIS_RIGHT_X, 1.0)
@@ -102,16 +103,22 @@ func run() -> void:
 		"A picks the nearest eligible ground product and skips one that cannot fit")
 	tap(JOY_BUTTON_A)
 	check(cart.held_items == [rice, apple], "One A press takes one product")
+	check(cart.selected_index == 1, "Cheapest mode highlights the cheapest tail product (apple)")
 	tap(JOY_BUTTON_LEFT_SHOULDER)
-	check(cart.selected_index == 0, "LB highlights the preceding product")
-	tap(JOY_BUTTON_RIGHT_SHOULDER)
-	check(cart.selected_index == 1, "RB advances the selection")
+	check(cart.throw_mode == Interact.ThrowMode.HEAVIEST and cart.selected_index == 0,
+		"LB switches to heaviest mode and highlights the heavier rice")
+	tap(JOY_BUTTON_LEFT_SHOULDER)
+	check(cart.throw_mode == Interact.ThrowMode.CHEAPEST and cart.selected_index == 1,
+		"LB toggles back to cheapest mode and restores apple highlight")
 	tap(JOY_BUTTON_LEFT_SHOULDER)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.85)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	var dropped := arena.items.get_child(-1) as Item
-	check(dropped.data == rice and not dropped.in_flight and cart.held_items == [apple], "A short RT press drops the selected product")
+	check(dropped.data == rice and not dropped.in_flight and cart.held_items == [apple], "A short RT press drops the mode-selected product")
 	tap(JOY_BUTTON_A)
+	tap(JOY_BUTTON_LEFT_SHOULDER)
+	check(cart.throw_mode == Interact.ThrowMode.CHEAPEST and cart.selected_index == 0,
+		"In cheapest mode, apple stays highlighted even after re-picking rice")
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1)
 	axis(JOY_AXIS_RIGHT_Y, -1)
 	var ready_at := Time.get_ticks_msec() + ceili(cart.throw_rules.hold_seconds * 1000) + 15
@@ -120,11 +127,13 @@ func run() -> void:
 	check(cart.is_aiming() and cart.preview_line.get_point_count() > 0 and cart.aim_direction().is_equal_approx(Vector2.UP),
 		"RT hold shows a trajectory steered with the right stick")
 	axis(JOY_AXIS_RIGHT_Y, 0)
-	tap(JOY_BUTTON_RIGHT_SHOULDER)
+	tap(JOY_BUTTON_LEFT_SHOULDER)
+	check(cart.throw_mode == Interact.ThrowMode.HEAVIEST and cart.press_started_ms >= 0,
+		"Pressing LB while charging updates next throw mode without breaking the locked projectile")
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0)
 	var thrown := arena.items.get_child(-1) as Item
-	check(thrown.in_flight and thrown.data == rice and thrown.flight_velocity.normalized().is_equal_approx(Vector2.UP)
-		and cart.held_items == [apple], "RT releases the highlighted item along the retained stick aim")
+	check(thrown.in_flight and thrown.data == apple and thrown.flight_velocity.normalized().is_equal_approx(Vector2.UP)
+		and cart.held_items == [rice], "RT releases the projectile that was locked at press start")
 
 	var motion := InputEventMouseMotion.new()
 	motion.position = player.get_global_transform_with_canvas().origin + Vector2.LEFT * 100
@@ -146,7 +155,7 @@ func run() -> void:
 	Input.joy_connection_changed.emit(PAD, false)
 	axis(JOY_AXIS_TRIGGER_LEFT, 0)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0)
-	check(not player.charging and cart.press_started_ms < 0 and cart.held_items == [apple], "Disconnect cancels pending controller actions")
+	check(not player.charging and cart.press_started_ms < 0 and cart.held_items == [rice], "Disconnect cancels pending controller actions")
 
 	# Rebind pickup at runtime to exercise the action map independently of its defaults.
 	var original := InputMap.action_get_events(&"pick_up")
@@ -154,31 +163,69 @@ func run() -> void:
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_P
 	InputMap.action_add_event(&"pick_up", key)
-	cart.spawn_item(rice, player.position + Vector2.LEFT * 30)
+	cart.spawn_item(apple, player.position + Vector2.LEFT * 30)
 	tap(JOY_BUTTON_A)
 	check(cart.held_items.size() == 1, "Removing A from the map removes its gameplay effect")
 	Keyboard.send_key(KEY_P, true)
 	Keyboard.send_key(KEY_P, false)
-	check(cart.held_items == [apple, rice], "A newly bound key uses the same pickup action")
+	check(cart.held_items == [rice, apple], "A newly bound key uses the same pickup action")
 	InputMap.action_erase_events(&"pick_up")
 	for event in original:
 		InputMap.action_add_event(&"pick_up", event)
 
-	# Use the shoulder buttons on a grid with a newly filled hole in its first row.
+	# Verify Q/LB mode switching and tail tie-breaking across multiple identical items.
+	Keyboard.send_key(KEY_Q, true)
+	Keyboard.send_key(KEY_Q, false)
+	check(cart.throw_mode == Interact.ThrowMode.CHEAPEST and cart.selected_index == 1, "Q toggles back to cheapest mode")
 	cart.spill_all()
 	for i in 4:
 		cart.try_pick_up(cart.spawn_item(apple, player.position))
-	tap(JOY_BUTTON_RIGHT_SHOULDER)
+	check(cart.selected_index == 3, "Ties in auto mode always select the tailmost (latest-picked) copy")
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0)
-	cart.try_pick_up(cart.spawn_item(apple, player.position))
-	check(cart.row_order() == [3, 0, 1, 2] and cart.selected_index == 0, "Refill the first cell and retain the selected copy")
-	tap(JOY_BUTTON_LEFT_SHOULDER)
-	check(cart.selected_index == 3, "LB moves to the first row's newest apple")
-	tap(JOY_BUTTON_LEFT_SHOULDER)
-	check(cart.selected_index == 2, "LB wraps to the last row")
-	tap(JOY_BUTTON_RIGHT_SHOULDER)
-	check(cart.selected_index == 3, "RB wraps from the second row back to the first")
+	check(cart.held_items.size() == 3 and cart.selected_index == 2, "After dropping tail copy, the new tail copy becomes next")
+
+	# Use D-pad left/right and Y short/long press to select and cut trailers via InputActions.
+	for old_item in arena.items.get_children():
+		old_item.free()
+	player.linear_velocity = Vector2.ZERO
+	await ticks(1)
+	var anchor := player.global_position
+	var cart_scene := preload("res://scenes/items/market_cart.tscn")
+	var sub_a := cart_scene.instantiate()
+	var sub_b := cart_scene.instantiate()
+	sub_a.position = arena.carts.to_local(anchor + Vector2(-32, -20))
+	sub_b.position = arena.carts.to_local(anchor + Vector2(32, -20))
+	arena.carts.add_child(sub_a)
+	arena.carts.add_child(sub_b)
+	tap(JOY_BUTTON_A)
+	tap(JOY_BUTTON_A)
+	await ticks(1)
+	check(player.cart_train.sub_carts.size() == 2 and player.cart_train.selected_cart_index == 0,
+		"Gamepad A attaches two sub-carts while Main cart remains selected by default")
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	check(player.cart_train.selected_cart_index == 1, "D-pad Right selects the 1st sub-cart")
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	tap(JOY_BUTTON_DPAD_LEFT)
+	check(player.cart_train.selected_cart_index == 1, "D-pad Left steps back to the 1st sub-cart")
+	tap(JOY_BUTTON_Y)
+	check(player.cart_train.sub_carts.size() == 1 and player.cart_train.selected_cart_index == 1,
+		"Short Y press cuts trailing sub-carts behind the selected cart (Rule 1)")
+	var y_down := InputEventJoypadButton.new()
+	y_down.device = PAD
+	y_down.button_index = JOY_BUTTON_Y
+	y_down.pressed = true
+	Input.parse_input_event(y_down)
+	Input.flush_buffered_events()
+	await ticks(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 3)
+	var y_up := InputEventJoypadButton.new()
+	y_up.device = PAD
+	y_up.button_index = JOY_BUTTON_Y
+	y_up.pressed = false
+	Input.parse_input_event(y_up)
+	Input.flush_buffered_events()
+	check(player.cart_train.sub_carts.is_empty() and player.cart_train.selected_cart_index == 0,
+		"Long Y hold detaches all remaining sub-carts (Rule 2) and falls back selection to Main cart")
 
 	arena.finish_round()
 	tap(JOY_BUTTON_START)

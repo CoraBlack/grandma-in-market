@@ -28,29 +28,48 @@ const TOP_COLOR := Color(0.42, 0.42, 0.42)
 const BACK_COLOR := Color(0.24, 0.24, 0.24)
 const LIP_COLOR := Color(0.3, 0.3, 0.3)
 const LINE_COLOR := Color(0.53, 0.53, 0.53)
+const ART_TOP := preload("res://asserts/texture/market_tileset/shelf_vert_top.png")
+const ART_MID := preload("res://asserts/texture/market_tileset/shelf_vert_mid.png")
+const ART_BOTTOM := preload("res://asserts/texture/market_tileset/shelf_vert_bottom.png")
+const ART_REGION := Rect2(32.0, 0.0, 32.0, 64.0)
 
 ## 货架规格。生成器会按板块覆盖这份数据。
 @export var data: ShelfData:
 	set(value):
+		if data and data.changed.is_connected(_on_data_changed):
+			data.changed.disconnect(_on_data_changed)
 		data = value
-		if is_node_ready() and not Engine.is_editor_hint():
-			rebuild()
+		if data and not data.changed.is_connected(_on_data_changed):
+			data.changed.connect(_on_data_changed)
+		if is_node_ready():
+			_on_data_changed()
 
-## 是否画出占位外观。接入美术后换成 Sprite2D 并取消勾选。
+## 是否画出占位外观。开启时隐藏模块化美术；关闭时显示拼装后的货架贴图。
 @export var draw_placeholder := true:
 	set(value):
 		draw_placeholder = value
+		_sync_art_visibility()
 		queue_redraw()
 
 
 func _ready() -> void:
+	_sync_art_visibility()
 	if Engine.is_editor_hint():
+		_rebuild_art()
 		queue_redraw()
 		return
 	rebuild()
 
 
-## 按当前数据重建三个碰撞体。尺寸全部跟着货架规格走。
+func _on_data_changed() -> void:
+	if Engine.is_editor_hint():
+		_rebuild_art()
+		queue_redraw()
+		return
+	rebuild()
+
+
+## 按当前数据重建三个碰撞体与模块化美术。尺寸全部跟着货架规格走。
 func rebuild() -> void:
 	if not data:
 		return
@@ -58,11 +77,13 @@ func rebuild() -> void:
 	_body("Back", ITEM_LAYER)
 	_set_shape("Back", Vector2(size.x, BACK_DEPTH), Vector2(0.0, -size.y * 0.5 + BACK_DEPTH * 0.5))
 	# 角色阻挡只盖住靠背到"商品线"之间，前沿留给商品，寻路才能把商品当成可接近的目标。
-	var solid_depth := size.y - FRONT_CLEARANCE
+	var solid_depth := maxf(1.0, size.y - FRONT_CLEARANCE)
 	_body("Blocker", CHARACTER_LAYER)
 	_set_shape("Blocker", Vector2(size.x, solid_depth), Vector2(0.0, -size.y * 0.5 + solid_depth * 0.5))
 	_body("ThrowWall", 0 if data.is_low else THROW_LAYER)
 	_set_shape("ThrowWall", size, Vector2.ZERO)
+	_rebuild_art()
+	_sync_art_visibility()
 	queue_redraw()
 
 
@@ -72,6 +93,51 @@ func slot_anchor(index: int) -> Vector2:
 	var x := (float(index) + 0.5) * data.slot_size.x - size.x * 0.5
 	var y := size.y * 0.5 - FRONT_CLEARANCE + ITEM_FORWARD
 	return Vector2(x, y)
+
+
+## 第 index 个槽位在货架上的视觉中心，本地坐标。
+func slot_center(index: int) -> Vector2:
+	var size := data.footprint()
+	var x := (float(index) + 0.5) * data.slot_size.x - size.x * 0.5
+	return Vector2(x, 0.0)
+
+
+func _rebuild_art() -> void:
+	var art := get_node_or_null("Art") as Node2D
+	if not art:
+		art = Node2D.new()
+		art.name = "Art"
+		add_child(art)
+	for child in art.get_children():
+		art.remove_child(child)
+		child.queue_free()
+	if not data or data.slot_count <= 0:
+		return
+	var piece_scale := Vector2(data.slot_size.y / ART_REGION.size.x, data.slot_size.x / ART_REGION.size.y)
+	for index in data.slot_count:
+		var piece := Sprite2D.new()
+		piece.name = "Bay%d" % index
+		piece.texture = _art_texture(index, data.slot_count)
+		piece.region_enabled = true
+		piece.region_rect = ART_REGION
+		piece.rotation = PI * 0.5
+		piece.position = slot_center(index)
+		piece.scale = piece_scale
+		art.add_child(piece)
+
+
+func _art_texture(index: int, count: int) -> Texture2D:
+	if count <= 1 or index == count - 1:
+		return ART_TOP
+	if index == 0:
+		return ART_BOTTOM
+	return ART_MID
+
+
+func _sync_art_visibility() -> void:
+	var art := get_node_or_null("Art") as Node2D
+	if art:
+		art.visible = not draw_placeholder
 
 
 ## 货架占地在世界坐标下的轴对齐包围盒。

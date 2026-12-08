@@ -7,7 +7,6 @@
 [ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="5_7hj0g"]
 [ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="6_apple"]
 [ext_resource type="Resource" uid="uid://bxssif0y1srwa" path="res://resources/items/rice.res" id="7_rice"]
-[ext_resource type="PackedScene" path="res://scenes/items/market_cart.tscn" id="8_cart"]
 
 [sub_resource type="RectangleShape2D" id="ObstacleShape"]
 size = Vector2(128, 128)
@@ -15,26 +14,26 @@ size = Vector2(128, 128)
 [node name="ShopInteractive" type="Node2D" unique_id=89968319 node_paths=PackedStringArray("player", "items", "carts", "obstacle")]
 script = ExtResource("1_test")
 samples = Array[ExtResource("4_data")]([ExtResource("6_apple"), ExtResource("7_rice"), ExtResource("5_7hj0g")])
-cart_scene = ExtResource("8_cart")
 player = NodePath("Player")
 items = NodePath("Items")
 carts = NodePath("Carts")
 obstacle = NodePath("TestObstacle")
 
-[node name="TestObstacle" type="StaticBody2D" parent="."]
+[node name="TestObstacle" type="StaticBody2D" parent="." unique_id=740875665]
 position = Vector2(-200, 0)
 
-[node name="Sprite2D" type="Sprite2D" parent="TestObstacle"]
+[node name="Sprite2D" type="Sprite2D" parent="TestObstacle" unique_id=648617439]
 texture = ExtResource("3_icon")
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="TestObstacle"]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TestObstacle" unique_id=1561643138]
 shape = SubResource("ObstacleShape")
 
 [node name="Items" type="Node2D" parent="." unique_id=1797893603]
 
-[node name="Carts" type="Node2D" parent="."]
+[node name="Carts" type="Node2D" parent="." unique_id=1148153034]
 
 [node name="Player" parent="." unique_id=1715940118 instance=ExtResource("2_player")]
+cut_all_hold_seconds = 0.4
 ram_rules = null
 
 [node name="Controls" type="CanvasLayer" parent="." unique_id=2139557399]
@@ -43,4 +42,4 @@ ram_rules = null
 offset_left = 14.0
 offset_top = 10.0
 theme_override_constants/outline_size = 3
-text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取或挂车　·　滚轮 / LB、RB 选物　·　右键 / RT 轻点放下，按住蓄力，松开投掷　·　G 生成测试商品　·　C 生成购物车车厢"
+text = "WASD / 左摇杆 驾驶　·　鼠标 / 右摇杆 瞄准　·　空格 / LT 蓄力弹射　·　左键 / A 拾取或挂车　·　Q / LB 切换模式（便宜/重量）　·　右键 / RT 放下或投掷　·　滚轮 / 十字键左右 选车　·　短按 T / Y 断尾车，长按 全断　·　G 生货　·　C 生车"

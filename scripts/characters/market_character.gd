@@ -221,7 +221,8 @@ func drive(input: Vector2, delta: float, target_speed := INF) -> void:
 	travel_heading = Vector2.from_angle(
 		rotate_toward(travel_heading.angle(), desired_angle, HEADING_TURN_SPEED * delta)
 	)
-	var force := input.limit_length(1.0) * drive_force
+	var compensation := maxf(0.0, mass - cart.empty_cart_weight) * deceleration
+	var force := input.limit_length(1.0) * (drive_force + compensation)
 	var speed := linear_velocity.length()
 	var speed_gain := (linear_velocity + force * (delta / mass)).length() - speed
 	# 巡航时只补偿滑行阻力；反向制动仍可用满推力。
@@ -287,6 +288,8 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 
 
 func _resolve_ram(other: MarketCharacter, axis: Vector2, own_before: Vector2, other_before: Vector2) -> void:
+	if not ram_rules or not other.ram_rules:
+		return
 	var own_approach := own_before.dot(axis)
 	var other_approach := other_before.dot(-axis)
 	if ram_rules.leads(total_train_weight(), other.total_train_weight(), own_approach, other_approach):

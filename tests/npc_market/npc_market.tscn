@@ -3,17 +3,20 @@
 [ext_resource type="Script" uid="uid://df7f547ag4r5y" path="res://tests/npc_market/npc_market.gd" id="1_market"]
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
 [ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="3_item"]
+[ext_resource type="Script" uid="uid://5s88uiw3hk1g" path="res://scripts/shelves/shelf_generator.gd" id="4_generator"]
+[ext_resource type="Resource" uid="uid://c6sy5543lbub2" path="res://resources/shelves/default_market_layout.tres" id="5_layout"]
+[ext_resource type="Script" uid="uid://dh1j64a7mawwh" path="res://scripts/shelves/shelf_layout_preview.gd" id="6_preview"]
+[ext_resource type="PackedScene" uid="uid://jqp4njxdsdyt" path="res://scenes/map/market_map.tscn" id="7_map"]
 [ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="13_7qmsj"]
 [ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="apple"]
 [ext_resource type="AudioStream" uid="uid://b2c4keey5cens" path="res://asserts/audio/bgm/bgm_battle.wav" id="battle_music"]
-[ext_resource type="PackedScene" path="res://tests/npc_market/obstacle.tscn" id="block"]
-[ext_resource type="Resource" uid="uid://6i71e2spelyt" path="res://resources/npc_preferences/local.res" id="p1"]
-[ext_resource type="Resource" uid="uid://mljdrlv8cmr5" path="res://resources/npc_preferences/bargain.res" id="p2"]
-[ext_resource type="Resource" uid="uid://xiyyrsysiwd" path="res://resources/npc_preferences/quiet.res" id="p3"]
-[ext_resource type="Resource" uid="uid://bn2lnrrab4vb8" path="res://resources/npc_preferences/crowd.res" id="p4"]
-[ext_resource type="Resource" uid="uid://b5ovhinifxlt2" path="res://resources/npc_preferences/quick.res" id="p5"]
-[ext_resource type="Resource" uid="uid://dcltsuyl7wbnr" path="res://resources/npc_preferences/steady.res" id="p6"]
-[ext_resource type="Resource" uid="uid://c7kfqdr2gjq2g" path="res://resources/npc_preferences/off_peak.res" id="p7"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/local.res" id="p1"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/bargain.res" id="p2"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/quiet.res" id="p3"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/crowd.res" id="p4"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/quick.res" id="p5"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/steady.res" id="p6"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/off_peak.res" id="p7"]
 [ext_resource type="Resource" uid="uid://bxssif0y1srwa" path="res://resources/items/rice.res" id="rice"]
 
 [sub_resource type="StyleBoxFlat" id="ResultsPanel"]
@@ -27,14 +30,13 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "obstacles", "items", "carts", "clock_label", "results", "camera", "round_music", "checkout_note")]
+[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("perimeter", "navigation_sources", "items", "carts", "clock_label", "results", "camera", "round_music", "checkout_note")]
 script = ExtResource("1_market")
-arena_size = Vector2i(1920, 1080)
-product_count = 30
+product_count = 0
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
 products = Array[ExtResource("3_item")]([ExtResource("apple"), ExtResource("rice"), ExtResource("13_7qmsj")])
 perimeter = NodePath("Walls/Perimeter")
-obstacles = NodePath("Obstacles")
+navigation_sources = [NodePath("Map/Fixtures")]
 items = NodePath("Items")
 carts = NodePath("Carts")
 clock_label = NodePath("Hud/Clock")
@@ -43,6 +45,9 @@ camera = NodePath("Camera")
 round_music = NodePath("RoundMusic")
 checkout_note = NodePath("Hud/CheckoutNote")
 
+[node name="Map" parent="." unique_id=589087700 instance=ExtResource("7_map")]
+texture_repeat = 2
+
 [node name="Camera" type="Camera2D" parent="." unique_id=551675379]
 
 [node name="Walls" type="StaticBody2D" parent="." unique_id=1689710638]
@@ -50,7 +55,24 @@ checkout_note = NodePath("Hud/CheckoutNote")
 [node name="Perimeter" type="CollisionPolygon2D" parent="Walls" unique_id=855406038]
 build_mode = 1
 
+[node name="Shelves" type="Node2D" parent="." unique_id=210849780]
+
+[node name="ShelfPreview" type="Node2D" parent="." unique_id=1044792371]
+script = ExtResource("6_preview")
+layout = ExtResource("5_layout")
+
+[node name="ShelfGenerator" type="Node2D" parent="." unique_id=1598047374 node_paths=PackedStringArray("shelves_parent", "items_parent", "navigation_owner")]
+script = ExtResource("4_generator")
+layout = ExtResource("5_layout")
+randomize_layout = null
+shelves_parent = NodePath("../Shelves")
+items_parent = NodePath("../Items")
+navigation_owner = NodePath("..")
+draw_placeholders = false
+
 [node name="Items" type="Node2D" parent="." unique_id=1525614741]
+
+[node name="Carts" type="Node2D" parent="." unique_id=1278316846]
 
 [node name="Hud" type="CanvasLayer" parent="." unique_id=1981729570]
 
@@ -86,12 +108,11 @@ theme_override_font_sizes/font_size = 19
 theme_override_styles/normal = SubResource("ResultsPanel")
 horizontal_alignment = 1
 
-[node name="CheckoutNote" type="Label" parent="Hud"]
+[node name="CheckoutNote" type="Label" parent="Hud" unique_id=2044969100]
 visible = false
+anchors_preset = 5
 anchor_left = 0.5
-anchor_top = 0.0
 anchor_right = 0.5
-anchor_bottom = 0.0
 offset_left = -220.0
 offset_top = 58.0
 offset_right = 220.0
@@ -103,44 +124,6 @@ theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 
-[node name="Background" type="CanvasLayer" parent="." unique_id=1250572883]
-layer = -1
-
-[node name="Backdrop" type="ColorRect" parent="Background" unique_id=1780778392]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-color = Color(0.12549, 0.15294, 0.17647, 1)
-
-[node name="Obstacles" type="Node2D" parent="." unique_id=2045055183]
-
-[node name="NorthWest" parent="Obstacles" unique_id=548258210 instance=ExtResource("block")]
-position = Vector2(394, 331)
-
-[node name="NorthEast" parent="Obstacles" unique_id=88863895 instance=ExtResource("block")]
-position = Vector2(1384, 372)
-
-[node name="SouthWest" parent="Obstacles" unique_id=1964234219 instance=ExtResource("block")]
-position = Vector2(664, 832)
-
-[node name="SouthEast" parent="Obstacles" unique_id=2096666205 instance=ExtResource("block")]
-position = Vector2(1377, 828)
-
-[node name="NorthWest2" parent="Obstacles" unique_id=2142068515 instance=ExtResource("block")]
-position = Vector2(1665, 593)
-
-[node name="NorthWest3" parent="Obstacles" unique_id=2053361000 instance=ExtResource("block")]
-position = Vector2(157, 663)
-
-[node name="NorthWest4" parent="Obstacles" unique_id=468134096 instance=ExtResource("block")]
-position = Vector2(1154, 569)
-
-[node name="NorthWest5" parent="Obstacles" unique_id=2125898716 instance=ExtResource("block")]
-position = Vector2(791, 207)
-
 [node name="RoundMusic" type="AudioStreamPlayer" parent="." unique_id=949634696]
 stream = ExtResource("battle_music")
 bus = &"BGM"
-
-[node name="Carts" type="Node2D" parent="."]

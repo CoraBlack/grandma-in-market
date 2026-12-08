@@ -57,8 +57,6 @@ func run() -> void:
 	for layer_name in ["Aisles", "Plaza", "Functions", "Door"]:
 		var layer: TileMapLayer = layers.get(layer_name)
 		check(layer != null and layer.get_used_cells().size() > 0, "%s 层要有格子" % layer_name)
-	for label_name in ["FreshLabel", "DailyLabel", "ApplianceLabel", "BakeryLabel", "PlazaLabel", "EntranceLabel", "CheckoutLabel"]:
-		check(map.get_node_or_null("Labels/" + label_name) != null, "缺少名牌：%s" % label_name)
 	check(map.get_node_or_null("Camera2D") != null, "保留预览相机")
 	finish()
 

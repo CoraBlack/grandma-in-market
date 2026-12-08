@@ -1,0 +1,208 @@
+extends "res://tests/gameplay_test.gd"
+## 验证新场景规则下 NPC 的收银运货节奏（保守少量多次 vs 贪心多串一波）、局末冲线与战斗策略分化。
+
+const ARENA := preload("res://tests/npc_market/npc_market.tscn")
+const Arena := preload("res://tests/npc_market/npc_market.gd")
+const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
+const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
+const QUIET_PREF := preload("res://resources/npc_preferences/quiet.res")
+const LOCAL_PREF := preload("res://resources/npc_preferences/local.res")
+const BARGAIN_PREF := preload("res://resources/npc_preferences/bargain.res")
+const CROWD_PREF := preload("res://resources/npc_preferences/crowd.res")
+const APPLE := preload("res://resources/items/apple.res")
+const RICE := preload("res://resources/items/rice.res")
+
+var failures := 0
+
+
+func _initialize() -> void:
+	run_tests.call_deferred()
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _make_empty_arena(seed_value := 23) -> Arena:
+	var arena: Arena = ARENA.instantiate()
+	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
+	if gen:
+		gen.generate_on_ready = false
+	arena.random_seed = seed_value
+	arena.product_count = 0
+	arena.max_total_carts = 0
+	arena.initial_free_carts = 0
+	root.add_child(arena)
+	arena.set_physics_process(false)
+	for npc in arena.contestants:
+		npc.active = false
+		npc.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
+	return arena
+
+
+func _give_valuable_cargo(npc: Npc, pieces: int) -> void:
+	var valuable := APPLE.duplicate() as ShopItemData
+	valuable.price = 10.0
+	valuable.discount_percent = 50
+	for _i in pieces:
+		check(npc.cart.try_pick_up(npc.cart.spawn_item(valuable, npc.global_position)), "把高价货放进测试车")
+
+
+func test_trip_cadence_and_post_checkout_trim() -> void:
+	var arena := _make_empty_arena(31)
+	var prudent := arena.contestants[0]
+	var greedy := arena.contestants[1]
+	prudent.preference = LOCAL_PREF.duplicate()
+	greedy.preference = BARGAIN_PREF.duplicate()
+	for npc in [prudent, greedy]:
+		npc.position = Vector2(2600, 1280)
+		npc.round_time_left = 45.0
+		_give_valuable_cargo(npc, 1) # 开局前期仅装 1/4 格且身旁有丰富地货：不应全员早退跑收银。
+	var rich_apple := APPLE.duplicate() as ShopItemData
+	rich_apple.price = 12.0
+	rich_apple.discount_percent = 50
+	var near_good := prudent.cart.spawn_item(rich_apple, Vector2(2460, 1280))
+	prudent.decide()
+	greedy.decide()
+	check(prudent.action == Npc.Action.PICK and greedy.action == Npc.Action.PICK,
+		"开局场上货源充足且自身仍轻装时，连保守型也会优先就近继续装货而非集体早退收银 (prudent=%d greedy=%d)" % [prudent.action, greedy.action])
+	near_good.free()
+
+	_give_valuable_cargo(prudent, 2) # 合计 3/4 格，价值 15 元
+	_give_valuable_cargo(greedy, 2)
+	var far_apple := APPLE.duplicate() as ShopItemData
+	far_apple.price = 10.0
+	far_apple.discount_percent = 50
+	prudent.cart.spawn_item(far_apple, Vector2(2150, 1280))
+	var free_cart := arena.spawn_free_cart(Vector2(2460, 1340))
+	check(free_cart != null, "放置可供贪心 AI 串联的空副车")
+	for rival in arena.contestants:
+		if rival != prudent and rival != greedy:
+			rival.position = Vector2(400, 400)
+
+	prudent.decide()
+	greedy.decide()
+	check(prudent.action == Npc.Action.CHECKOUT,
+		"保守少量多次性格载 3/4 格较高价值货物且其余货较远时优先去收银 (got %d)" % prudent.action)
+	check(greedy.action in [Npc.Action.PICK, Npc.Action.ATTACH_CART],
+		"贪心性格在时间充裕时继续拿货或串车扩大收益 (got %d)" % greedy.action)
+
+	# 验证正在去收银（非压哨）时若路旁新出现顺路可装好货，能灵活中断收银转去拾取。
+	prudent.position = Vector2(2600, 1220)
+	prudent.set_action(Npc.Action.CHECKOUT)
+	var enroute_drop := prudent.cart.spawn_item(rich_apple, Vector2(2760, 1210))
+	prudent.decide()
+	check(prudent.action == Npc.Action.PICK and prudent.target == enroute_drop,
+		"去收银途中（非压哨）遇到顺路高值货且有空位时灵活转去拾取 (got %d)" % prudent.action)
+	enroute_drop.free()
+
+	# 验证结算后空拖车清理分化：开局中前期贪心留车扩容，保守甩掉多余空拖。
+	var sub_p1 := CART_SCENE.instantiate()
+	var sub_p2 := CART_SCENE.instantiate()
+	for sub in [sub_p1, sub_p2]:
+		sub.position = prudent.global_position
+		arena.carts.add_child(sub)
+		check(prudent.cart_train.try_attach_cart(sub), "挂载测试副车到保守老奶")
+	var sub_g1 := CART_SCENE.instantiate()
+	sub_g1.position = greedy.global_position
+	arena.carts.add_child(sub_g1)
+	check(greedy.cart_train.try_attach_cart(sub_g1), "挂载测试副车到贪心老奶")
+	var side_apple := far_apple
+	for _i in 4:
+		prudent.cart.spawn_item(side_apple, Vector2(1200 + _i * 80, 500))
+	prudent.round_time_left = 40.0
+	greedy.round_time_left = 40.0
+	arena.settle_cart(prudent)
+	arena.settle_cart(greedy)
+	check(prudent.cart_train.sub_carts.is_empty(),
+		"保守少量多次性格结算清空后甩掉多余空拖车轻装再出")
+	check(greedy.cart_train.sub_carts.size() == 1,
+		"贪心性格在仍有余货和充足时间时保留空拖车冲击下轮高倍率")
+	arena.free()
+
+
+func test_deadline_rush_and_scarce_checkout() -> void:
+	var arena := _make_empty_arena(41)
+	var npc := arena.contestants[0]
+	npc.preference = BARGAIN_PREF.duplicate()
+	npc.position = Vector2(2000, 1280)
+	for rival in arena.contestants:
+		if rival != npc:
+			rival.position = Vector2(400, 400)
+	_give_valuable_cargo(npc, 2) # 只占 2 格，挂两节空副车拖速。
+	var extra1 := CART_SCENE.instantiate()
+	var extra2 := CART_SCENE.instantiate()
+	for sub in [extra1, extra2]:
+		sub.position = npc.global_position
+		arena.carts.add_child(sub)
+		check(npc.cart_train.try_attach_cart(sub), "挂载局末冲刺测试副车")
+
+	# 1) 场上缺货且载货：不瞎逛 PATROL，立刻去 CHECKOUT。
+	npc.round_time_left = 35.0
+	npc.decide()
+	check(npc.action == Npc.Action.CHECKOUT and not npc.checkout_rush,
+		"场上无更好可拾取商品时载货 NPC 主动前往收银台而不巡场闲逛")
+
+	# 2) 放回诱人地货与很紧的倒计时：触发压哨冲刺收银并甩掉冗余空拖车提速。
+	var bait := RICE.duplicate() as ShopItemData
+	bait.price = 60.0
+	bait.discount_percent = 50
+	npc.cart.spawn_item(bait, Vector2(1920, 1280))
+	var info := npc._checkout_travel_info()
+	npc.round_time_left = float(info.eta) + npc.preference.checkout_safety_margin * 0.5
+	npc.decide()
+	check(npc.action == Npc.Action.CHECKOUT and npc.checkout_rush,
+		"进入收银安全截止窗口后强切压哨冲收银，不贪恋额外拾取")
+	check(npc.cart_train.sub_carts.is_empty(),
+		"压哨冲收银时自动剪断多余空副车以提升移速确保赶上结算")
+	arena.free()
+
+
+func test_survivor_escape_and_aggressor_intercept() -> void:
+	var arena := _make_empty_arena(51)
+	var survivor := arena.contestants[0]
+	var threat := arena.contestants[1]
+	survivor.preference = QUIET_PREF.duplicate()
+	threat.preference = CROWD_PREF.duplicate()
+	survivor.position = Vector2(2500, 1280)
+	threat.position = Vector2(2380, 1280)
+	threat.freeze = false
+	threat.linear_velocity = Vector2.RIGHT * 190.0
+	_give_valuable_cargo(survivor, 3)
+	for rival in arena.contestants:
+		if rival != survivor and rival != threat:
+			rival.position = Vector2(300, 300)
+
+	# 1) 求稳型带货被左边追兵逼近时，撤离方向倾向朝东侧收银台突围（x 增大）。
+	survivor.decide()
+	check(survivor.action == Npc.Action.RETREAT and survivor.retreat_point.x > survivor.global_position.x,
+		"求稳型载货遇敌时优先朝收银方向撤离护货 (retreat=%s vs pos=%s)" % [survivor.retreat_point, survivor.global_position])
+
+	# 2) 好战型面对正冲向收银区的高价值肥羊时，拦截权重高于去拿普通地货。
+	var bully := arena.contestants[2]
+	var carrier := arena.contestants[3]
+	bully.preference = CROWD_PREF.duplicate()
+	bully.position = Vector2(3050, 1260)
+	carrier.position = Vector2(3200, 1260)
+	carrier.linear_velocity = Vector2.RIGHT * 160.0
+	_give_valuable_cargo(carrier, 4)
+	var far_reward := bully.target_reward(carrier, 200.0)
+	carrier.position = Vector2(600, 500)
+	carrier.linear_velocity = Vector2.LEFT * 160.0
+	var away_reward := bully.target_reward(carrier, 200.0)
+	check(far_reward > away_reward,
+		"好战型对正在奔赴收银区的满载对手拥有更高的拦截目标评分 (%.3f > %.3f)" % [far_reward, away_reward])
+	arena.free()
+
+
+func run_tests() -> void:
+	test_trip_cadence_and_post_checkout_trim()
+	await process_frame
+	test_deadline_rush_and_scarce_checkout()
+	await process_frame
+	test_survivor_escape_and_aggressor_intercept()
+	if failures == 0:
+		print("npc_checkout_ai: trip cadence, deadline rush, survivor retreat and checkout interception passed")
+	await finish_suite(1 if failures > 0 else 0)

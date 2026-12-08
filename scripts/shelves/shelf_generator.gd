@@ -1,3 +1,4 @@
+@tool
 class_name ShelfGenerator
 extends Node2D
 ## 按 MarketLayout 生成四个板块的货架，并把商品摆到货架前方的过道上。
@@ -37,6 +38,8 @@ class Slot:
 @export_range(0, 999, 1, "or_greater") var total_goods := 60
 ## 0 表示随机开局；填非 0 可以复现同一次生成。
 @export var random_seed := 0
+## 是否按种子随机各板块的货架排数与阵型；关闭后按 ZonePlan 固定配置生成。
+@export var randomize_layout := true
 ## 进入场景时是否立刻生成。测试和需要手动接线的场景可以关掉。
 @export var generate_on_ready := true
 
@@ -114,9 +117,13 @@ func generate(seed_value := 0) -> Dictionary:
 func clear() -> void:
 	for item in _spawned_items:
 		if is_instance_valid(item):
+			if item.get_parent():
+				item.get_parent().remove_child(item)
 			item.queue_free()
 	for shelf in shelves:
 		if is_instance_valid(shelf):
+			if shelf.get_parent():
+				shelf.get_parent().remove_child(shelf)
 			shelf.queue_free()
 	_spawned_items.clear()
 	shelves.clear()
@@ -246,8 +253,9 @@ static func _price_weight(item: ShopItemData) -> float:
 
 
 func _spawn_zone(zone: ZonePlan) -> void:
-	var placements := placements_for(zone, _plan)
-	var requested := mini(zone.shelf_count, MAX_SHELVES_PER_ZONE)
+	var result := _zone_placements(zone, _plan, rng if randomize_layout else null)
+	var placements: Array[Transform2D] = result.placements
+	var requested: int = result.requested
 	if requested > 0 and placements.size() < requested:
 		_warn("板块 %s 有货架放不下：超出占地区域或被预留区挡住" % Catalog.label_of(zone.shelf_data.category))
 	for placement in placements:
@@ -255,46 +263,302 @@ func _spawn_zone(zone: ZonePlan) -> void:
 
 
 ## 计算一个板块里每排货架的摆放位置与朝向。运行时生成和编辑器预览共用这段计算。
-static func placements_for(zone: ZonePlan, plan: MarketLayout) -> Array[Transform2D]:
-	var placements: Array[Transform2D] = []
+## rng 为 null 时按 ZonePlan 固定配置生成；传入 rng 时在合法阵型与排数区间内随机抽选。
+static func placements_for(zone: ZonePlan, plan: MarketLayout, rng: RandomNumberGenerator = null) -> Array[Transform2D]:
+	return _zone_placements(zone, plan, rng).placements
+
+
+static func _zone_placements(zone: ZonePlan, plan: MarketLayout, rng: RandomNumberGenerator = null) -> Dictionary:
+	var empty: Array[Transform2D] = []
 	if not zone or not zone.shelf_data or not plan:
-		return placements
-	var data := zone.shelf_data
-	var count := mini(zone.shelf_count, MAX_SHELVES_PER_ZONE)
-	if count <= 0:
-		return placements
+		return {"placements": empty, "requested": 0}
 	var area := zone.rect.grow(-ZONE_MARGIN)
 	if area.size.x <= 0.0 or area.size.y <= 0.0:
+		var fallback_count := mini(zone.shelf_count, MAX_SHELVES_PER_ZONE)
+		return {"placements": empty, "requested": fallback_count}
+	if rng:
+		return _random_placements(zone, plan, area, rng)
+	var count := mini(zone.shelf_count, MAX_SHELVES_PER_ZONE)
+	return {"placements": _fixed_placements(zone, plan, area, count), "requested": count}
+
+
+static func _reserved_areas(zone: ZonePlan, plan: MarketLayout) -> Array[Rect2]:
+	var areas: Array[Rect2] = []
+	if zone:
+		for reserved in zone.reserved_rects:
+			if reserved.has_area():
+				areas.append(reserved)
+	if plan:
+		for rect in [plan.entrance_rect, plan.checkout_rect, plan.promo_rect]:
+			if rect.has_area():
+				areas.append(rect)
+	return areas
+
+
+static func _fixed_placements(zone: ZonePlan, plan: MarketLayout, area: Rect2, count: int) -> Array[Transform2D]:
+	var placements: Array[Transform2D] = []
+	if count <= 0:
 		return placements
-	var footprint := data.footprint()
+	var footprint := zone.shelf_data.footprint()
 	var sideways := posmod(zone.facing, 180) == 90
 	var size := Vector2(footprint.y, footprint.x) if sideways else footprint
 	var columns := clampi(zone.columns, 1, count)
 	var rows := ceili(float(count) / float(columns))
 	var gap_x := zone.spacing() if columns > 1 else 0.0
 	var gap_y := zone.spacing() if rows > 1 else 0.0
+	if columns > 1 and size.x * float(columns) + gap_x * float(columns - 1) > area.size.x:
+		gap_x = maxf(0.0, (area.size.x - size.x * float(columns)) / float(columns - 1))
+	if rows > 1 and size.y * float(rows) + gap_y * float(rows - 1) > area.size.y:
+		gap_y = maxf(0.0, (area.size.y - size.y * float(rows)) / float(rows - 1))
+	var reserved_areas := _reserved_areas(zone, plan)
 	var used := Vector2(
 		size.x * float(columns) + gap_x * float(columns - 1),
 		size.y * float(rows) + gap_y * float(rows - 1))
 	var origin := area.get_center() - used * 0.5
+	var placed_rects: Array[Rect2] = []
 	for index in count:
 		var row := floori(float(index) / float(columns))
 		var column := index % columns
 		var center := origin + Vector2(
 			float(column) * (size.x + gap_x) + size.x * 0.5,
 			float(row) * (size.y + gap_y) + size.y * 0.5)
-		if _blocked(Rect2(center - size * 0.5, size), zone):
+		center = _resolve_center(center, size, area, reserved_areas, placed_rects, sideways)
+		if is_nan(center.x):
 			continue
-		var angle := zone.facing + (180 if row % 2 == 1 else 0)
+		placed_rects.append(Rect2(center - size * 0.5, size))
+		var parity := column if sideways else row
+		var angle := posmod(zone.facing + (180 if parity % 2 == 1 else 0), 360)
 		placements.append(Transform2D(deg_to_rad(float(angle)), center))
 	return placements
 
 
-static func _blocked(rect: Rect2, zone: ZonePlan) -> bool:
-	for reserved in zone.reserved_rects:
-		if rect.intersects(reserved):
+static func _random_placements(
+		zone: ZonePlan,
+		plan: MarketLayout,
+		area: Rect2,
+		rng: RandomNumberGenerator) -> Dictionary:
+	var count_bounds := zone.shelf_count_range(MAX_SHELVES_PER_ZONE)
+	var target_count := rng.randi_range(count_bounds.x, count_bounds.y)
+	if target_count <= 0:
+		var empty: Array[Transform2D] = []
+		return {"placements": empty, "requested": 0}
+	var footprint := zone.shelf_data.footprint()
+	var reserved_areas := _reserved_areas(zone, plan)
+	var min_aisle := maxf(ZonePlan.SAFE_AISLE, ZonePlan.MIN_AISLE)
+	for try_count in range(target_count, 0, -1):
+		var templates := _formation_templates(try_count, area, footprint, min_aisle)
+		_shuffle_array(templates, rng)
+		for template in templates:
+			var fitted := _try_fit_template(
+				try_count, area, footprint, zone.spacing(), min_aisle, reserved_areas, template, rng)
+			if fitted.size() == try_count:
+				return {"placements": fitted, "requested": target_count}
+	return {"placements": _fixed_placements(zone, plan, area, target_count), "requested": target_count}
+
+
+static func _formation_templates(
+		count: int,
+		area: Rect2,
+		footprint: Vector2,
+		min_aisle: float) -> Array[Dictionary]:
+	var templates: Array[Dictionary] = []
+	for facing in [0, 180, 90, 270]:
+		var sideways := posmod(facing, 180) == 90
+		var size := Vector2(footprint.y, footprint.x) if sideways else footprint
+		if size.x > area.size.x or size.y > area.size.y:
+			continue
+		var primary_limit := mini(3, count)
+		for primary in range(1, primary_limit + 1):
+			var columns := ceili(float(count) / float(primary)) if sideways else primary
+			var rows := primary if sideways else ceili(float(count) / float(primary))
+			var min_w := size.x * float(columns) + min_aisle * float(maxi(0, columns - 1))
+			var min_h := size.y * float(rows) + min_aisle * float(maxi(0, rows - 1))
+			if min_w > area.size.x or min_h > area.size.y:
+				continue
+			templates.append({
+				"facing": facing,
+				"sideways": sideways,
+				"columns": columns,
+				"rows": rows,
+				"stagger": 0.0,
+			})
+			var can_stagger := (columns > 1 and area.size.y - min_h >= size.y * 0.25) if sideways else (rows > 1 and area.size.x - min_w >= size.x * 0.25)
+			if can_stagger:
+				templates.append({
+					"facing": facing,
+					"sideways": sideways,
+					"columns": columns,
+					"rows": rows,
+					"stagger": 0.35,
+				})
+	return templates
+
+
+static func _try_fit_template(
+		count: int,
+		area: Rect2,
+		footprint: Vector2,
+		preferred_aisle: float,
+		min_aisle: float,
+		reserved_areas: Array[Rect2],
+		template: Dictionary,
+		rng: RandomNumberGenerator) -> Array[Transform2D]:
+	var facing: int = template.facing
+	var sideways: bool = template.sideways
+	var columns: int = template.columns
+	var rows: int = template.rows
+	var stagger_factor: float = template.stagger
+	var size := Vector2(footprint.y, footprint.x) if sideways else footprint
+	var max_gap_x := ((area.size.x - size.x * float(columns)) / float(columns - 1)) if columns > 1 else 0.0
+	var max_gap_y := ((area.size.y - size.y * float(rows)) / float(rows - 1)) if rows > 1 else 0.0
+	var cap_gap := maxf(preferred_aisle * 1.45, min_aisle * 2.2)
+	var upper_gap_x := minf(max_gap_x, cap_gap) if columns > 1 else 0.0
+	var upper_gap_y := minf(max_gap_y, cap_gap) if rows > 1 else 0.0
+	var lower_gap_x := min_aisle if columns > 1 else 0.0
+	var lower_gap_y := min_aisle if rows > 1 else 0.0
+	var stagger_sign := -1.0 if rng.randi_range(0, 1) == 0 else 1.0
+	var samples: Array[Dictionary] = []
+	for _i in 10:
+		samples.append({
+			"gap_x": rng.randf_range(lower_gap_x, maxf(lower_gap_x, upper_gap_x)),
+			"gap_y": rng.randf_range(lower_gap_y, maxf(lower_gap_y, upper_gap_y)),
+			"align": Vector2(rng.randf(), rng.randf()),
+			"sign": stagger_sign,
+		})
+	samples.append({
+		"gap_x": clampf(preferred_aisle, lower_gap_x, maxf(lower_gap_x, upper_gap_x)) if columns > 1 else 0.0,
+		"gap_y": clampf(preferred_aisle, lower_gap_y, maxf(lower_gap_y, upper_gap_y)) if rows > 1 else 0.0,
+		"align": Vector2(0.5, 0.5),
+		"sign": stagger_sign,
+	})
+	samples.append({
+		"gap_x": lower_gap_x,
+		"gap_y": lower_gap_y,
+		"align": Vector2(0.5, 0.5),
+		"sign": -stagger_sign,
+	})
+	for sample in samples:
+		var placed := _build_candidate_grid(
+			count, area, size, facing, sideways, columns, rows,
+			sample.gap_x, sample.gap_y, stagger_factor * float(sample.sign),
+			sample.align, reserved_areas, min_aisle)
+		if placed.size() == count:
+			return placed
+	var empty: Array[Transform2D] = []
+	return empty
+
+
+static func _build_candidate_grid(
+		count: int,
+		area: Rect2,
+		size: Vector2,
+		facing: int,
+		sideways: bool,
+		columns: int,
+		rows: int,
+		gap_x: float,
+		gap_y: float,
+		stagger_ratio: float,
+		align_ratio: Vector2,
+		reserved_areas: Array[Rect2],
+		min_aisle: float) -> Array[Transform2D]:
+	var base_used := Vector2(
+		size.x * float(columns) + gap_x * float(maxi(0, columns - 1)),
+		size.y * float(rows) + gap_y * float(maxi(0, rows - 1)))
+	var max_stagger_x := maxf(0.0, area.size.x - base_used.x) if not sideways and rows > 1 else 0.0
+	var max_stagger_y := maxf(0.0, area.size.y - base_used.y) if sideways and columns > 1 else 0.0
+	var stagger_x := clampf(size.x * stagger_ratio, -max_stagger_x, max_stagger_x) if not sideways and rows > 1 else 0.0
+	var stagger_y := clampf(size.y * stagger_ratio, -max_stagger_y, max_stagger_y) if sideways and columns > 1 else 0.0
+	var total_used := base_used + Vector2(absf(stagger_x), absf(stagger_y))
+	if total_used.x > area.size.x + 0.1 or total_used.y > area.size.y + 0.1:
+		var empty: Array[Transform2D] = []
+		return empty
+	var slack := (area.size - total_used).max(Vector2.ZERO)
+	var origin := area.position + slack * align_ratio + Vector2(absf(stagger_x), absf(stagger_y)) * 0.5
+	var placements: Array[Transform2D] = []
+	var placed_rects: Array[Rect2] = []
+	var bounds := area.grow(0.5)
+	for index in count:
+		var row := (index % rows) if sideways else floori(float(index) / float(columns))
+		var column := floori(float(index) / float(rows)) if sideways else (index % columns)
+		var extra_center := Vector2.ZERO
+		if not sideways and row == rows - 1:
+			var row_items := count - row * columns
+			if row_items < columns:
+				extra_center.x = float(columns - row_items) * (size.x + gap_x) * 0.5
+		elif sideways and column == columns - 1:
+			var col_items := count - column * rows
+			if col_items < rows:
+				extra_center.y = float(rows - col_items) * (size.y + gap_y) * 0.5
+		var shift_x := (0.5 if row % 2 == 1 else -0.5) * stagger_x
+		var shift_y := (0.5 if column % 2 == 1 else -0.5) * stagger_y
+		var center := origin + extra_center + Vector2(
+			float(column) * (size.x + gap_x) + size.x * 0.5 + shift_x,
+			float(row) * (size.y + gap_y) + size.y * 0.5 + shift_y)
+		var rect := Rect2(center - size * 0.5, size)
+		if not bounds.encloses(rect) or _blocked(rect, reserved_areas, placed_rects, min_aisle):
+			var empty: Array[Transform2D] = []
+			return empty
+		placed_rects.append(rect)
+		var parity := column if sideways else row
+		var angle := posmod(facing + (180 if parity % 2 == 1 else 0), 360)
+		placements.append(Transform2D(deg_to_rad(float(angle)), center))
+	return placements
+
+
+static func _shuffle_array(values: Array, rng: RandomNumberGenerator) -> void:
+	for index in range(values.size() - 1, 0, -1):
+		var other := rng.randi_range(0, index)
+		var swap: Variant = values[index]
+		values[index] = values[other]
+		values[other] = swap
+
+
+static func _blocked(
+		rect: Rect2,
+		reserved_areas: Array[Rect2],
+		placed_rects: Array[Rect2] = [],
+		min_aisle := ZonePlan.MIN_AISLE) -> bool:
+	for reserved in reserved_areas:
+		if rect.intersects(reserved.grow(FLOOR_MARGIN * 0.5)):
+			return true
+	for placed in placed_rects:
+		if rect.intersects(placed.grow(min_aisle)):
 			return true
 	return false
+
+
+## 若默认中心压到预留区（如积水）或已摆货架，沿通道方向寻找最近的可放置中心。
+static func _resolve_center(
+		center: Vector2,
+		size: Vector2,
+		area: Rect2,
+		reserved_areas: Array[Rect2],
+		placed_rects: Array[Rect2],
+		sideways: bool) -> Vector2:
+	var half := size * 0.5
+	var min_x := area.position.x + half.x
+	var max_x := area.end.x - half.x
+	var min_y := area.position.y + half.y
+	var max_y := area.end.y - half.y
+	if min_x > max_x or min_y > max_y:
+		return Vector2(NAN, NAN)
+	var base := Vector2(clampf(center.x, min_x, max_x), clampf(center.y, min_y, max_y))
+	if not _blocked(Rect2(base - half, size), reserved_areas, placed_rects):
+		return base
+	const STEP := 16.0
+	var primary_span := (max_y - min_y) if sideways else (max_x - min_x)
+	var max_steps := ceili(primary_span / STEP)
+	for step_i in range(1, max_steps + 1):
+		var delta := float(step_i) * STEP
+		for sign in [-1.0, 1.0]:
+			var offset := Vector2(0.0, sign * delta) if sideways else Vector2(sign * delta, 0.0)
+			var candidate := base + offset
+			if candidate.x < min_x or candidate.x > max_x or candidate.y < min_y or candidate.y > max_y:
+				continue
+			if not _blocked(Rect2(candidate - half, size), reserved_areas, placed_rects):
+				return candidate
+	return Vector2(NAN, NAN)
 
 
 func _add_shelf(zone: ZonePlan, placement: Transform2D) -> void:
@@ -413,18 +677,28 @@ func _zone_capacity(zone_shelves: Array) -> int:
 func _fill_zone(zone_shelves: Array, budget: int) -> int:
 	if budget <= 0 or zone_shelves.is_empty():
 		return 0
-	var count := zone_shelves.size()
+	var ordered := zone_shelves.duplicate()
+	_shuffle_variants(ordered)
+	var count := ordered.size()
 	var base := floori(float(budget) / float(count))
 	var extra := budget % count
 	var placed := 0
 	for index in count:
-		var shelf: Shelf = zone_shelves[index]
+		var shelf: Shelf = ordered[index]
 		var shelf_slots: Array[Slot] = _shelf_slots.get(shelf, [])
 		var shelf_budget := base + (1 if index < extra else 0)
 		shelf_budget = mini(shelf_budget, shelf_slots.size())
 		_shelf_targets[shelf] = shelf_budget
 		placed += _fill_shelf(shelf, shelf_budget)
 	return placed
+
+
+func _shuffle_variants(values: Array) -> void:
+	for index in range(values.size() - 1, 0, -1):
+		var other := rng.randi_range(0, index)
+		var swap: Variant = values[index]
+		values[index] = values[other]
+		values[other] = swap
 
 
 func _fill_shelf(shelf: Shelf, budget: int) -> int:
@@ -504,7 +778,7 @@ func _place(shelf: Shelf, indexes: Array[int], item: ShopItemData, zone: ZonePla
 	var bounds := _floor_bounds()
 	if not bounds.has_point(point):
 		return false
-	for reserved in zone.reserved_rects:
+	for reserved in _reserved_areas(zone, _plan):
 		# 多留半件商品的余量，避免商品压在预留区边缘上。
 		if reserved.grow(FLOOR_MARGIN * 0.5).has_point(point):
 			return false
@@ -515,10 +789,11 @@ func _place(shelf: Shelf, indexes: Array[int], item: ShopItemData, zone: ZonePla
 	spawned.ground_bounds = bounds
 	spawned.shelf_bound = true
 	# 艺术上货架的格子中心在货架原点的 y=0 处，商品逻辑位置在货架前沿。
-	# 按世界坐标算图标到格心的偏移，这样奇数行翻转 180° 后也能正确居中。
+	# 按世界坐标算图标到槽位中点的偏移，这样奇数行翻转 180° 或两格商品也能正确居中。
 	if spawned.icon:
-		var anchor := shelf.slot_anchor(indexes[0])
-		var cell_center: Vector2 = shelf.to_global(Vector2(anchor.x, 0.0))
+		var first_center := shelf.slot_center(indexes[0])
+		var last_center := shelf.slot_center(indexes[indexes.size() - 1])
+		var cell_center: Vector2 = shelf.to_global((first_center + last_center) * 0.5)
 		spawned.icon.position = cell_center - spawned.global_position
 	# 货架上的商品不参与刚体模拟：数量多时能省掉大量物理开销，也不会被车碾着跑。
 	spawned.freeze = true

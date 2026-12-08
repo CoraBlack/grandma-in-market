@@ -13,6 +13,8 @@ const ItemScene := preload("res://scenes/items/shop_item.tscn")
 
 const CSV := "res://resources/items/items.csv"
 const LAYOUT_PATH := "res://resources/shelves/default_market_layout.tres"
+const NPC_MARKET_SCENE := preload("res://tests/npc_market/npc_market.tscn")
+const MARKET_DEMO_SCENE := preload("res://tests/market_demo/market_demo.tscn")
 
 var failures := 0
 var checks := 0
@@ -33,6 +35,8 @@ func check(condition: bool, description: String) -> void:
 func run_tests() -> void:
 	test_catalog()
 	test_default_layout()
+	test_random_seed_zero_and_fixed_layout()
+	test_scene_random_seed_zero()
 	test_two_slot_items()
 	test_restock()
 	test_degenerate_configs()
@@ -67,7 +71,52 @@ func test_default_layout() -> void:
 		check(zone != null and zone.shelf_data != null, "每个板块都要配置货架规格")
 	check(plan.floor_rect.has_area(), "地板矩形要有效")
 	var generator := make_generator(plan, 1234, 40)
-	check(generator.shelves.size() >= 12, "默认布局至少 12 排货架，实际 %d" % generator.shelves.size())
+	var min_total := 0
+	var max_total := 0
+	for zone in plan.zones:
+		var bounds := zone.shelf_count_range(Generator.MAX_SHELVES_PER_ZONE)
+		min_total += bounds.x
+		max_total += bounds.y
+	check(generator.shelves.size() >= min_total and generator.shelves.size() <= max_total,
+		"默认布局总货架排数应在 %d~%d 之间，实际 %d" % [min_total, max_total, generator.shelves.size()])
+	var by_category := {}
+	for shelf in generator.shelves:
+		by_category[shelf.data.category] = int(by_category.get(shelf.data.category, 0)) + 1
+		var body := shelf.body_rect()
+		for rect in [plan.entrance_rect, plan.checkout_rect, plan.promo_rect]:
+			if rect.has_area():
+				check(not body.intersects(rect.grow(Generator.FLOOR_MARGIN * 0.5)),
+					"货架不能落入入口/收银/促销禁区 %s" % rect)
+	for zone in plan.zones:
+		var bounds := zone.shelf_count_range(Generator.MAX_SHELVES_PER_ZONE)
+		var cat_count := int(by_category.get(zone.shelf_data.category, 0))
+		check(cat_count >= bounds.x and cat_count <= bounds.y,
+			"板块 %s 货架排数应在 %d~%d 之间，实际 %d" % [
+				Catalog.label_of(zone.shelf_data.category), bounds.x, bounds.y, cat_count])
+		for reserved in zone.reserved_rects:
+			for shelf in generator.shelves:
+				if shelf.data.category == zone.shelf_data.category:
+					check(not shelf.body_rect().intersects(reserved.grow(Generator.FLOOR_MARGIN * 0.5)),
+						"货架不能压到板块预留区 %s" % reserved)
+	for i in generator.shelves.size():
+		var a := generator.shelves[i]
+		for j in range(i + 1, generator.shelves.size()):
+			var b := generator.shelves[j]
+			if a.data.category == b.data.category:
+				check(not a.body_rect().intersects(b.body_rect().grow(ZonePlan.SAFE_AISLE - 0.5)),
+					"同区相邻货架间距必须不少于安全过道宽 %.0fpx" % ZonePlan.SAFE_AISLE)
+	for shelf in generator.shelves:
+		var art := shelf.get_node_or_null("Art")
+		check(art != null and art.get_child_count() == shelf.data.slot_count,
+			"货架 Art 子节点应与槽位数 %d 一致" % shelf.data.slot_count)
+		var slot_map := {}
+		for slot in generator.slots:
+			if slot.shelf == shelf and is_instance_valid(slot.item):
+				slot_map[slot.item] = slot.index
+		for item in slot_map:
+			var expected_center := shelf.to_global(shelf.slot_center(slot_map[item]))
+			check(item.icon != null and item.icon.global_position.distance_to(expected_center) <= 0.5,
+				"商品 %s 图标应居中在槽位中心" % item.data.item_name)
 	var goods := items_of(generator)
 	check(goods.size() == 40, "默认布局应生成 40 件商品（全局总数），实际 %d" % goods.size())
 	var categories := {}
@@ -93,6 +142,49 @@ func test_default_layout() -> void:
 		"同一种子要复现同一批货架和货物")
 	check(signature(generator) != signature(make_generator(plan, 4321)),
 		"不同种子应生成不同结果")
+
+
+func test_random_seed_zero_and_fixed_layout() -> void:
+	var plan: MarketLayout = load(LAYOUT_PATH)
+	if not plan:
+		return
+	var generator := make_generator(plan, 0, 40)
+	var seen := {}
+	for _run in 6:
+		generator.generate(0)
+		seen[shelf_signature(generator)] = true
+	check(seen.size() >= 2, "random_seed 为 0 时每次应随机生成不同货架排布，6 次仅见 %d 种" % seen.size())
+
+	var fixed_a := make_generator(plan, 1234, 40, false)
+	var fixed_b := make_generator(plan, 4321, 40, false)
+	check(fixed_a.shelves.size() == 20 and fixed_b.shelves.size() == 20,
+		"关闭 randomize_layout 后应退回基准 20 排货架")
+	check(shelf_signature(fixed_a) == shelf_signature(fixed_b),
+		"关闭 randomize_layout 后不同种子也应保持 ZonePlan 固定排布")
+
+
+func test_scene_random_seed_zero() -> void:
+	var seen_npc := {}
+	for _i in 4:
+		var scene := NPC_MARKET_SCENE.instantiate()
+		root.add_child(scene)
+		var gen := scene.get_node("ShelfGenerator") as ShelfGenerator
+		check(gen != null and gen.random_seed == 0, "npc_market.tscn 的 ShelfGenerator 默认种子应为 0")
+		if gen:
+			seen_npc[shelf_signature(gen)] = true
+		scene.free()
+	check(seen_npc.size() >= 2, "npc_market.tscn 在 random_seed 为 0 时应随机生成货架排布")
+
+	var seen_demo := {}
+	for _i in 4:
+		var demo := MARKET_DEMO_SCENE.instantiate()
+		root.add_child(demo)
+		var gen := demo.get_node("ShelfGenerator") as ShelfGenerator
+		check(gen != null and gen.random_seed == 0, "market_demo.tscn 的 ShelfGenerator 默认种子应为 0")
+		if gen:
+			seen_demo[shelf_signature(gen)] = true
+		demo.free()
+	check(seen_demo.size() >= 2, "market_demo.tscn 在 random_seed 为 0 时应随机生成货架排布")
 
 
 func test_two_slot_items() -> void:
@@ -302,10 +394,23 @@ func throw_at_shelf(is_low: bool) -> float:
 	return result
 
 
+func shelf_signature(generator: Generator) -> String:
+	var parts := PackedStringArray()
+	for shelf in generator.shelves:
+		parts.append("%d:%d:%d" % [
+			roundi(shelf.global_position.x),
+			roundi(shelf.global_position.y),
+			posmod(roundi(rad_to_deg(shelf.rotation)), 360)])
+	return ",".join(parts)
+
+
 func signature(generator: Generator) -> String:
 	var parts := PackedStringArray()
 	for shelf in generator.shelves:
-		parts.append("%d:%d" % [roundi(shelf.global_position.x), roundi(shelf.global_position.y)])
+		parts.append("%d:%d:%d" % [
+			roundi(shelf.global_position.x),
+			roundi(shelf.global_position.y),
+			posmod(roundi(rad_to_deg(shelf.rotation)), 360)])
 	for item in items_of(generator):
 		parts.append("%s@%d,%d" % [
 			item.data.item_name, roundi(item.global_position.x), roundi(item.global_position.y)])
@@ -355,12 +460,13 @@ func make_layout(zones: Array[ZonePlan]) -> MarketLayout:
 	return plan
 
 
-func make_generator(plan: MarketLayout, seed_value: int, total := 60) -> Generator:
+func make_generator(plan: MarketLayout, seed_value: int, total := 60, randomize_shelves := true) -> Generator:
 	var world := Node2D.new()
 	root.add_child(world)
 	worlds.append(world)
 	var generator: Generator = Generator.new()
 	generator.generate_on_ready = false
+	generator.randomize_layout = randomize_shelves
 	generator.layout = plan
 	generator.catalog_path = CSV
 	generator.total_goods = total

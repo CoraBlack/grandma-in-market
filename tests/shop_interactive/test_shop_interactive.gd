@@ -366,17 +366,20 @@ func test_grid_repacking() -> void:
 	var square: ItemData = apple.duplicate()
 	square.length = 2
 	square.width = 2
-	# Test configurable 3x3 grid_size repacking alongside default 2x2.
+	square.price = apple.price * 2.0
+	square.weight = apple.weight * 4.0
+	# Test configurable 3x3 grid_size repacking alongside default 2x2 and automatic throw modes.
 	cart.grid_size = Vector2i(3, 3)
 	for i in 5:
 		cart.try_pick_up(cart.spawn_item(apple, here))
-	cart.cycle_selection(-1)
-	var selected := cart.selected_index
 	var before := cart.item_rects.duplicate()
 	check(cart.can_fit(square) and cart.item_rects == before, "Preview a repack without moving existing goods")
 	check(cart.try_pick_up(cart.spawn_item(square, here)) and cart.used_slots() == 9
-		and cart.item_rects[5] == Rect2i(0, 0, 2, 2) and cart.selected_index == selected,
-		"Repack five singles around a square and preserve the selected copy")
+		and cart.item_rects[5] == Rect2i(0, 0, 2, 2) and cart.selected_index == 4,
+		"Repack five singles around a square and auto-select the tail cheapest item")
+	cart.toggle_throw_mode()
+	check(cart.selected_index == 5, "Switching to heaviest mode auto-selects the heavier 2x2 square")
+	cart.toggle_throw_mode()
 	cart.spill_all()
 	cart.grid_size = Vector2i(2, 2)
 	cart.try_pick_up(cart.spawn_item(square, here))
@@ -481,8 +484,10 @@ func run_tests() -> void:
 	tap(rice.global_position)
 	check(interaction.held_items == [light, heavy], "Each clicked item must enter inventory exactly once")
 	var bar: Control = player.get_node("Hud/InventoryBar")
-	check(bar.is_visible_in_tree() and bar.get_child_count() == 2 and (bar.get_child(1) as Button).button_pressed,
-		"The player brings its inventory HUD and highlights the latest pickup in the shop scene")
+	check(bar.is_visible_in_tree() and bar.get_child_count() == 2 and (bar.get_child(0) as Button).button_pressed,
+		"The player brings its inventory HUD and highlights the cheapest pickup in default mode")
+	interaction.toggle_throw_mode()
+	check((bar.get_child(1) as Button).button_pressed, "Heaviest mode highlights the heavy pickup")
 	check(player.linear_velocity.is_zero_approx(), "A pickup tap does not launch")
 	await process_frame
 	await process_frame

@@ -3,7 +3,8 @@ extends Node2D
 ## 角色身后的链式购物车车厢组件。玩家与 NPC 共用：负责尾接、断连与整条车链的约束求解。
 
 signal sub_carts_changed
-signal train_cargo_changed
+signal sub_carts_detached(disconnect_position: Vector2)
+signal cart_selection_changed
 
 const Sound := preload("res://scripts/characters/character_audio.gd")
 const CHAIN_CONSTRAINT_ITERATIONS := 6
@@ -18,6 +19,47 @@ const CHAIN_CONSTRAINT_ITERATIONS := 6
 @export var character: MarketCharacter
 
 var sub_carts: Array[MarketCart] = []
+## 当前选中的车厢序号：0 表示主车，1..sub_carts.size() 表示对应副车厢。
+var selected_cart_index := 0
+
+
+func cart_count() -> int:
+	return 1 + sub_carts.size()
+
+
+func select_cart(index: int) -> void:
+	var clamped := clampi(index, 0, sub_carts.size())
+	if clamped != selected_cart_index:
+		selected_cart_index = clamped
+		cart_selection_changed.emit()
+
+
+func cycle_selected_cart(step: int) -> void:
+	if step == 0:
+		return
+	select_cart(selected_cart_index + step)
+
+
+## 切车规则一：保留 cart_index 所在车厢，断开其身后的全部尾续副车厢。
+func cut_behind_index(cart_index: int) -> bool:
+	var start_sub_index := clampi(cart_index, 0, sub_carts.size())
+	if start_sub_index >= sub_carts.size():
+		return false
+	detach_sub_carts_at(start_sub_index)
+	return true
+
+
+## 切车规则一（按当前选中游标）：从当前选中的车厢起保留本身，断开其后所有车厢。
+func cut_selected_cart_trailing() -> bool:
+	return cut_behind_index(selected_cart_index)
+
+
+## 切车规则二：断开全部副车厢，仅保留主车。
+func cut_all_sub_carts() -> bool:
+	if sub_carts.is_empty():
+		return false
+	detach_sub_carts_at(0)
+	return true
 
 
 func can_attach_more_carts() -> bool:
@@ -36,7 +78,7 @@ func train_weight() -> float:
 	var total := 0.0
 	for sub_cart in sub_carts:
 		if is_instance_valid(sub_cart):
-			total += sub_cart.empty_cart_weight * trailer_weight_factor + sub_cart.cargo_weight()
+			total += sub_cart.empty_cart_weight * trailer_weight_factor
 	return total
 
 
@@ -46,34 +88,6 @@ func attached_drag_force() -> float:
 		if is_instance_valid(sub_cart):
 			total += sub_cart.mass * sub_cart.attached_deceleration
 	return total
-
-
-func train_cargo_weight() -> float:
-	var total := 0.0
-	for sub_cart in sub_carts:
-		if is_instance_valid(sub_cart):
-			total += sub_cart.cargo_weight()
-	return total
-
-
-func train_used_slots() -> int:
-	var total := 0
-	for sub_cart in sub_carts:
-		if is_instance_valid(sub_cart):
-			total += sub_cart.used_slots()
-	return total
-
-
-func train_savings_cents() -> int:
-	var total := 0
-	for sub_cart in sub_carts:
-		if is_instance_valid(sub_cart):
-			total += sub_cart.savings_cents()
-	return total
-
-
-func _on_sub_cart_cargo_changed() -> void:
-	train_cargo_changed.emit()
 
 
 func _interaction_origin() -> Vector2:
@@ -113,8 +127,6 @@ func try_attach_cart(candidate: MarketCart) -> bool:
 	var lead: RigidBody2D = character if sub_carts.is_empty() else sub_carts[-1]
 	if not candidate.broken_off.is_connected(detach_sub_carts_from):
 		candidate.broken_off.connect(detach_sub_carts_from)
-	if not candidate.cargo_changed.is_connected(_on_sub_cart_cargo_changed):
-		candidate.cargo_changed.connect(_on_sub_cart_cargo_changed)
 	sub_carts.append(candidate)
 	candidate.attach_to(lead, character)
 	character.cart.sfx.play(Sound.Cue.PICKUP)
@@ -158,16 +170,23 @@ func detach_sub_carts_from(from_cart: MarketCart) -> void:
 func detach_sub_carts_at(start_index: int) -> void:
 	if start_index < 0 or start_index >= sub_carts.size():
 		return
+	var anchor := sub_carts[start_index]
+	var disconnect_pos := anchor.global_position if is_instance_valid(anchor) else character.global_position
 	for index in range(sub_carts.size() - 1, start_index - 1, -1):
 		var detached: MarketCart = sub_carts.pop_at(index)
 		if is_instance_valid(detached):
 			if detached.broken_off.is_connected(detach_sub_carts_from):
 				detached.broken_off.disconnect(detach_sub_carts_from)
-			if detached.cargo_changed.is_connected(_on_sub_cart_cargo_changed):
-				detached.cargo_changed.disconnect(_on_sub_cart_cargo_changed)
 			detached.detach()
+	var selection_updated := false
+	if selected_cart_index > sub_carts.size():
+		selected_cart_index = sub_carts.size()
+		selection_updated = true
 	character.cart.sfx.play(Sound.Cue.DROP)
+	sub_carts_detached.emit(disconnect_pos)
 	sub_carts_changed.emit()
+	if selection_updated:
+		cart_selection_changed.emit()
 
 
 func _physics_process(delta: float) -> void:
@@ -263,7 +282,5 @@ func _exit_tree() -> void:
 		if is_instance_valid(sub_cart):
 			if sub_cart.broken_off.is_connected(detach_sub_carts_from):
 				sub_cart.broken_off.disconnect(detach_sub_carts_from)
-			if sub_cart.cargo_changed.is_connected(_on_sub_cart_cargo_changed):
-				sub_cart.cargo_changed.disconnect(_on_sub_cart_cargo_changed)
 			sub_cart.detach()
 	sub_carts.clear()

@@ -4,7 +4,6 @@ extends RigidBody2D
 ## 可尾接在玩家身后的物理购物车车厢，通过 Line2D 施加双向弹簧阻尼牵引力。
 
 signal broken_off(cart: MarketCart)
-signal cargo_changed
 
 const GROUP_NAME := &"market_carts"
 const OBSTACLE_MASK := 1
@@ -17,8 +16,6 @@ const REEL_IN_TIMEOUT := 2.5
 const REFERENCE_CRUISE_SPEED := 301.0
 const CLICK_BOUNDS := Rect2(-14.0, -10.0, 28.0, 21.0)
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
-const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
-const Grid := preload("res://scripts/characters/shop_interaction/cart_grid.gd")
 
 @export_group("车厢属性")
 ## 空车自重（千克），决定车厢的刚体物理质量、牵引惯性与碰撞动量。
@@ -27,13 +24,8 @@ const Grid := preload("res://scripts/characters/shop_interaction/cart_grid.gd")
 		empty_cart_weight = maxf(0.1, value)
 		if is_node_ready() and not Engine.is_editor_hint():
 			_sync_mass()
-## 单节子车厢的存储网格行列尺寸（默认 2×2 = 4 格，可配置）。
-@export var grid_size := Vector2i(2, 2):
-	set(value):
-		grid_size = Vector2i(maxi(1, value.x), maxi(1, value.y))
-## 兼容读取当前车厢提供的额外容量格数（等于 grid_size.x × grid_size.y）。
-var extra_capacity: int:
-	get: return grid_size.x * grid_size.y
+## 单节子车厢挂接后为主车队提供的额外存储格数（默认 4 格，可配置）。
+@export_range(1, 16, 1) var extra_capacity := 4
 ## 单节车厢附加的减速权重系数（备用微调参数；实际减速统一按车链总重 M_total 计算）。
 @export_range(0.0, 1.0, 0.01) var slowdown_ratio := 0.1
 ## 每秒自然滑行减少的速度，控制散落状态下的滑行停止距离。
@@ -115,9 +107,6 @@ var extra_capacity: int:
 var front_vehicle: RigidBody2D
 var owner_character: MarketCharacter
 var travel_heading := Vector2.LEFT
-## 绑定在该车厢内的商品列表与网格占位矩形；断链后不散落地面，随车保留。
-var held_items: Array[ItemData] = []
-var item_rects: Array[Rect2i] = []
 
 var _current_max_length := 36.0
 var _reeling_in := false
@@ -159,100 +148,12 @@ func _sync_mass() -> void:
 	mass = maxf(0.1, cart_weight())
 
 
-func cargo_weight() -> float:
-	var total := 0.0
-	for data in held_items:
-		total += data.weight
-	return total
-
-
 func cart_weight() -> float:
-	return empty_cart_weight + cargo_weight()
+	return empty_cart_weight
 
 
 func slot_limit() -> int:
-	return grid_size.x * grid_size.y
-
-
-func used_slots() -> int:
-	var total := 0
-	for data in held_items:
-		total += data.slots
-	return total
-
-
-func savings_cents() -> int:
-	var total := 0
-	for data in held_items:
-		total += data.savings_cents()
-	return total
-
-
-## 收银结算：清空车厢商品（不生成地面商品），保留车体与挂接状态。
-func clear_cargo() -> void:
-	if held_items.is_empty() and item_rects.is_empty():
-		return
-	held_items.clear()
-	item_rects.clear()
-	if is_node_ready() and not Engine.is_editor_hint():
-		_sync_mass()
-	cargo_changed.emit()
-
-
-func can_fit(data: ItemData) -> bool:
-	return not Grid.with_item(held_items, item_rects, data, grid_size).is_empty()
-
-
-func try_add_item(data: ItemData) -> bool:
-	var layout := Grid.with_item(held_items, item_rects, data, grid_size)
-	if layout.is_empty():
-		return false
-	held_items.append(data)
-	item_rects = layout
-	if is_node_ready() and not Engine.is_editor_hint():
-		_sync_mass()
-	cargo_changed.emit()
-	return true
-
-
-func row_order() -> Array:
-	var order := range(item_rects.size())
-	order.sort_custom(func(a: int, b: int) -> bool:
-		var first := item_rects[a].position
-		var second := item_rects[b].position
-		return first.x < second.x if first.y == second.y else first.y < second.y)
-	return order
-
-
-func apply_offer(data: ItemData, offer: Grid.Offer) -> Array[ItemData]:
-	var removed: Array[ItemData] = []
-	for i in range(offer.removed.size() - 1, -1, -1):
-		removed.append(held_items.pop_at(offer.removed[i]))
-		item_rects.remove_at(offer.removed[i])
-	held_items.append(data)
-	item_rects = offer.layout
-	if is_node_ready() and not Engine.is_editor_hint():
-		_sync_mass()
-	cargo_changed.emit()
-	return removed
-
-
-func pop_item_at(index: int) -> ItemData:
-	var data: ItemData = held_items.pop_at(index)
-	item_rects.remove_at(index)
-	if is_node_ready() and not Engine.is_editor_hint():
-		_sync_mass()
-	cargo_changed.emit()
-	return data
-
-
-func set_cargo_state(new_items: Array[ItemData], new_rects: Array[Rect2i], emit_signal := true) -> void:
-	held_items = new_items.duplicate()
-	item_rects = new_rects.duplicate()
-	if is_node_ready() and not Engine.is_editor_hint():
-		_sync_mass()
-	if emit_signal:
-		cargo_changed.emit()
+	return extra_capacity
 
 
 func _sync_link_style() -> void:

@@ -58,9 +58,15 @@ extends Resource
 ## 冲刺撞断对手副车的倾向权重，0 表示不主动切对方副车。
 @export_range(0.0, 1.0, 0.05) var trailer_cut_bias := 0.6
 
+@export_group("运货与避险")
+## 运货节奏倾向：0 偏好少量多次尽早到收费处落袋；1 偏好凑齐多车高满载率冲击单趟最大收益。
+@export_range(0.0, 1.0, 0.05) var trip_greed := 0.5
+## 局末倒计时冲刺收银时预留的安全时间余量（秒）。偏保守/求稳会留更长缓冲提前返程。
+@export_range(0.5, 10.0, 0.25, "or_greater", "suffix:s") var checkout_safety_margin := 3.0
+
 
 func cart_greed_index() -> float:
-	return clampf(0.55 * value_bias + 0.45 * (1.0 - guard_bias) + 0.15 * maxf(0.0, crowd_bias), 0.0, 1.0)
+	return clampf(0.4 * trip_greed + 0.35 * value_bias + 0.25 * (1.0 - guard_bias) + 0.1 * maxf(0.0, crowd_bias), 0.0, 1.0)
 
 
 func effective_max_sub_carts(limit: int) -> int:
@@ -76,3 +82,11 @@ func effective_max_sub_carts(limit: int) -> int:
 
 func effective_cart_greed() -> float:
 	return cart_greed * lerpf(0.55, 1.45, cart_greed_index())
+
+
+func is_aggressive_raider() -> bool:
+	return aggression > guard_bias + 0.05
+
+
+func is_prudent_survivor() -> bool:
+	return guard_bias >= aggression + 0.15

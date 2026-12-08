@@ -23,14 +23,16 @@ func check(ok: bool, description: String) -> void:
 		push_error(description)
 
 
-func make_arena(seed_value: int, field_size := Vector2i(1112, 542), count := 20, authored_obstacles := true) -> Arena:
+func make_arena(seed_value: int, field_size := Vector2i(3840, 2048), count := 0, with_shelves := true) -> Arena:
 	var arena: Arena = ARENA.instantiate()
+	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
+	if gen and not with_shelves:
+		gen.generate_on_ready = false
 	arena.random_seed = seed_value
 	arena.arena_size = field_size
+	if field_size != Vector2i(3840, 2048):
+		arena.spawn_rect = Rect2()
 	arena.product_count = count
-	if not authored_obstacles:
-		for block in arena.obstacles.get_children():
-			block.free()
 	root.add_child(arena)
 	return arena
 
@@ -42,16 +44,11 @@ func spawn_signature(arena: Arena) -> Array:
 	return layout
 
 
-func round_is_consistent(arena: Arena) -> bool:
+func round_is_consistent(arena: Arena, expected_goods := -1) -> bool:
 	var total := 0
 	for item: Item in arena.items.get_children():
 		if not item.is_queued_for_deletion():
 			total += 1
-	if arena.carts:
-		for child in arena.carts.get_children():
-			var free_cart := child as MarketCart
-			if free_cart and not free_cart.is_queued_for_deletion() and not free_cart.is_attached():
-				total += free_cart.held_items.size()
 	for npc in arena.contestants:
 		if not arena.floor_rect.has_point(npc.global_position):
 			return false
@@ -61,12 +58,13 @@ func round_is_consistent(arena: Arena) -> bool:
 		var slots := 0
 		if npc.cart.item_rects.size() != npc.cart.held_items.size():
 			return false
-		total += npc.cart.held_items.size()
+		total += npc.cart.held_items.size() + npc.settled_item_count
+		var grid_bounds := Rect2i(Vector2i.ZERO, npc.cart.active_grid_size())
 		for index in npc.cart.held_items.size():
 			var product := npc.cart.held_items[index]
 			var rect := npc.cart.item_rects[index]
 			var size := Vector2i(product.length, product.width)
-			if not Rect2i(Vector2i.ZERO, npc.cart.grid_size).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
+			if not grid_bounds.encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
 				return false
 			for prior in index:
 				if rect.intersects(npc.cart.item_rects[prior]):
@@ -77,122 +75,26 @@ func round_is_consistent(arena: Arena) -> bool:
 			slots += product.slots
 		if npc.cart_train:
 			for sub_cart in npc.cart_train.sub_carts:
-				if not is_instance_valid(sub_cart) or sub_cart.item_rects.size() != sub_cart.held_items.size():
+				if not is_instance_valid(sub_cart):
 					return false
-				total += sub_cart.held_items.size()
 				total_weight += sub_cart.empty_cart_weight * npc.cart_train.trailer_weight_factor
-				for index in sub_cart.held_items.size():
-					var product := sub_cart.held_items[index]
-					var rect := sub_cart.item_rects[index]
-					var size := Vector2i(product.length, product.width)
-					if not Rect2i(Vector2i.ZERO, sub_cart.grid_size).encloses(rect) or (rect.size != size and rect.size != Vector2i(size.y, size.x)):
-						return false
-					for prior in index:
-						if rect.intersects(sub_cart.item_rects[prior]):
-							return false
-					counts[product.item_name] = counts.get(product.item_name, 0) + 1
-					total_weight += product.weight
-					slots += product.slots
 		for item_name in counts:
 			if not ("%s×%d" % [item_name, counts[item_name]]) in npc.caption.text:
 				return false
 		if not is_equal_approx(own_weight, npc.mass) or slots > npc.cart.slot_limit or not ("%d/%d格 · 总重 %.2f kg" % [slots, npc.cart.slot_limit, total_weight]) in npc.caption.text:
 			return false
-	return total == arena.product_count
-
-
-func check_item_spacing(arena: Arena) -> void:
-	var occupied: Array[Rect2] = []
-	for item: Item in arena.items.get_children():
-		var collider := item.collision_shape
-		var bounds := collider.global_transform * collider.shape.get_rect()
-		check(arena.spawn_area().encloses(bounds), "Keep the actual product collider inside the scatter area")
-		for other in occupied:
-			# Allow for rounding when two colliders are exactly two pixels apart.
-			check(not bounds.grow(2.0 - 0.0001).intersects(other), "Leave two pixels between product colliders")
-		occupied.append(bounds)
-
-
-func check_full_scatter_grid(collider_size: Vector2) -> void:
-	var arena := make_arena(23, Vector2i(224, 128), 0)
-	var area := arena.spawn_area()
-	var columns := floori(area.size.x / (collider_size.x + 2.0))
-	var rows := floori(area.size.y / (collider_size.y + 2.0))
-	arena.product_count = columns * rows
-	var issue := arena.setup_error()
-	check(issue.is_empty(), "Accept a field filled exactly to capacity")
-	if issue.is_empty():
-		arena.scatter_products()
-		check(arena.items.get_child_count() == columns * rows, "Fill every available cell")
-		check_item_spacing(arena)
-	arena.product_count += 1
-	check(not arena.setup_error().is_empty(), "Reject one product beyond capacity")
-	arena.free()
-
-
-func test_obstacles() -> void:
-	var arena := make_arena(23, Vector2i(1920, 1080), 0)
-	arena.set_physics_process(false)
-	check(arena.obstacle_bounds.size() == arena.obstacles.get_child_count(), "Enable the authored static blocks on the full field")
-	var block: StaticBody2D = arena.obstacles.get_child(0)
-	var collider: CollisionShape2D = block.get_node("CollisionShape2D")
-	var blocked := collider.global_transform * collider.shape.get_rect()
-	var sprite: Sprite2D = block.get_node("Sprite2D")
-	check(blocked.size == Vector2(64, 64) and (sprite.global_transform * sprite.get_rect()) == blocked,
-		"The 64-pixel icon matches the obstacle collider")
-	var center := block.global_position
-	var cart := arena.contestants[0]
-	cart.active = true
-	cart.set_physics_process(false)
-	cart.position = center + Vector2.LEFT * 80
-	var item := cart.cart.spawn_item(arena.products[0], center + Vector2.RIGHT * 80)
-	await physics_frame
-	await physics_frame
-	cart.linear_velocity = Vector2.RIGHT * 400
-	item.linear_velocity = Vector2.LEFT * 500
-	for tick in 25:
-		await physics_frame
-	var cart_shape: CollisionShape2D = cart.get_node("CollisionShape2D")
-	var cart_bounds := cart_shape.global_transform * cart_shape.shape.get_rect()
-	check(block.global_position == center and absf(blocked.position.x - cart_bounds.end.x) < 2.0,
-		"The moving cart stops at the left face without displacing the static block")
-	var item_bounds := item.collision_shape.global_transform * item.collision_shape.shape.get_rect()
-	check(absf(item_bounds.position.x - blocked.end.x) < 2.0, "A ground product stops at the opposite face")
-	arena.free()
-
-	arena = ARENA.instantiate()
-	arena.arena_size = Vector2i(320, 256)
-	arena.product_count = 58
-	arena.random_seed = 23
-	block = arena.obstacles.get_child(0)
-	block.position = Vector2(110, 180)
-	arena.obstacles.get_child(1).position = Vector2(210, 300) # Partly inside the entrance strip.
-	arena.obstacles.get_child(2).position = Vector2(326, 180) # Partly outside the right wall.
-	root.add_child(arena)
-	check(block.visible and not block.get_node("CollisionShape2D").disabled, "Keep a repositioned block active inside the resized arena")
-	for i in range(1, arena.obstacles.get_child_count()):
-		var inactive: StaticBody2D = arena.obstacles.get_child(i)
-		check(not inactive.visible and inactive.get_node("CollisionShape2D").disabled, "Hide and disable blocks crossing the entrance or a wall")
-	collider = block.get_node("CollisionShape2D")
-	blocked = collider.global_transform * collider.shape.get_rect()
-	check(arena.items.get_child_count() == arena.product_count, "Scatter all requested goods around the block")
-	for product: Item in arena.items.get_children():
-		var footprint := product.collision_shape.global_transform * product.collision_shape.shape.get_rect()
-		check(not footprint.intersects(blocked), "Keep the whole product collider outside the moved block")
-	var grid := arena.scatter_grid_limits()
-	arena.product_count = grid.x * grid.y
-	check(not arena.setup_error().is_empty(), "Occupied cells reduce the field's reported capacity")
-	arena.free()
+	var expected := arena.product_count if expected_goods < 0 else expected_goods
+	return total == expected
 
 
 func test_pickup_behind_obstacle() -> void:
-	var arena := make_arena(23, Vector2i(1920, 1080), 0)
+	var arena := make_arena(23, Vector2i(3840, 2048), 0, false)
 	arena.set_physics_process(false)
 	var npc := arena.contestants[0]
-	var block: StaticBody2D = arena.obstacles.get_child(0)
+	var counter: StaticBody2D = arena.get_node("Map/Fixtures/StaticBody2D")
 	npc.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
-	npc.position = block.position + Vector2.LEFT * 150
-	npc.cart.spawn_item(arena.products[0], block.position + Vector2.RIGHT * 150)
+	npc.position = counter.global_position + Vector2.LEFT * 120
+	npc.cart.spawn_item(arena.products[0], counter.global_position + Vector2.RIGHT * 120)
 	await physics_frame
 	await physics_frame
 	npc.active = true
@@ -200,45 +102,36 @@ func test_pickup_behind_obstacle() -> void:
 		await physics_frame
 		if not npc.cart.held_items.is_empty():
 			break
-	check(npc.cart.held_items == [arena.products[0]], "Drive around the block and collect the apple within five seconds")
+	check(npc.cart.held_items == [arena.products[0]], "Drive around the checkout counter and collect the apple within five seconds")
 	arena.free()
 
 
 func test_arena_configuration() -> void:
-	var arena := make_arena(23, Vector2i(820, 400), 87)
-	var floor_rect := Rect2(Arena.FLOOR_ORIGIN, Vector2(820, 400))
-	check(arena.floor_rect == floor_rect, "Apply the configured play area in pixels")
-	check(arena.perimeter.polygon == PackedVector2Array([Vector2(20, 84), Vector2(840, 84),
-		Vector2(840, 484), Vector2(20, 484)]), "Resize all four collision walls")
-	check(arena.visible_field().encloses(floor_rect), "Fit the full resized field inside the camera")
+	var arena := make_arena(23)
+	var floor_rect := Rect2(Vector2.ZERO, Vector2(3840, 2048))
+	check(arena.floor_rect == floor_rect, "Apply the full 3840x2048 supermarket play area")
+	check(arena.perimeter.polygon == PackedVector2Array([Vector2.ZERO, Vector2(3840, 0),
+		Vector2(3840, 2048), Vector2(0, 2048)]), "Align perimeter walls with the supermarket map")
+	check(arena.get_node_or_null("Map") != null, "Mount MarketMap as a child node")
+	var gen := arena.get_node("ShelfGenerator") as ShelfGenerator
+	var shelf_count := arena.get_node("Shelves").get_child_count()
+	check(shelf_count >= 12 and shelf_count <= 28 and gen.goods_count() > 0 and arena.items.get_child_count() == gen.goods_count(),
+		"Populate supermarket shelves and initial shelf stock")
+	check(arena.navigation_sources.has(arena.get_node("Map/Fixtures")) and arena.navigation_sources.has(arena.get_node("Shelves")),
+		"Register checkout fixtures and generated shelves as navigation obstacles")
+	check(arena.visible_field().encloses(floor_rect), "Fit the full supermarket map inside the overhead camera")
 	for npc in arena.contestants:
-		check(npc.cart.ground_bounds == floor_rect.grow(-16) and floor_rect.has_point(npc.position)
-			and npc.position.y > arena.spawn_area().end.y, "Use the resized entrance and patrol bounds")
+		check(npc.cart.ground_bounds == floor_rect.grow(-16) and arena.spawn_rect.has_point(npc.position),
+			"Place all NPCs inside the east entrance spawn_rect")
 		var caption_rect := npc.caption.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, npc.caption.size)
 		var sprite_rect := npc.icon.get_global_transform_with_canvas() * npc.icon.get_rect()
 		check(caption_rect.size.is_equal_approx(npc.caption.size) and not caption_rect.intersects(sprite_rect),
 			"The overhead camera keeps inventory captions legible and clear of each shopper")
-	check(arena.items.get_child_count() == 87, "Scatter the requested count above the original 60-cell grid")
-	check_item_spacing(arena)
 	var layout := spawn_signature(arena)
 	arena.free()
-	arena = make_arena(23, Vector2i(820, 400), 87)
-	check(spawn_signature(arena) == layout, "Reproduce resized layouts with the same seed and settings")
+	arena = make_arena(23)
+	check(spawn_signature(arena) == layout, "Reproduce supermarket layouts with the same seed")
 	arena.free()
-	arena = make_arena(23, Vector2i(1800, 900), 0)
-	check(arena.items.get_child_count() == 0 and arena.contestants.size() == 7
-		and arena.is_physics_processing(), "Start an empty field with all seven shoppers")
-	check(arena.visible_field().encloses(arena.floor_rect), "Fit a field larger than the viewport")
-	arena.free()
-	var sample: Item = Character.Interaction.ITEM_SCENE.instantiate()
-	var shape := sample.collision_shape.shape as RectangleShape2D
-	var original_size := shape.size
-	check_full_scatter_grid(original_size)
-	# Vary the scene's shared shape in memory for one synchronous fixture.
-	shape.size = Vector2(38, 10)
-	check_full_scatter_grid(shape.size)
-	shape.size = original_size
-	sample.free()
 
 
 func give(npc: Character, product: Data) -> bool:
@@ -1005,7 +898,7 @@ func test_third_party_choice() -> void:
 
 # 在开阔处贴近两秒，期间正常推进物理时钟，但让各车先观察再决定。
 func test_standoff(use_player: bool, throw_only: bool, expensive: bool = false) -> void:
-	var arena := make_arena(43, Vector2i(1112, 542), 0)
+	var arena := make_arena(43, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
 	var attacker := arena.contestants[0]
 	var rival: Character = arena.contestants[1]
@@ -1270,7 +1163,6 @@ func test_random_item_spill(weight: float, minimum: int, maximum: int) -> void:
 			give(victim, product)
 		for item in arena.items.get_children():
 			item.free()
-		victim.cart.cycle_selection(1 - victim.cart.selected_index)
 		var rng_state := victim.cart.spill_rng.state
 		check(Npc.Loot.net_gain(shopper.cart, victim.cart, true, 1.0) == 0.5 * (minimum + maximum) * cargo[0].savings_cents() - ammo.savings_cents() and victim.cart.spill_rng.state == rng_state,
 			"Estimate the average haul without rolling the victim's drops")
@@ -1285,8 +1177,8 @@ func test_random_item_spill(weight: float, minimum: int, maximum: int) -> void:
 			dropped_products[item.data] = true
 			item.free()
 		check(victim.cart.held_items == survivors, "Preserve the order of surviving cargo")
-		if cargo[1] in survivors:
-			check(victim.cart.selected_index == survivors.find(cargo[1]), "Keep a surviving selection on the same product")
+		check(victim.cart.selected_index == victim.cart.next_use_index(),
+			"Keep auto-mode next_use_index synchronized with surviving cargo")
 	check(counts.size() == 3 and dropped_products.size() == cargo.size(),
 		"Different seeds produce every allowed count and can scatter any pickup, including the oldest")
 	arena.free()
@@ -1535,7 +1427,7 @@ func test_raid_opportunities() -> void:
 
 
 func test_patrol() -> void:
-	var arena := make_arena(7, Vector2i(1112, 542), 0)
+	var arena := make_arena(7, Vector2i(1112, 542), 0, false)
 	arena.set_physics_process(false)
 	var shoppers := arena.contestants
 	# Use one-cell goods so all 20 fit, independently of the live product pool.
@@ -1572,7 +1464,6 @@ func test_patrol() -> void:
 
 func run_tests() -> void:
 	test_arena_configuration()
-	await test_obstacles()
 	await test_pickup_behind_obstacle()
 	for seat in Arena.SHOPPERS:
 		test_upgrade_cart(seat)
@@ -1621,8 +1512,11 @@ func run_tests() -> void:
 	await process_frame
 	await test_patrol()
 	var arena := make_arena(851)
+	var gen := arena.get_node("ShelfGenerator") as ShelfGenerator
+	var expected_goods := arena.items.get_child_count()
 	check(layout == spawn_signature(arena), "Same seed must reproduce all item types and positions")
-	check(arena.contestants.size() == 7 and arena.items.get_child_count() == 20, "Spawn seven shoppers and twenty products")
+	check(arena.contestants.size() == 7 and expected_goods == gen.goods_count() and expected_goods > 0,
+		"Spawn seven shoppers and initial shelf stock")
 	var entry: Array[Vector2] = []
 	for npc in arena.contestants:
 		entry.append(npc.position)
@@ -1646,7 +1540,7 @@ func run_tests() -> void:
 	var longest_still := 0
 	for tick in 3602:
 		await physics_frame
-		consistent = consistent and round_is_consistent(arena)
+		consistent = consistent and round_is_consistent(arena, expected_goods)
 		for npc in arena.contestants:
 			seen[npc.action] = true
 		if tick >= 1800 and tick % 60 == 0:
