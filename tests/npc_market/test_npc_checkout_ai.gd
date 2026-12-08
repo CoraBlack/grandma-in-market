@@ -152,7 +152,8 @@ func test_deadline_rush_and_scarce_checkout() -> void:
 	bait.discount_percent = 50
 	npc.cart.spawn_item(bait, Vector2(1920, 1280))
 	var info := npc._checkout_travel_info()
-	npc.round_time_left = float(info.eta) + npc.preference.checkout_safety_margin * 0.5
+	npc.preference.time_estimate_error = 0.0
+	npc.round_time_left = float(info.eta) + npc.preference.deadline_margin() * 0.5
 	npc.decide()
 	check(npc.action == Npc.Action.CHECKOUT and npc.checkout_rush,
 		"进入收银安全截止窗口后强切压哨冲收银，不贪恋额外拾取")
@@ -267,6 +268,65 @@ func test_personality_crowd_and_checkout_divergence() -> void:
 	arena.free()
 
 
+func test_countdown_planning() -> void:
+	var arena := _make_empty_arena(61)
+	var cautious := arena.contestants[0]
+	var greedy := arena.contestants[1]
+	cautious.preference = QUIET_PREF.duplicate()
+	greedy.preference = CROWD_PREF.duplicate()
+	for npc in [cautious, greedy]:
+		npc.preference.time_estimate_error = 0.0
+		npc.position = Vector2(2000, 1280)
+		npc.active = true
+		_give_valuable_cargo(npc, 1)
+	for rival in arena.contestants:
+		if rival != cautious and rival != greedy:
+			rival.position = Vector2(400, 400)
+	check(cautious.preference.deadline_margin() > greedy.preference.deadline_margin() + 4.0,
+		"保守性格的收银余量明显大于贪心性格")
+
+	# 1) 同样的剩余时间：保守者已经该压哨回程，贪心者还能再等。
+	var eta := float(cautious._checkout_travel_info().eta)
+	var remaining := eta + greedy.preference.deadline_margin() + 3.0
+	cautious.round_time_left = remaining
+	greedy.round_time_left = remaining
+	cautious.decide()
+	greedy.decide()
+	check(cautious.action == Npc.Action.CHECKOUT and cautious.checkout_rush,
+		"保守性格在贪心性格还能等的时刻已经压哨回程 (action=%d)" % cautious.action)
+	check(not greedy.checkout_rush, "贪心性格在同一时刻还不压哨")
+
+	# 2) 时间充裕时去捡远离收银台的货，来不及回收银台时就不去。
+	var loner := arena.contestants[2]
+	loner.preference = CROWD_PREF.duplicate()
+	loner.preference.time_estimate_error = 0.0
+	loner.position = Vector2(2000, 1280)
+	loner.active = true
+	var far_good := loner.cart.spawn_item(APPLE, Vector2(1400, 1280))
+	loner.round_time_left = 60.0
+	loner.decide()
+	check(loner.action == Npc.Action.PICK and loner.target == far_good, "时间充裕时去捡远处的货 (action=%d)" % loner.action)
+	loner.set_action(Npc.Action.WAIT)
+	loner.round_time_left = 3.0
+	loner.decide()
+	check(loner.action != Npc.Action.PICK, "捡完赶不回收银台时不再去捡 (action=%d)" % loner.action)
+
+	# 3) 估算带误差：偏差在设定范围内，且会随时间重抽。
+	var noisy := arena.contestants[3]
+	noisy.preference = CROWD_PREF.duplicate()
+	noisy.preference.time_estimate_error = 0.3
+	var low := INF
+	var high := -INF
+	for step in 12:
+		noisy.drive_time += Npc.TIME_BIAS_SECONDS + 0.1
+		var factor := noisy._time_error_factor()
+		low = minf(low, factor)
+		high = maxf(high, factor)
+	check(low >= 0.7 - 0.0001 and high <= 1.3 + 0.0001 and high - low > 0.05,
+		"时间估算误差在设定范围内且会重抽 (%.3f..%.3f)" % [low, high])
+	arena.free()
+
+
 func run_tests() -> void:
 	test_trip_cadence_and_post_checkout_trim()
 	await process_frame
@@ -275,6 +335,8 @@ func run_tests() -> void:
 	test_survivor_escape_and_aggressor_intercept()
 	await process_frame
 	test_personality_crowd_and_checkout_divergence()
+	await process_frame
+	test_countdown_planning()
 	if failures == 0:
 		print("npc_checkout_ai: trip cadence, deadline rush, survivor retreat and checkout interception passed")
 	await finish_suite(1 if failures > 0 else 0)

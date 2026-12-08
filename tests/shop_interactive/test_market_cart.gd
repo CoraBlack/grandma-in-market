@@ -44,8 +44,8 @@ func screen(world: Vector2) -> Vector2:
 
 
 func tap_mouse(world: Vector2) -> void:
-	mouse(MOUSE_BUTTON_RIGHT, true, screen(world))
-	mouse(MOUSE_BUTTON_RIGHT, false, screen(world))
+	mouse(MOUSE_BUTTON_LEFT, true, screen(world))
+	mouse(MOUSE_BUTTON_LEFT, false, screen(world))
 
 
 func tap_pad(which: JoyButton) -> void:

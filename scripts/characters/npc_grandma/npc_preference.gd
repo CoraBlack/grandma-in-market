@@ -65,6 +65,22 @@ extends Resource
 @export_range(0.5, 10.0, 0.25, "or_greater", "suffix:s") var checkout_safety_margin := 3.0
 
 
+## 倒计时风险偏好：0 非常保守，提前回程且不做不划算的绕路；1 非常贪，只留很少余量，快到点还愿意再绕一次。
+@export_range(0.0, 1.0, 0.05) var deadline_risk := 0.5
+## 对「回收银台还要多久」的估算误差比例。每隔几秒重新抽一次偏差，所以有的 NPC 会误判，踩点才到或赶不上。
+@export_range(0.0, 0.5, 0.05) var time_estimate_error := 0.2
+
+
+## 实际使用的收银安全余量（秒）：保守性格约放大 2.4 倍，贪心性格缩到约 0.2 倍。
+func deadline_margin() -> float:
+	return checkout_safety_margin * lerpf(2.4, 0.2, deadline_risk)
+
+
+## 离收银截止还剩多少秒时，开始倾向于提前收银。
+func deadline_horizon() -> float:
+	return lerpf(18.0, 6.0, deadline_risk)
+
+
 func cart_greed_index() -> float:
 	return clampf(0.4 * trip_greed + 0.35 * value_bias + 0.25 * (1.0 - guard_bias) + 0.1 * maxf(0.0, crowd_bias), 0.0, 1.0)
 

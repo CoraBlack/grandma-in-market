@@ -13,6 +13,7 @@ const WAYPOINT_RADIUS := 8.0
 const PERSONAL_SPACE := 80.0
 const RETREAT_DISTANCE := 120.0
 const CONTEST_RADIUS := 120.0
+const TIME_BIAS_SECONDS := 4.0
 const Loot := preload("res://scripts/characters/npc_grandma/loot_estimate.gd")
 
 ## 此角色使用的抢货、对撞和投掷偏好。
@@ -147,6 +148,10 @@ var checkout_rect := Rect2()
 var chain_bonus_rate := 0.1
 var round_time_left := INF
 var checkout_rush := false
+var _time_bias := 0.0
+var _time_bias_expires := 0.0
+var _time_rng := RandomNumberGenerator.new()
+var _time_rng_ready := false
 
 
 class ThrowAim:
@@ -1090,6 +1095,9 @@ func consider_goods(avoid: Array[MarketCharacter] = [], reachable_out: Dictionar
 		reachable_out[item.get_instance_id()] = not is_inf(travel)
 		if is_inf(travel):
 			continue
+		# 倒计时规划：捡完这件货还来得及赶到收银台，才值得去捡。
+		if _detour_slack(item.global_position, travel / load_speed, _required_interact_delay(pick)) < 0.0:
+			continue
 		var distance := travel + minf(cart.pickup_radius, direct_dist)
 		if distance > cart.pickup_radius and not Crowd.clear_of(avoid, item.global_position, crowd_radius):
 			continue
@@ -1297,6 +1305,8 @@ func consider_raid(rival: MarketCharacter) -> void:
 	var road := route_distance(global_position, rival.global_position, cart.pickup_radius)
 	if is_inf(road):
 		return
+	if _detour_slack(rival.global_position, road / maxf(speed_at_current_load(cruise_speed), 35.0) + dash_seconds) < 0.0:
+		return
 	var share := 1.0 / contest.collectors
 	var prize := Loot.net_gain(cart, rival.cart, false, share)
 	var opportunity := 0.0
@@ -1354,6 +1364,8 @@ func _consider_trailer_raid(rival: MarketCharacter, contest: RaidContest) -> voi
 		var road := route_distance(global_position, trailer.global_position)
 		if is_inf(road):
 			continue
+		if _detour_slack(trailer.global_position, road / maxf(effective_cruise_speed(), 40.0) + dash_seconds) < 0.0:
+			continue
 		var prize := float(severed_cents) / float(contest.collectors) if can_claim else float(severed_cents) * maxf(0.35, preference.pressure_weight)
 		var seconds := DECISION_INTERVAL + road / maxf(effective_cruise_speed(), 40.0) + dash_seconds
 		var return_factor := raid_return_factor(prize, seconds)
@@ -1377,14 +1389,17 @@ func consider_opponent(rival: MarketCharacter, defending := false, goods_rate :=
 	var road := route_distance(global_position, rival.global_position, cart.pickup_radius)
 	if not defending and is_inf(road):
 		return
+	if not defending and _detour_slack(rival.global_position, road / maxf(speed_at_current_load(cruise_speed), 35.0) + dash_seconds) < 0.0:
+		return
 	var contest := RaidContest.new() if defending else assess_contest(rival)
 	var weight := contest.fight_weight
 	var collect_seconds := DECISION_INTERVAL + road / speed_at_current_load(cruise_speed)
-	var pressure := not defending and goods_rate <= 0.0 and rival in crowd.stalled and (
+	var doomed := not defending and _rival_cannot_checkout(rival)
+	var pressure := not defending and not doomed and goods_rate <= 0.0 and rival in crowd.stalled and (
 		preference.aggression > preference.guard_bias and preference.pressure_weight > 0.0 and
 		rival.cart.savings_cents() >= cart.savings_cents() and rival.cart.savings_cents() > 0)
 	var rival_crowded := _rivals_near(rival.global_position, rival) >= 1 or rival in crowd.stalled or urgency > 0.15
-	var disrupt := (not defending and contest.fight_weight >= 0.99
+	var disrupt := (not defending and not doomed and contest.fight_weight >= 0.99
 		and preference.aggression > preference.guard_bias and preference.pressure_weight > 0.0
 		and rival.cart.savings_cents() > 0 and rival_crowded
 		and (urgency > 0.15 or rival.cart.savings_cents() >= cart.savings_cents()))
@@ -1592,16 +1607,18 @@ func on_checkout_settled() -> void:
 		cart_train.cut_behind_index(keep)
 
 
-func _checkout_target_point() -> Vector2:
+func _checkout_target_point(origin := Vector2.INF) -> Vector2:
+	if not origin.is_finite():
+		origin = global_position
 	if not checkout_rect.has_area():
-		return global_position
-	if checkout_rect.has_point(global_position):
+		return origin
+	if checkout_rect.has_point(origin):
 		return Vector2(checkout_rect.position.x - 48.0, checkout_rect.get_center().y)
 	# 优先进入收银触发区上半截（柜台前方的开阔排队通道），避免全员死磕同一像素造成拥堵。
 	var queue_box := Rect2(
 		checkout_rect.position + Vector2(36.0, 32.0),
 		Vector2(maxf(32.0, checkout_rect.size.x - 72.0), minf(150.0, maxf(32.0, checkout_rect.size.y - 140.0))))
-	var clamped := global_position.clamp(queue_box.position, queue_box.end)
+	var clamped := origin.clamp(queue_box.position, queue_box.end)
 	var seat := maxi(0, rivals.find(self))
 	var lane_t := (float(seat % 4) + 0.5) / 4.0
 	var lane_x := lerpf(queue_box.position.x, queue_box.end.x, lane_t)
@@ -1634,6 +1651,43 @@ func _projected_checkout_cents() -> float:
 	return float(cart.savings_cents()) * (1.0 + chain_bonus_rate * float(sub_count))
 
 
+# 倒计时规划只依据当下位置的路程估算，不知道排队、争抢和眩晕；估算还带一个会定期重抽的偏差。
+func _time_error_factor() -> float:
+	var error := preference.time_estimate_error
+	if error <= 0.0:
+		return 1.0
+	if drive_time >= _time_bias_expires:
+		if not _time_rng_ready:
+			_time_rng.seed = hash(preference.nickname)
+			_time_rng_ready = true
+		_time_bias = _time_rng.randf_range(-error, error)
+		_time_bias_expires = drive_time + TIME_BIAS_SECONDS
+	return 1.0 + _time_bias
+
+
+## 完成一件需要 seconds 秒的事（含之后赶到收银台）之后，离截止还剩多少秒。负数表示按当前估算会来不及。
+func _deadline_slack(seconds: float) -> float:
+	if is_inf(round_time_left):
+		return INF
+	return round_time_left - seconds * _time_error_factor() - preference.deadline_margin()
+
+
+## 先去 point（用时 to_point_seconds，再花 extra 秒做事），再从那里赶去收银台后的剩余余量。
+func _detour_slack(point: Vector2, to_point_seconds: float, extra := 0.0) -> float:
+	if is_inf(round_time_left) or not checkout_rect.has_area():
+		return INF
+	var speed := maxf(effective_cruise_speed(), 35.0)
+	var checkout_point := _checkout_target_point(point)
+	var lower_bound := _deadline_slack(to_point_seconds + extra + point.distance_to(checkout_point) / speed)
+	# 时间还很充裕时，用直线距离就够了，不必为每个候选点再算一次路线。
+	if lower_bound > 15.0:
+		return lower_bound
+	var back := route_distance(point, checkout_point, 16.0)
+	if is_inf(back):
+		return -INF
+	return _deadline_slack(to_point_seconds + extra + back / speed)
+
+
 func _should_rush_checkout() -> bool:
 	if not checkout_rect.has_area() or cart.all_held_items().is_empty() or cart.savings_cents() <= 0 or is_inf(round_time_left):
 		return false
@@ -1644,10 +1698,18 @@ func _should_rush_checkout() -> bool:
 	var keep := _min_keep_sub_carts()
 	if keep < sub_count:
 		var trimmed_info := _checkout_travel_info(keep)
-		if round_time_left <= float(info.eta) + preference.checkout_safety_margin and round_time_left > float(trimmed_info.eta) + 0.5:
+		if _deadline_slack(float(info.eta)) <= 0.0 and round_time_left > float(trimmed_info.eta) + 0.5:
 			_try_jettison_empty_trailer()
 			info = trimmed_info
-	return round_time_left <= float(info.eta) + preference.checkout_safety_margin
+	return _deadline_slack(float(info.eta)) <= 0.0
+
+
+# 对手已经来不及收银时，压它的分不再有意义。
+func _rival_cannot_checkout(rival: MarketCharacter) -> bool:
+	if is_inf(round_time_left) or not checkout_rect.has_area():
+		return false
+	var eta := rival.global_position.distance_to(checkout_rect.get_center()) / maxf(rival.effective_cruise_speed(), 35.0)
+	return eta > round_time_left + 1.0
 
 
 func _rival_checkout_urgency(rival: MarketCharacter) -> float:
@@ -1695,6 +1757,13 @@ func consider_checkout(goods_rate: float, scarce: bool, avoid: Array[MarketChara
 	var opportunity_drag := 1.0 + (goods_rate / 260.0) * (0.45 + 0.8 * greed) * opp_weight
 	var distance_keep := 1.0 / (1.0 + eta / 10.0)
 	var score := 0.90 * readiness * risk_boost * distance_keep * lerpf(1.25, 0.78, greed) / opportunity_drag
+	# 倒计时规划：余量进入性格对应的窗口后，越接近截止越倾向于现在就去收银。
+	var slack := _deadline_slack(eta)
+	var horizon := preference.deadline_horizon()
+	if slack < horizon:
+		var urgency := clampf(1.0 - slack / horizon, 0.0, 1.0)
+		var cargo_share := clampf(projected / target_value, 0.2, 1.0)
+		score = score * (1.0 + 2.0 * urgency) + urgency * 1.2 * cargo_share
 	if greed >= 0.65 and fill_ratio < 0.88 and sub_count < preferred_max and round_time_left > eta + 14.0 and cart_train and not cart_train.available_ground_carts().is_empty():
 		score *= 0.35
 	var checkout_crowd := _checkout_congestion()
@@ -1766,6 +1835,8 @@ func consider_carts(avoid: Array[MarketCharacter] = [], reachable_cache: Diction
 			continue
 		var travel := route_distance(global_position, candidate.global_position, cart.pickup_radius)
 		if is_inf(travel):
+			continue
+		if _detour_slack(candidate.global_position, travel / maxf(effective_cruise_speed(), 35.0), pickup_delay) < 0.0:
 			continue
 		var distance := travel + minf(cart.pickup_radius, global_position.distance_to(candidate.global_position))
 		if distance > cart.pickup_radius and not Crowd.clear_of(avoid, candidate.global_position, crowd_radius):
@@ -1852,6 +1923,8 @@ func consider_rival_trailers(rival: MarketCharacter, goods_rate := 0.0, scarce :
 			continue
 		var road := route_distance(global_position, trailer.global_position)
 		if is_inf(road) or road > ram_reach:
+			continue
+		if _detour_slack(trailer.global_position, road / maxf(effective_cruise_speed(), 40.0) + dash_seconds) < 0.0:
 			continue
 		var severed_cents := _estimate_severed_overflow_cents(rival, index)
 		var severed_weight := 0.0
