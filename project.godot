@@ -21,8 +21,8 @@ buses/default_bus_layout="uid://d0mg70groarn6"
 
 [autoload]
 
-_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 AudioSettings="*res://scripts/data/audio_settings_autoload.gd"
+_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
 
