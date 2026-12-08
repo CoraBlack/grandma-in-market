@@ -8,6 +8,8 @@ const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @export var score_cents := 0
 ## 未计分的购物车价值（分），即局末还留在车上的商品价值。
 @export var unscored_cents := 92000
+## 点击「再来一局」时切换的目标场景；默认走加载页进入正式局，教学关可覆盖为自身路径。
+@export var replay_scene := LOADING_SCENE
 
 @export var replay_button: BaseButton
 @export var menu_button: BaseButton
@@ -42,7 +44,7 @@ func format_cents(cents: int) -> String:
 
 
 func _on_replay_pressed() -> void:
-	get_tree().change_scene_to_file(LOADING_SCENE)
+	get_tree().change_scene_to_file(replay_scene)
 
 
 func _on_menu_pressed() -> void:

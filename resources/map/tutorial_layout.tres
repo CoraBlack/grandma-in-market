@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="MarketLayout" format=3]
+
+[ext_resource type="Script" path="res://scripts/shelves/layout/market_layout.gd" id="1_layout"]
+[ext_resource type="Script" path="res://scripts/shelves/layout/zone_plan.gd" id="2_zone"]
+[ext_resource type="Resource" path="res://resources/shelves/daily_shelf.tres" id="3_daily"]
+[ext_resource type="Resource" path="res://resources/shelves/bakery_shelf.tres" id="4_bakery"]
+
+[sub_resource type="Resource" id="ZoneDaily"]
+script = ExtResource("2_zone")
+shelf_data = ExtResource("3_daily")
+rect = Rect2(128, 96, 1696, 800)
+shelf_count = 4
+columns = 2
+aisle = 160.0
+density = 1.0
+
+[sub_resource type="Resource" id="ZoneBakery"]
+script = ExtResource("2_zone")
+shelf_data = ExtResource("4_bakery")
+rect = Rect2(128, 1152, 1696, 800)
+shelf_count = 4
+columns = 2
+aisle = 160.0
+density = 0.8
+
+[resource]
+script = ExtResource("1_layout")
+floor_rect = Rect2(0, 0, 1920, 2048)
+entry_point = Vector2(1679, 1024)
+promo_rect = Rect2(0, 0, 0, 0)
+entrance_rect = Rect2(1472, 768, 416, 352)
+checkout_rect = Rect2(1472, 1120, 416, 320)
+zones = Array[ExtResource("2_zone")]([SubResource("ZoneDaily"), SubResource("ZoneBakery")])

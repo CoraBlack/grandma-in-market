@@ -4,6 +4,9 @@ extends RigidBody2D
 signal stun_started
 signal stun_ended
 signal recovery_ended
+signal launched(direction: Vector2, strength: float)
+signal hit_stunned(data: ItemData)
+signal ram_stunned(rammer: MarketCharacter)
 
 const Sound := preload("res://scripts/characters/character_audio.gd")
 const Interaction := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
@@ -61,6 +64,10 @@ const HEADING_TURN_SPEED := 18.0
 @export_group("受击")
 ## 解晕后免于再次击晕的秒数。保护期间可以移动和拾取，设为 0 即可在解晕后立刻再次受击。
 @export_range(0.0, 10.0, 0.1, "or_greater", "suffix:s") var recovery_seconds := 2.5
+## 是否允许被投掷商品砸晕（教学分步防误触用，默认开启）。
+@export var allow_item_stun := true
+## 是否允许被其他角色冲撞撞晕（教学分步防误触用，默认开启）。
+@export var allow_ram_stun := true
 
 var stun_left := 0.0
 var recovery_left := 0.0
@@ -247,6 +254,7 @@ func launch(direction: Vector2, strength: float) -> void:
 					if is_instance_valid(sub_cart) and not sub_cart.freeze:
 						sub_cart.apply_central_impulse(velocity_boost * sub_cart.mass)
 			cart.sfx.play(Sound.Cue.DASH)
+			launched.emit(travel_heading, clampf(strength, 0.0, 1.0))
 
 
 func _update_facing(horizontal_speed: float) -> void:
@@ -347,10 +355,13 @@ func vulnerable() -> bool:
 
 
 func hit_by_item(data: ItemData, item_velocity: Vector2, rules: Interaction.Rules) -> void:
+	if not allow_item_stun:
+		return
 	if _start_stun(rules.stun_seconds(data.weight, item_velocity - linear_velocity)):
 		var limits := rules.drop_range(data.weight, cart.held_items.size())
 		var count := limits.x if limits.x == limits.y else cart.spill_rng.randi_range(limits.x, limits.y)
 		cart.spill_items(count)
+		hit_stunned.emit(data)
 
 
 func _play_contact(other: MarketCharacter, cue: Sound.Cue) -> void:
@@ -359,9 +370,12 @@ func _play_contact(other: MarketCharacter, cue: Sound.Cue) -> void:
 
 
 func stun(seconds: float, rammer: MarketCharacter = null) -> void:
+	if rammer != null and not allow_ram_stun:
+		return
 	if _start_stun(seconds):
 		if is_instance_valid(rammer):
 			_play_contact(rammer, Sound.Cue.RAM_HIT)
+			ram_stunned.emit(rammer)
 		cart.spill_all()
 
 

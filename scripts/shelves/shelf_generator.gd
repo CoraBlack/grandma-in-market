@@ -612,6 +612,13 @@ func _add_shelf(zone: ZonePlan, placement: Transform2D) -> void:
 
 
 ## 把 total_goods 按各区密度权重分到每排货架，再逐架填货。返回实际件数。
+func populate_goods(amount: int) -> int:
+	total_goods = maxi(0, amount)
+	if _pools.is_empty():
+		_pools = _build_pools()
+	return _stock_shelves()
+
+
 func _stock_shelves() -> int:
 	if total_goods <= 0:
 		return 0

@@ -5,6 +5,8 @@ var stalled: Array[MarketCharacter] = []
 var leaving: Array[MarketCharacter] = []
 var opponent: MarketCharacter
 var _commit_until := -1
+var _recent_opponent: MarketCharacter
+var _recent_until := -1
 var _since: Dictionary[int, float] = {}
 var _values: Dictionary[int, int] = {}
 var _next_sample := 0.0
@@ -17,10 +19,17 @@ func reset_observation() -> void:
 	_next_sample = 0.0
 
 
-func announce(rival: MarketCharacter, seconds: float) -> void:
+func announce(rival: MarketCharacter, seconds: float, record_duel := false) -> void:
 	opponent = rival
 	_commit_until = Engine.get_physics_frames() + ceili(seconds * Engine.physics_ticks_per_second)
+	if record_duel and is_instance_valid(rival):
+		_recent_opponent = rival
+		_recent_until = Engine.get_physics_frames() + ceili(maxf(1.05, seconds) * Engine.physics_ticks_per_second)
 	reset_observation()
+
+
+func recent_duel_active() -> bool:
+	return is_instance_valid(_recent_opponent) and not _recent_opponent.freeze and Engine.get_physics_frames() < _recent_until
 
 
 func committed() -> bool:
@@ -63,9 +72,15 @@ func sample(npc: MarketGrandma) -> void:
 ## 旁观者只对已经公开的近距交锋让行，同一场景的玩家也可以是其中一方。
 func nearby_duel(npc: MarketGrandma) -> Array[MarketCharacter]:
 	for car in npc.rivals:
-		if not car is MarketGrandma or car.freeze or not car.crowd.committed():
+		if not car is MarketGrandma or car.freeze:
 			continue
-		var rival: MarketCharacter = car.crowd.opponent
+		var rival: MarketCharacter = null
+		if car.crowd.committed():
+			rival = car.crowd.opponent
+		elif car != npc and car.crowd.recent_duel_active() and car.crowd._recent_opponent != npc:
+			rival = car.crowd._recent_opponent
+		if rival == null:
+			continue
 		if car.global_position.distance_to(rival.global_position) > npc.dispersal_distance():
 			continue
 		for participant: MarketCharacter in [car, rival]:
@@ -73,6 +88,25 @@ func nearby_duel(npc: MarketGrandma) -> Array[MarketCharacter]:
 					not npc.navigation or npc.navigation.clear_segment(npc.global_position, participant.global_position, false)):
 				return [car, rival]
 	return []
+
+
+static func rival_in_duel(npc: MarketGrandma, target: MarketCharacter) -> bool:
+	if not is_instance_valid(target):
+		return false
+	var duel_gap := npc.dispersal_distance()
+	for car in npc.rivals:
+		if not car is MarketGrandma or car == npc or car.freeze:
+			continue
+		var rival: MarketCharacter = null
+		if car.crowd.committed():
+			rival = car.crowd.opponent
+		elif car.crowd.recent_duel_active():
+			rival = car.crowd._recent_opponent
+		if rival == null or rival == npc:
+			continue
+		if (car == target or rival == target) and car.global_position.distance_to(rival.global_position) <= duel_gap:
+			return true
+	return false
 
 
 static func clear_of(group: Array[MarketCharacter], pos: Vector2, radius: float) -> bool:

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MarketSpawnConfig" format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/items/market_cart.tscn" id="1_cart"]
+[ext_resource type="Resource" path="res://resources/map/tutorial_layout.tres" id="2_layout"]
+[ext_resource type="Script" path="res://scripts/map/market_spawn_config.gd" id="3_cfg"]
+
+[resource]
+script = ExtResource("3_cfg")
+layout = ExtResource("2_layout")
+shelf_total_goods = 0
+randomize_shelf_layout = false
+draw_shelf_placeholders = false
+scatter_product_count = 0
+max_total_carts = 0
+initial_free_carts = 0
+max_free_carts = 0
+cart_scene = ExtResource("1_cart")

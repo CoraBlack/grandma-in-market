@@ -12,6 +12,8 @@ const STAR_STRIP_WIDTH := 350.0
 @export var best_cents := 0
 ## 本局是否破纪录。对局结束时由竞技场传入；单独预览时用场景默认值。
 @export var new_record := true
+## 点击「再来一局」时切换的目标场景；默认走加载页进入正式局，教学关可覆盖为自身路径。
+@export var replay_scene := LOADING_SCENE
 ## 星级门槛（元）：达到第 i 个门槛多一颗星，最多 5 星。
 @export var star_thresholds: Array[int] = [0, 300, 600, 900, 1200]
 
@@ -69,7 +71,7 @@ func format_cents(cents: int) -> String:
 
 
 func _on_replay_pressed() -> void:
-	get_tree().change_scene_to_file(LOADING_SCENE)
+	get_tree().change_scene_to_file(replay_scene)
 
 
 func _on_menu_pressed() -> void:

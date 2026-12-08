@@ -21,7 +21,7 @@ corner_radius_top_right = 32
 corner_radius_bottom_right = 32
 corner_radius_bottom_left = 32
 
-[node name="Hud" type="Control" node_paths=PackedStringArray("time_icon", "time_label", "income_label", "broadcast_label", "settings_button", "chain_label", "edge_glow")]
+[node name="Hud" type="Control" node_paths=PackedStringArray("time_box", "income_box", "broadcast_box", "time_icon", "time_label", "income_label", "broadcast_label", "settings_button", "chain_label", "edge_glow")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -30,6 +30,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_script")
+time_box = NodePath("TimeBox")
+income_box = NodePath("IncomeBox")
+broadcast_box = NodePath("Broadcast")
 time_icon = NodePath("TimeBox/Icon")
 time_label = NodePath("TimeBox/Time")
 income_label = NodePath("IncomeBox/Income")
@@ -115,7 +118,7 @@ theme_override_font_sizes/font_size = 48
 text = "¥ 0"
 vertical_alignment = 1
 
-[node name="Broadcast" type="TextureRect" parent="."]
+[node name="Broadcast" type="NinePatchRect" parent="."]
 texture_filter = 1
 layout_mode = 0
 offset_left = 760.0
@@ -124,11 +127,14 @@ offset_right = 1380.0
 offset_bottom = 94.0
 mouse_filter = 2
 texture = ExtResource("6_event_notice")
-expand_mode = 1
+patch_margin_left = 36
+patch_margin_top = 6
+patch_margin_right = 6
+patch_margin_bottom = 6
 
 [node name="Text" type="Label" parent="Broadcast"]
 layout_mode = 0
-offset_left = 72.0
+offset_left = 54.0
 offset_top = 0.0
 offset_right = 600.0
 offset_bottom = 62.0

@@ -95,6 +95,8 @@ var sprint_speed: float:
 	set(value): cruise_speed = value
 
 var rivals: Array[MarketCharacter]
+## 教学模式固定待机桩：不移动、不决策、不拾取，但物理保持激活以响应投掷与冲撞。
+var stationary_dummy := false
 var active := false:
 	set(value):
 		active = value
@@ -349,6 +351,8 @@ func _physics_process(delta: float) -> void:
 	if not active:
 		return
 	super(delta)
+	if stationary_dummy:
+		return
 	drive_time += delta
 	cooldown = maxf(0, cooldown - delta)
 	travel_boost_cooldown_left = maxf(0.0, travel_boost_cooldown_left - delta)
@@ -651,6 +655,8 @@ func drive_velocity(desired_velocity: Vector2, delta: float, speed_limit := INF)
 
 func _resume_after_stun() -> void:
 	set_action(Action.WAIT)
+	if stationary_dummy:
+		return
 	decision_left = action_pause_delay
 	make_space()
 
@@ -1184,7 +1190,8 @@ func decide(respect_commit := false) -> void:
 	if not counter and respect_commit and _commit_left > 0.0 and action in [Action.PICK, Action.SWAP, Action.ATTACH_CART, Action.HUNT, Action.SHADOW] and _current_target_valid():
 		var crowd_averse := preference.crowd_bias < 0.0 or preference.guard_bias > preference.aggression
 		var crowded_target := action in [Action.PICK, Action.SWAP] and _target_crowd_count(target) >= 2
-		if crowd_averse and (not crowd.stalled.is_empty() or crowded_target):
+		var target_in_duel := action in [Action.HUNT, Action.SHADOW] and Crowd.rival_in_duel(self, target as MarketCharacter)
+		if target_in_duel or (crowd_averse and (not crowd.stalled.is_empty() or crowded_target)):
 			_commit_left = 0.0
 		else:
 			if not crowd.stalled.is_empty() and not traffic.in_lane_encounter():
@@ -1216,6 +1223,8 @@ func decide(respect_commit := false) -> void:
 				if partner and rival != partner:
 					continue
 				if rival == self or rival.freeze:
+					continue
+				if not partner and Crowd.rival_in_duel(self, rival):
 					continue
 				var has_loaded_trailer := rival.cart_train != null and _estimate_severed_overflow_cents(rival, 0) > 0
 				if cooldown <= 0 and rival.cart_train and not rival.cart_train.sub_carts.is_empty():
@@ -1771,7 +1780,7 @@ func advance_throw(delta: float) -> void:
 			if aim.charge > charge:
 				return
 			var index := all_goods.rfind(pending_ammo)
-			crowd.announce(rival, rules.flight_seconds + throw_action_seconds)
+			crowd.announce(rival, rules.flight_seconds + throw_action_seconds, true)
 			set_action(Action.THROW, rival, countering, pressing_score)
 			lock_left = throw_action_seconds
 			cooldown = attack_cooldown
@@ -1787,7 +1796,7 @@ func consider_attack(candidate_action: Action, candidate: Node2D, base_score: fl
 
 
 func begin_dash(direction: Vector2, opponent: MarketCharacter = null, counter := false, pressure := false) -> void:
-	crowd.announce(opponent, dash_seconds + DECISION_INTERVAL)
+	crowd.announce(opponent, dash_seconds + DECISION_INTERVAL, opponent != null)
 	set_action(Action.DASH, opponent, counter, pressure)
 	launch(direction, 1.0)
 	lock_left = dash_seconds

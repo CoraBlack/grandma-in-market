@@ -192,6 +192,11 @@ func rear_anchor_global() -> Vector2:
 	return center - travel_heading * effective_anchor_offset()
 
 
+func clear_reattach_cooldown() -> void:
+	_former_owner = null
+	_reattach_cooldown_left = 0.0
+
+
 func can_attach_for(candidate_owner: MarketCharacter) -> bool:
 	if is_attached() or is_queued_for_deletion():
 		return false

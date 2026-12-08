@@ -119,6 +119,15 @@ func generate_shelves(seed_value: int, rng: RandomNumberGenerator) -> Dictionary
 	return result
 
 
+func populate_goods(amount: int) -> int:
+	var cfg := editable_config()
+	if cfg:
+		cfg.shelf_total_goods = maxi(0, amount)
+	if not enable_shelves or not shelf_generator:
+		return 0
+	return shelf_generator.populate_goods(amount)
+
+
 func zone_summaries() -> Array[Dictionary]:
 	if not enable_shelves or not shelf_generator:
 		return []

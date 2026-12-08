@@ -12,6 +12,9 @@ const URGENT_SECONDS := 10.0
 const COLOR_NORMAL := Color(0.96, 0.93, 0.84)
 const COLOR_URGENT := Color(0.95, 0.30, 0.25)
 
+@export var time_box: Control
+@export var income_box: Control
+@export var broadcast_box: Control
 @export var time_icon: TextureRect
 @export var time_label: Label
 @export var income_label: Label
@@ -24,6 +27,7 @@ var _seconds_left := 60.0
 var _early_closing := false
 var _glow_tween: Tween
 var _settings_overlay: CanvasLayer
+var _tutorial_broadcast := false
 
 
 func _ready() -> void:
@@ -76,6 +80,56 @@ func set_early_closing(active: bool) -> void:
 func set_cart_chain(count: int) -> void:
 	if chain_label:
 		chain_label.text = "串联推车 %d 节" % count
+
+
+func set_broadcast_text(text: String) -> void:
+	if broadcast_label:
+		broadcast_label.text = text
+
+
+func set_round_hud_visible(visible_state: bool) -> void:
+	if time_box:
+		time_box.visible = visible_state
+	if income_box:
+		income_box.visible = visible_state
+	_layout_tutorial_broadcast(visible_state)
+
+
+func set_tutorial_broadcast_mode(active: bool) -> void:
+	_tutorial_broadcast = active
+	if broadcast_label:
+		broadcast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if active else TextServer.AUTOWRAP_OFF
+		broadcast_label.add_theme_font_size_override("font_size", 24 if active else 28)
+	_layout_tutorial_broadcast(time_box.visible if time_box else true)
+
+
+func _layout_tutorial_broadcast(round_visible: bool) -> void:
+	if not broadcast_box:
+		return
+	if not _tutorial_broadcast:
+		broadcast_box.offset_left = 760.0
+		broadcast_box.offset_top = 32.0
+		broadcast_box.offset_right = 1380.0
+		broadcast_box.offset_bottom = 94.0
+		if broadcast_label:
+			broadcast_label.offset_left = 54.0
+			broadcast_label.offset_top = 0.0
+			broadcast_label.offset_right = 600.0
+			broadcast_label.offset_bottom = 62.0
+		return
+	if round_visible:
+		broadcast_box.offset_left = 760.0
+		broadcast_box.offset_right = 1790.0
+	else:
+		broadcast_box.offset_left = 460.0
+		broadcast_box.offset_right = 1460.0
+	broadcast_box.offset_top = 28.0
+	broadcast_box.offset_bottom = 100.0
+	if broadcast_label:
+		broadcast_label.offset_left = 54.0
+		broadcast_label.offset_top = 4.0
+		broadcast_label.offset_right = (broadcast_box.offset_right - broadcast_box.offset_left) - 20.0
+		broadcast_label.offset_bottom = 68.0
 
 
 ## 15000 分 → "150"（千分位）。

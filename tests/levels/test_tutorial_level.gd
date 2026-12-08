@@ -1,0 +1,222 @@
+extends "res://tests/gameplay_test.gd"
+## 新手教学关卡全流程与防误触回归测试。
+## 跑法：Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tests/levels/test_tutorial_level.gd
+
+const TUTORIAL_SCENE := preload("res://scenes/levels/tutorial_level.tscn")
+const TUTORIAL_MAP_SCENE := preload("res://scenes/map/tutorial_map.tscn")
+const TutorialScript := preload("res://scripts/levels/tutorial_level.gd")
+const RecordStore := preload("res://scripts/data/records.gd")
+
+var failures := 0
+
+
+func _initialize() -> void:
+	run_tests.call_deferred()
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _step_frames(frames: int) -> void:
+	for _i in frames:
+		await physics_frame
+		await process_frame
+
+
+func _teleport(body: RigidBody2D, pos: Vector2) -> void:
+	body.global_position = pos
+	body.linear_velocity = Vector2.ZERO
+	PhysicsServer2D.body_set_state(body.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, pos))
+	PhysicsServer2D.body_set_state(body.get_rid(), PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.ZERO)
+
+
+func run_tests() -> void:
+	await _test_tutorial_map()
+	await _test_tutorial_flow()
+	print("教学关卡测试完成，失败 %d 项" % failures)
+	quit(1 if failures > 0 else 0)
+
+
+func _test_tutorial_map() -> void:
+	var map := TUTORIAL_MAP_SCENE.instantiate() as Node2D
+	check(map != null, "tutorial_map.tscn 能正常实例化")
+	if not map:
+		return
+	root.add_child(map)
+	await process_frame
+	var floor_layer := map.get_node_or_null("Floor") as TileMapLayer
+	var zones_layer := map.get_node_or_null("Zones") as TileMapLayer
+	var wall_layer := map.get_node_or_null("Wall") as TileMapLayer
+	var door_layer := map.get_node_or_null("Door") as TileMapLayer
+	var fixtures := map.get_node_or_null("Fixtures") as Node2D
+	check(floor_layer != null and floor_layer.get_used_cells().size() == 60 * 64, "教学地图地面为原图一半（60×64 格）")
+	check(wall_layer != null and wall_layer.get_used_cells().size() > 0, "教学地图包含围墙")
+	check(zones_layer != null and zones_layer.get_cell_atlas_coords(Vector2i(10, 10)) == Vector2i(4, 1), "保留日用区")
+	check(zones_layer != null and zones_layer.get_cell_atlas_coords(Vector2i(10, 45)) == Vector2i(2, 1), "保留烘焙区")
+	check(door_layer != null and door_layer.get_used_cells().size() > 0, "保留入口大门")
+	check(fixtures != null and fixtures.get_child_count() >= 2, "保留收银柜台")
+	map.free()
+
+
+func _test_tutorial_flow() -> void:
+	var best_before := int(RecordStore.load_best())
+	var level := TUTORIAL_SCENE.instantiate() as TutorialScript
+	check(level != null, "tutorial_level.tscn 能正常实例化")
+	if not level:
+		return
+	root.add_child(level)
+	await _step_frames(3)
+
+	var player := level.player
+	check(player != null and not player.freeze, "教学开局玩家可自由移动")
+	check(level.arena_size == Vector2i(1920, 2048), "场地尺寸为原地图一半 1920×2048")
+	check(level.spawner.shelf_generator.shelves.size() == 8, "开局生成 8 排固定布局货架")
+	check(level.spawner.shelf_generator.goods_count() == 0, "开局货架为空（0 件货物）")
+	check(level.spawner.total_cart_count() == 0, "开局无散落购物车")
+	check(not level.hud.time_box.visible and not level.hud.income_box.visible, "教学前期隐藏倒计时和已收银 HUD")
+	check(level.step == TutorialScript.Step.MOVE, "初始步骤为 MOVE")
+
+	# 1. 移动教学（用真实速度推动刚体位移 >=120px）
+	player.linear_velocity = Vector2.LEFT * 450.0
+	await _step_frames(22)
+	player.linear_velocity = Vector2.ZERO
+	check(level.step == TutorialScript.Step.DASH, "位移 >=120px 后进入冲刺教学 DASH")
+
+	# 2. 冲刺教学：小蓄力不通过，>=0.3 通过
+	player.launch(Vector2.LEFT, 0.1)
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.DASH, "蓄力不足 30% 时不会误过关")
+	player.launch(Vector2.LEFT, 0.6)
+	await _step_frames(2)
+	player.linear_velocity = Vector2.ZERO
+	check(level.step == TutorialScript.Step.PICK_LETTUCE, "有效冲刺后进入拾取生菜 PICK_LETTUCE")
+	check(is_instance_valid(level.lettuce_item) and level.lettuce_item.data.item_name == "生菜", "在玩家附近生成生菜")
+
+	# 3. 拾取生菜
+	_teleport(player, level.lettuce_item.global_position)
+	check(player.cart.try_pick_up(level.lettuce_item), "拾取生菜成功")
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.DROP_LETTUCE, "拾取后进入短按丢弃教学 DROP_LETTUCE")
+
+	# 4. 丢弃生菜：长按投掷误触不会过关，短按丢弃才过关
+	player.cart.pointer_world_position = player.global_position + Vector2.LEFT * 120.0
+	var thrown_wrong := player.cart.throw_at(0, Vector2.LEFT, 0.5)
+	if thrown_wrong:
+		player.cart.item_thrown.emit(thrown_wrong)
+	await _step_frames(35)
+	check(level.step == TutorialScript.Step.DROP_LETTUCE, "丢弃阶段长按投掷不会过关")
+	check(is_instance_valid(level.lettuce_item), "误扔出的生菜落地后仍可重拾")
+	_teleport(player, level.lettuce_item.global_position)
+	check(player.cart.try_pick_up(level.lettuce_item), "重新拾取生菜")
+	var dropped := player.cart.drop_at(player.cart.held_items[0], player.global_position)
+	player.cart.held_items.clear()
+	player.cart.item_rects.clear()
+	player.cart.inventory_changed.emit()
+	player.cart.item_dropped.emit(dropped.data, dropped)
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.THROW_HIT_NPC, "短按丢弃后进入投掷 NPC 教学 THROW_HIT_NPC")
+	check(is_instance_valid(level.tutorial_npc) and level.tutorial_npc.active, "生成激活但静止的教学 NPC")
+
+	# 5. 投掷砸晕 NPC：确认静止 + 禁止直接撞晕
+	var npc := level.tutorial_npc
+	var npc_start_pos := npc.global_position
+	await _step_frames(15)
+	check(npc.global_position.distance_to(npc_start_pos) < 2.0, "教学 NPC 保持原地不动")
+	npc.stun(1.0, player)
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.THROW_HIT_NPC and npc.stun_left <= 0.0, "投掷阶段不允许用冲撞致晕过关")
+
+	_teleport(player, level.lettuce_item.global_position)
+	check(player.cart.try_pick_up(level.lettuce_item), "拾取生菜准备投掷")
+	var dir_to_npc := player.global_position.direction_to(npc.global_position)
+	player.cart.throw_at(0, dir_to_npc, 0.8)
+	await _step_frames(30)
+	check(level.step == TutorialScript.Step.WAIT_NPC_RECOVER or level.step == TutorialScript.Step.RAM_NPC,
+		"生菜命中 NPC 后进入眩晕等待或冲撞教学")
+
+	# 等待眩晕预览结束进入 RAM_NPC
+	for _i in 60:
+		if level.step == TutorialScript.Step.RAM_NPC:
+			break
+		await _step_frames(2)
+	check(level.step == TutorialScript.Step.RAM_NPC, "NPC 解晕后直接解除保护并进入冲撞教学 RAM_NPC")
+	check(npc.recovery_left <= 0.0 and npc.allow_ram_stun, "教学 NPC 已解除受击保护且允许冲撞致晕")
+
+	# 6. 冲撞再次撞晕 NPC
+	_teleport(player, npc.global_position + Vector2.RIGHT * 65.0)
+	player.linear_velocity = Vector2.LEFT * 520.0
+	PhysicsServer2D.body_set_state(player.get_rid(), PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.LEFT * 520.0)
+	await _step_frames(15)
+	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_ALL, "冲撞再次撞晕 NPC 后进入连车与长按全断教学")
+	check(not is_instance_valid(level.tutorial_npc) or level.tutorial_npc.is_queued_for_deletion(), "NPC 再次被撞晕后消失")
+	check(level.tutorial_carts.size() == 2, "地图上生成了 2 辆购物车")
+
+	# 7. 连车 + 长按断车（误用短按不能过关）
+	for sub_cart in level.tutorial_carts:
+		_teleport(player, sub_cart.global_position)
+		check(player.cart_train.try_attach_cart(sub_cart), "连接第一轮教学购物车")
+	check(player.cart_train.sub_carts.size() == 2, "已连满 2 辆副车")
+	player.cart_train.select_cart(0)
+	player.cart_train.cut_selected_cart_trailing()
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_ALL, "短按断车不能通过长按断全部教学")
+
+	for sub_cart in level.tutorial_carts:
+		_teleport(player, sub_cart.global_position)
+		check(player.cart_train.try_attach_cart(sub_cart), "误操作后冷却已清零，可立即重连购物车")
+	player.cart_train.cut_all_sub_carts()
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_PART, "长按全断后进入再连车+选择尾断教学")
+
+	# 8. 再连车 + 选择第 1 节副车并短按尾断
+	for sub_cart in level.tutorial_carts:
+		_teleport(player, sub_cart.global_position)
+		check(player.cart_train.try_attach_cart(sub_cart), "连接第二轮教学购物车")
+	player.cart_train.select_cart(0)
+	player.cart_train.cut_selected_cart_trailing()
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_PART, "未选中副车就全断不能通过局部尾断教学")
+
+	for sub_cart in level.tutorial_carts:
+		_teleport(player, sub_cart.global_position)
+		check(player.cart_train.try_attach_cart(sub_cart), "重连第二轮教学购物车")
+	player.cart_train.select_cart(1)
+	player.cart_train.cut_selected_cart_trailing()
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.CHECKOUT_ROUND, "选中第 1 节副车并短按尾断后进入最后收银阶段")
+	check(player.cart_train.sub_carts.size() == 1, "局部尾断后保留了 1 节副车")
+
+	# 9. 最后阶段：HUD 显示 40s 倒计时/已收银 + 货架生成新货物 + 活动 NPC 陪玩 + 收银
+	check(level.hud.time_box.visible and level.hud.income_box.visible, "最后阶段显示倒计时和已收银 HUD")
+	check(is_equal_approx(level.remaining, 40.0) or level.remaining > 39.0, "自由搜刮倒计时为 40 秒")
+	check(is_instance_valid(level.companion_npc) and level.companion_npc.active and not level.companion_npc.stationary_dummy,
+		"最后阶段生成活动陪玩 NPC")
+	var companion_start := level.companion_npc.global_position
+	await _step_frames(30)
+	check(level.companion_npc.global_position.distance_to(companion_start) > 5.0, "活动陪玩 NPC 会自主移动寻货")
+	check(level.spawner.shelf_generator.goods_count() > 0, "货架上生成了新的商品")
+	var first_item := level.items.get_child(0) as ShopItem
+	check(first_item != null, "场上存在可拾取货架商品")
+	if first_item:
+		_teleport(player, first_item.global_position)
+		check(player.cart.try_pick_up(first_item), "无竞争拾取货架商品")
+	_teleport(player, level.checkout_rect.get_center())
+	await _step_frames(3)
+	check(player.settled_score_cents > 0 and player.checkout_count == 1, "驶入收银处完成收银结算")
+
+	# 10. 倒计时结束结算：不污染正式纪录且重玩指向教学关
+	level.remaining = 0.02
+	await _step_frames(4)
+	check(level.phase == TutorialScript.Phase.FINISHED, "倒计时结束进入 FINISHED")
+	check(int(RecordStore.load_best()) == best_before, "教学关不写入正式模式最高纪录")
+	var overlays := level.get_children().filter(func(n: Node) -> bool: return n is CanvasLayer and n.layer == 10)
+	check(overlays.size() == 1, "弹出结算覆盖层")
+	if overlays.size() == 1:
+		var overlay := (overlays[0] as CanvasLayer).get_child(0)
+		check(overlay != null and overlay.get("replay_scene") == "res://scenes/levels/tutorial_level.tscn",
+			"结算界面再来一局指向教学关自身")
+
+	level.free()

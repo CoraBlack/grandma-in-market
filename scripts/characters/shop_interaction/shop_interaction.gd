@@ -4,6 +4,9 @@ signal inventory_changed
 ## 切换投掷/丢弃模式或下一件待出手商品变化时发出。
 signal selection_changed
 signal throw_mode_changed
+signal item_picked_up(data: ItemData)
+signal item_dropped(data: ItemData, item: Item)
+signal item_thrown(item: Item)
 
 enum ThrowMode { CHEAPEST, HEAVIEST }
 
@@ -307,6 +310,7 @@ func try_pick_up(item: Item, allow_exchange := false, drop_recollect_cooldown :=
 		print("拾取 ", item.data.item_name)
 	inventory_changed.emit()
 	selection_changed.emit()
+	item_picked_up.emit(item.data)
 	return true
 
 
@@ -408,14 +412,17 @@ func finish_use() -> void:
 	if target_index < 0 or target_index >= held_items.size() or held_items[target_index] != target_data:
 		return
 	if held >= throw_rules.hold_seconds:
-		throw_at(target_index, aim_direction(), throw_rules.charge_at(held))
+		var thrown := throw_at(target_index, aim_direction(), throw_rules.charge_at(held))
+		if thrown:
+			item_thrown.emit(thrown)
 	else:
 		var dropped := _take_at(target_index)
 		if dropped:
-			drop_at(dropped, global_position)
+			var spawned := drop_at(dropped, global_position)
 			sfx.play(Sound.Cue.DROP)
 			inventory_changed.emit()
 			selection_changed.emit()
+			item_dropped.emit(dropped, spawned)
 
 
 func aim_direction() -> Vector2:

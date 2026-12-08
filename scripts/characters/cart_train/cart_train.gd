@@ -5,6 +5,8 @@ extends Node2D
 signal sub_carts_changed
 signal sub_carts_detached(disconnect_position: Vector2)
 signal cart_selection_changed
+signal cut_all_triggered
+signal cut_trailing_triggered(kept_count: int, cut_from_index: int)
 
 const Sound := preload("res://scripts/characters/character_audio.gd")
 const CHAIN_CONSTRAINT_ITERATIONS := 6
@@ -51,7 +53,11 @@ func cut_behind_index(cart_index: int) -> bool:
 
 ## 切车规则一（按当前选中游标）：从当前选中的车厢起保留本身，断开其后所有车厢。
 func cut_selected_cart_trailing() -> bool:
-	return cut_behind_index(selected_cart_index)
+	var idx := selected_cart_index
+	if not cut_behind_index(idx):
+		return false
+	cut_trailing_triggered.emit(sub_carts.size(), idx)
+	return true
 
 
 ## 切车规则二：断开全部副车厢，仅保留主车。
@@ -59,6 +65,7 @@ func cut_all_sub_carts() -> bool:
 	if sub_carts.is_empty():
 		return false
 	detach_sub_carts_at(0)
+	cut_all_triggered.emit()
 	return true
 
 
