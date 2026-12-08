@@ -380,6 +380,44 @@ func test_stopped_cart_in_lane() -> void:
 	arena.free()
 
 
+func test_margin_clip_recovers_from_wait() -> void:
+	var arena := fixture()
+	var shelf := BLOCK.instantiate() as StaticBody2D
+	shelf.position = Vector2(360, 256)
+	arena.obstacles.add_child(shelf)
+	start_fixture(arena)
+	var npc := arena.contestants[0]
+	await physics_frame
+	# 将 NPC 放在障碍物膨胀边距内（未穿透实体外框，但处于 clearance 内部），模拟贴墙挤压后的极端位置。
+	var clipped := shelf.position + Vector2.LEFT * (32.0 + npc.cart_radius() * 0.5)
+	for offset_x in range(20, 60, 2):
+		var candidate := shelf.position + Vector2.LEFT * offset_x
+		if arena.navigation.clear_segment(candidate, candidate, false) and not arena.navigation.clear_segment(candidate, candidate, true):
+			clipped = candidate
+			break
+	npc.position = clipped
+	await physics_frame
+	npc.active = true
+	check(not arena.navigation.clear_segment(npc.global_position, npc.global_position, true),
+		"Test starts with NPC clipped inside obstacle clearance margin")
+	npc.decide()
+	check(npc.action != Npc.Action.WAIT, "Clipped NPC escapes clearance margin instead of freezing in WAIT")
+	for tick in 3 * Engine.physics_ticks_per_second:
+		await physics_frame
+		if arena.navigation.clear_segment(npc.global_position, npc.global_position, true):
+			break
+	check(arena.navigation.clear_segment(npc.global_position, npc.global_position, true) and npc.action != Npc.Action.WAIT,
+		"NPC physically drives back into clear navigable space without endless WAIT")
+	# 所有巡逻点被 ignored_until 临时屏蔽时也不应陷入 WAIT 死锁。
+	for y in arena.navigation.grid.region.size.y:
+		for x in arena.navigation.grid.region.size.x:
+			npc.ignored_until[Vector2i(x, y)] = npc.drive_time + 10.0
+	npc.set_action(Npc.Action.WAIT)
+	npc.decide()
+	check(npc.action == Npc.Action.PATROL, "Patrol fallback recovers when all navigation cells are temporarily ignored")
+	arena.free()
+
+
 func run() -> void:
 	await test_detour_choice()
 	await test_sealed_goods_and_pickup_side()
@@ -393,6 +431,7 @@ func run() -> void:
 	await test_one_lane_meeting(true)
 	await test_player_in_lane()
 	await test_stopped_cart_in_lane()
+	await test_margin_clip_recovers_from_wait()
 	if failures == 0:
 		print("navigation: obstacle scenarios passed")
 	await finish_suite(1 if failures else 0)

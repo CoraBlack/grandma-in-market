@@ -161,6 +161,9 @@ func test_upgrade_cart(seat: int) -> void:
 		"Losing a race never drops the shopper's own cargo")
 	var upgrade := shopper.cart.spawn_item(rice, shopper.position)
 	shopper._physics_process(1.0 / 60)
+	check(not upgrade.is_queued_for_deletion(), "Swap waits for pickup and drop delays instead of completing on arrival frame")
+	for _tick in ceili((shopper.pickup_delay + shopper.drop_delay) * 60.0):
+		shopper._physics_process(1.0 / 60)
 	check(upgrade.is_queued_for_deletion() and shopper.cart.used_slots() == 4
 		and shopper.cart.savings_cents() == before + 700 and is_equal_approx(shopper.mass, shopper.cart.cart_weight()),
 		"Arrival exchanges exactly two apples for rice and updates the physical mass")
@@ -373,7 +376,8 @@ func test_spill_competition() -> void:
 	check(early.action == Npc.Action.PICK and early.target == left, "A nearby shopper still takes part in the scramble")
 	late.decide()
 	check(late.action == Npc.Action.PICK and late.target == alternative, "A late arrival diverts from a contested group of separate goods")
-	early._physics_process(1.0 / 60)
+	for _tick in ceili(early.pickup_delay * 60.0) + 1:
+		early._physics_process(1.0 / 60)
 	check(early.cart.held_items == [arena.products[1]] and left.is_queued_for_deletion(), "The near shopper actually collects spilled loot")
 	arena.free()
 

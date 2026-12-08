@@ -186,6 +186,17 @@ func _anchors(point: Vector2, reach: float, pin_static := false) -> Array[Vector
 				continue
 			if direct(grid.get_point_position(id), point, reach):
 				result.append(id)
+	# 若起点被物理挤入障碍物膨胀边距或边界外缘，允许借由未膨胀外框直连到最近可用网格以脱困。
+	if result.is_empty() and reach <= 0.0 and not clear_segment(point, point, true):
+		var inside_point := point.clamp(_field.position + Vector2.ONE, _field.end - Vector2.ONE) if _field.has_area() else point
+		var recover_span := span + 2
+		for y in range(origin.y - recover_span, origin.y + recover_span + 1):
+			for x in range(origin.x - recover_span, origin.x + recover_span + 1):
+				var id := Vector2i(x, y)
+				if not grid.is_in_boundsv(id) or grid.is_point_solid(id):
+					continue
+				if clear_segment(grid.get_point_position(id), inside_point, false):
+					result.append(id)
 	result.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return point.distance_squared_to(grid.get_point_position(a)) < point.distance_squared_to(grid.get_point_position(b)))
 	if pin_static:
@@ -194,6 +205,31 @@ func _anchors(point: Vector2, reach: float, pin_static := false) -> Array[Vector
 		_evict_oldest(_anchors_cache, MAX_RUNTIME_CACHE)
 		_anchors_cache[key] = result
 	return result
+
+
+func nearest_clear_point(point: Vector2) -> Vector2:
+	if clear_segment(point, point, true):
+		return point
+	var anchors := _anchors(point, 0.0)
+	if not anchors.is_empty():
+		return grid.get_point_position(anchors[0])
+	var origin := cell(point)
+	var best := Vector2.INF
+	var best_d2 := INF
+	for radius in range(1, 6):
+		for y in range(origin.y - radius, origin.y + radius + 1):
+			for x in range(origin.x - radius, origin.x + radius + 1):
+				var id := Vector2i(x, y)
+				if not grid.is_in_boundsv(id) or grid.is_point_solid(id):
+					continue
+				var candidate := grid.get_point_position(id)
+				var d2 := point.distance_squared_to(candidate)
+				if d2 < best_d2:
+					best_d2 = d2
+					best = candidate
+		if best.is_finite():
+			return best
+	return Vector2.INF
 
 
 func _pulled_grid_path(a: Vector2i, b: Vector2i, pin_static := false) -> PackedVector2Array:
