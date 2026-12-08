@@ -72,7 +72,7 @@ enum Phase { READY, SHOPPING, FINISHED }
 
 @export_group("收银台")
 ## 收银触发区（竞技场局部坐标），与 MarketLayout.checkout_rect 保持一致。
-@export var checkout_rect := Rect2(3392, 1184, 414, 300)
+@export var checkout_rect := Rect2(3392, 1120, 416, 320)
 ## 每节尾接子车厢带来的串车加成系数；设为 0 时倍率恒为 1。
 @export_range(0.0, 1.0, 0.01) var chain_bonus_rate := 0.1
 ## 局内收银成功时显示的金额与倍率提示（可选）。
