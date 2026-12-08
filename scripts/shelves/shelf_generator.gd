@@ -133,6 +133,35 @@ func clear() -> void:
 	_shelf_targets.clear()
 
 
+## 本局生成的全部货架与槽位概览；供 AI 认知四区位置与商品平均节省价值，不暴露单件隐藏货位。
+func zone_summaries() -> Array[Dictionary]:
+	var summaries: Array[Dictionary] = []
+	var plan := _plan if _plan else (layout if layout else DEFAULT_LAYOUT as MarketLayout)
+	if not plan:
+		return summaries
+	var pools := _pools if not _pools.is_empty() else _build_pools()
+	for zone in plan.zones:
+		if not zone or zone.density <= 0.0:
+			continue
+		var pool: Array = zone.item_pool if zone.uses_custom_pool() else (pools.get(zone.shelf_data.category, []) if zone.shelf_data else [])
+		var total_w := 0.0
+		var weighted_cents := 0.0
+		for item: ShopItemData in pool:
+			var w := _price_weight(item)
+			total_w += w
+			weighted_cents += float(item.savings_cents()) * w
+		var avg_cents := weighted_cents / total_w if total_w > 0.0 else 0.0
+		var cat := zone.shelf_data.category if zone.shelf_data else ShopItemData.Category.FRESH
+		summaries.append({
+			"rect": zone.rect,
+			"category": cat,
+			"label": Catalog.label_of(cat),
+			"avg_savings_cents": avg_cents,
+			"density": zone.density,
+		})
+	return summaries
+
+
 ## 货架上已被商品占用的格子数（一格一件货）。调试和测试用。
 func occupied_slots() -> int:
 	var total := 0

@@ -158,9 +158,132 @@ func test_commit_lock_and_boost_cooldown() -> void:
 	arena.free()
 
 
+func test_perception_memory_and_search_pacing() -> void:
+	var arena := _make_open_arena(37)
+	var local_npc := arena.contestants[0]
+	var quiet_npc := arena.contestants[2]
+	var quick_npc := arena.contestants[4]
+	var apple := arena.products[0]
+	local_npc.position = Vector2(800, 600)
+	quiet_npc.position = Vector2(800, 1024)
+	quick_npc.position = Vector2(800, 1500)
+	for npc in arena.contestants:
+		if npc not in [local_npc, quiet_npc, quick_npc]:
+			npc.position = Vector2(3600, 1800)
+	for npc in [local_npc, quiet_npc, quick_npc]:
+		npc.active = true
+
+	# 1) 视野半径限制与性格视野差异：780 px 处的商品，本地熟客看得见，偏静老奶看不见而进入巡场。
+	var mid_far_local := local_npc.cart.spawn_item(apple, local_npc.position + Vector2.RIGHT * 780.0)
+	var mid_far_quiet := quiet_npc.cart.spawn_item(apple, quiet_npc.position + Vector2.RIGHT * 780.0)
+	local_npc.decide()
+	quiet_npc.decide()
+	check(local_npc.action == Npc.Action.PICK and local_npc.target == mid_far_local,
+		"本地熟客视野更广，能看见 780 px 处的同通道商品 (action=%d)" % local_npc.action)
+	check(quiet_npc.action == Npc.Action.PATROL,
+		"偏静老奶视野较窄，不会全图透视远处商品，转而巡场探索 (action=%d)" % quiet_npc.action)
+
+	# 2) 遮挡物阻断中远距视线（模拟货架遮挡）：收银柜台 StaticBody2D 另一侧 420 px 的商品不可直接透视。
+	mid_far_local.free()
+	mid_far_quiet.free()
+	var counter := arena.get_node("Map/Fixtures/StaticBody2D") as StaticBody2D
+	local_npc.position = counter.global_position + Vector2.LEFT * 200.0
+	local_npc._seen_items.clear()
+	local_npc.set_action(Npc.Action.WAIT)
+	var occluded := local_npc.cart.spawn_item(apple, counter.global_position + Vector2.RIGHT * 220.0)
+	local_npc.decide()
+	check(local_npc.action == Npc.Action.PATROL,
+		"被柜台/货架遮挡且超出近身察觉距离时，AI 不透视直接抢货 (action=%d)" % local_npc.action)
+
+	# 3) 短期记忆：无遮挡看清过商品后走出视野，记忆有效期内仍记得，过期后遗忘。
+	local_npc.position = Vector2(2000, 600)
+	occluded.position = Vector2(2500, 600)
+	local_npc.set_action(Npc.Action.WAIT)
+	local_npc.decide()
+	check(local_npc.target == occluded and local_npc._seen_items.has(occluded.get_instance_id()),
+		"在同通道看清商品后写入短期记忆")
+	local_npc.position = Vector2(800, 600)
+	local_npc.set_action(Npc.Action.WAIT)
+	local_npc.decide()
+	check(local_npc.action == Npc.Action.PICK and local_npc.target == occluded,
+		"刚走出视野仍在记忆有效期内时继续记得该商品")
+	local_npc.drive_time += local_npc.item_memory_seconds * local_npc.preference.search_memory_scale + 0.5
+	local_npc.set_action(Npc.Action.WAIT)
+	local_npc.decide()
+	check(local_npc.action == Npc.Action.PATROL,
+		"超过短期记忆时长后遗忘视野外商品，重新巡场搜索 (action=%d)" % local_npc.action)
+
+	# 4) 寻货节奏与性格速度分化：急性子寻货更快、思考停顿更短；中短距寻货不触发赶路弹射。
+	check(quick_npc._effective_browse_speed() > quiet_npc._effective_browse_speed()
+		and quiet_npc._effective_decision_interval() > quick_npc._effective_decision_interval()
+		and quiet_npc._effective_pause_delay() > quick_npc._effective_pause_delay(),
+		"急性子寻货移速更快、决策和动作停顿更短")
+	quick_npc.position = Vector2(1000, 1500)
+	quick_npc.linear_velocity = Vector2.RIGHT * 180.0
+	quick_npc.travel_boost_cooldown_left = 0.0
+	var aisle_apple := quick_npc.cart.spawn_item(apple, Vector2(1550, 1500))
+	quick_npc.set_action(Npc.Action.PICK, aisle_apple)
+	await _ticks(45)
+	check(not quick_npc.travel_boost_used and is_zero_approx(quick_npc.travel_charge),
+		"中短距普通寻货不触发赶路弹射")
+
+	# 5) 四区平均价值认知 + 跨区赶路冲刺 + 压哨冲收银冲刺。
+	var gen := arena.get_node("ShelfGenerator") as ShelfGenerator
+	var zones := gen.zone_summaries()
+	local_npc._seen_items.clear()
+	local_npc.market_zones = zones
+	local_npc.target_zone_index = -1
+	local_npc.position = Vector2(3560, 1024)
+	var bargain_npc := arena.contestants[1]
+	bargain_npc.market_zones = zones
+	bargain_npc.position = Vector2(3560, 1080)
+	bargain_npc.active = true
+	bargain_npc.round_time_left = 60.0
+	var cheap_near := bargain_npc.cart.spawn_item(apple, Vector2(3180, 1080))
+	bargain_npc.decide()
+	check(bargain_npc.action == Npc.Action.PATROL and bargain_npc.target_zone_index >= 0
+		and zones[bargain_npc.target_zone_index].category == ShopItemData.Category.APPLIANCE,
+		"重视价值的性格清楚各区均价，开局越过近处低价货主动前往高价值家电区 (action=%d zone=%d)" % [
+			bargain_npc.action, bargain_npc.target_zone_index])
+	cheap_near.free()
+
+	# 跨区赴远区赶路时可使用冲刺节省时间。
+	bargain_npc.travel_boost_used = false
+	bargain_npc.travel_boost_cooldown_left = 0.0
+	bargain_npc.linear_velocity = bargain_npc.global_position.direction_to(bargain_npc.patrol_point) * 200.0
+	var transit_boosted := false
+	for _i in 60:
+		await physics_frame
+		if bargain_npc.travel_boost_used:
+			transit_boosted = true
+			break
+	check(transit_boosted, "跨区前往远方高价值板块赶路时应触发冲刺")
+
+	# 压哨回程冲收银时也应会用冲刺。
+	var rusher := arena.contestants[3]
+	rusher.checkout_rect = Rect2(3392, 1120, 416, 320)
+	rusher.round_time_left = 4.0
+	rusher.active = true
+	rusher.position = Vector2(1600, 1260)
+	rusher.cart.try_pick_up(rusher.cart.spawn_item(apple, rusher.position))
+	rusher.decide()
+	rusher.travel_boost_used = false
+	rusher.travel_boost_cooldown_left = 0.0
+	rusher.linear_velocity = Vector2.RIGHT * 220.0
+	var rush_boosted := false
+	for _i in 60:
+		await physics_frame
+		if rusher.travel_boost_used:
+			rush_boosted = true
+			break
+	check(rusher.checkout_rush and rush_boosted, "压哨冲收银在直线通道中应触发冲刺抢时间")
+	arena.free()
+
+
 func run_tests() -> void:
 	await test_pickup_and_swap_delays_and_cooldown()
 	await test_commit_lock_and_boost_cooldown()
+	await test_perception_memory_and_search_pacing()
 	if failures == 0:
 		print("npc_pacing: pickup/drop delays, swap cooldown, commit lock and boost cooldown passed")
 	await finish_suite(1 if failures else 0)

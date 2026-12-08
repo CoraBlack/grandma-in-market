@@ -63,9 +63,9 @@ func run() -> void:
 	var back: BaseButton = scene.get_node_or_null("Panel/Content/VBox/Bottom/BackButton")
 	check(back is TextureButton, "Back is a TextureButton")
 	check(consts.get("SETTINGS_SCENE") == "res://scenes/ui/settings.tscn", "Back returns to the settings screen")
-	# 键位以策划案为准：右键拾取、左键蓄力投掷、Tab/RB 切模式、Q/十字下断车。
-	check(has_mouse(&"pick_up", MOUSE_BUTTON_RIGHT), "Pickup is bound to the right mouse button")
-	check(has_mouse(&"use_item", MOUSE_BUTTON_LEFT), "Throw is bound to the left mouse button")
+	# 键位以恢复后的操作为准：左键拾取、右键蓄力投掷、Tab/RB 切模式、Q/十字下断车。
+	check(has_mouse(&"pick_up", MOUSE_BUTTON_LEFT), "Pickup is bound to the left mouse button")
+	check(has_mouse(&"use_item", MOUSE_BUTTON_RIGHT), "Throw is bound to the right mouse button")
 	check(has_joy(&"pick_up", JOY_BUTTON_A) and has_joy(&"pick_up", JOY_BUTTON_X), "Pickup uses A / X on a pad")
 	check(has_key(&"switch_throw_mode", KEY_TAB), "Throw mode toggles with Tab")
 	check(has_joy(&"switch_throw_mode", JOY_BUTTON_RIGHT_SHOULDER), "Throw mode toggles with RB")

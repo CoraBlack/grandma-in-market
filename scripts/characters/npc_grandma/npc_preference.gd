@@ -70,6 +70,16 @@ extends Resource
 ## 对「回收银台还要多久」的估算误差比例。每隔几秒重新抽一次偏差，所以有的 NPC 会误判，踩点才到或赶不上。
 @export_range(0.0, 0.5, 0.05) var time_estimate_error := 0.2
 
+@export_group("视野与探索")
+## 无货架遮挡时的直视寻货半径倍率（乘以角色基础 sight_radius）。
+@export_range(0.4, 2.0, 0.05) var search_sight_scale := 1.0
+## 发现商品后脱离视线还能保留多久短期记忆的倍率（乘以基础 item_memory_seconds）。
+@export_range(0.0, 3.0, 0.1) var search_memory_scale := 1.0
+## 普通寻货（PICK / SWAP / ATTACH_CART）时的巡航速度倍率；战斗与压哨回程仍使用全速。
+@export_range(0.4, 1.2, 0.02) var search_speed_scale := 0.80
+## 寻货、拾取与换货时的决策和动作停顿倍率；越低越急性，越高越谨慎慢挑。
+@export_range(0.6, 2.0, 0.05) var search_cadence_scale := 1.0
+
 
 ## 实际使用的收银安全余量（秒）：保守性格约放大 2.4 倍，贪心性格缩到约 0.2 倍。
 func deadline_margin() -> float:

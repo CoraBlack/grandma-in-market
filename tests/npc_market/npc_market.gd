@@ -132,6 +132,13 @@ func _ready() -> void:
 		var shelf_gen := get_node_or_null("ShelfGenerator") as ShelfGenerator
 		if shelf_gen and shelf_gen.generate_on_ready:
 			shelf_gen.generate(random_seed)
+	var zone_list: Array[Dictionary] = []
+	var gen_for_zones := get_node_or_null("ShelfGenerator") as ShelfGenerator
+	if gen_for_zones and gen_for_zones.generate_on_ready:
+		for entry in gen_for_zones.zone_summaries():
+			var copy := entry.duplicate()
+			copy["rect"] = global_transform * (entry["rect"] as Rect2)
+			zone_list.append(copy)
 	if player:
 		player.cart.inventory_changed.connect(update_player_status)
 		player.stun_started.connect(update_player_status)
@@ -160,6 +167,7 @@ func _ready() -> void:
 			npc.checkout_rect = _global_checkout_rect()
 			npc.chain_bonus_rate = chain_bonus_rate
 			npc.round_time_left = ROUND_SECONDS
+			npc.market_zones = zone_list
 			contestants.append(npc)
 			shopper = npc
 		shopper.position = _spawn_position(index, seats)

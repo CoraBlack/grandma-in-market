@@ -14,6 +14,10 @@ const PERSONAL_SPACE := 80.0
 const RETREAT_DISTANCE := 120.0
 const CONTEST_RADIUS := 120.0
 const TIME_BIAS_SECONDS := 4.0
+const LONG_RUN_BOOST_DISTANCE := 700.0
+const PATROL_MEMORY_SECONDS := 12.0
+const PATROL_SECTOR_SIZE := 320.0
+const ZONE_COOLDOWN_SECONDS := 14.0
 const Loot := preload("res://scripts/characters/npc_grandma/loot_estimate.gd")
 
 ## 此角色使用的抢货、对撞和投掷偏好。
@@ -40,8 +44,8 @@ const Loot := preload("res://scripts/characters/npc_grandma/loot_estimate.gd")
 @export_range(1.0, 300.0, 1.0, "or_greater", "suffix:px") var approach_distance := 80.0
 ## 空车在微调区内修正方向时的目标速度。越低越平稳，抵达目标所需的时间也越长。
 @export_range(5.0, 200.0, 1.0, "or_greater", "suffix:px/s") var approach_speed := 70.0
-## 空车巡场时的目标速度，单位为像素/秒。实际速度受角色的巡航上限约束。
-@export_range(10.0, 200.0, 1.0, "or_greater", "suffix:px/s") var patrol_speed := 84.0
+## 空车巡场找货时的目标速度，单位为像素/秒。实际速度受角色的巡航上限约束。
+@export_range(10.0, 300.0, 1.0, "or_greater", "suffix:px/s") var patrol_speed := 150.0
 ## 发出驾驶指令后，累计这么多秒再检查沿路线的前进量。
 @export_range(0.1, 3.0, 0.05, "or_greater", "suffix:s") var stall_window := 0.8
 ## 每次受阻检查至少应沿路线开出的距离。低于此值先退让一次，重试仍失败则换目标。
@@ -55,17 +59,25 @@ const Loot := preload("res://scripts/characters/npc_grandma/loot_estimate.gd")
 ## 两次常规决策之间的最小间隔（秒）。值越大，NPC 切换目标越不频繁。
 @export_range(0.05, 3.0, 0.05, "or_greater", "suffix:s") var decision_interval := DECISION_INTERVAL
 ## 完成拾取、换货、接车或攻击后，停顿多少秒再开始下一轮决策。
-@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var action_pause_delay := 0.25
+@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var action_pause_delay := 0.32
 ## 锁定寻货/接车/追击目标后至少维持多少秒，避免多轮决策间频繁摇摆。
 @export_range(0.0, 5.0, 0.05, "or_greater", "suffix:s") var min_target_commit_seconds := 0.80
 ## NPC 进入拾取圈后完成空位拾取或接副车所需的停顿延时（秒）。
-@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var pickup_delay := 0.30
+@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var pickup_delay := 0.40
 ## SWAP 换货需要丢弃旧货时，额外叠加的丢弃延时（秒）。
-@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var drop_delay := 0.25
+@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var drop_delay := 0.30
 ## SWAP 换货丢弃的旧货在多少秒内对原主不可重拾或选中。
 @export_range(0.0, 5.0, 0.1, "or_greater", "suffix:s") var swap_recollect_cooldown := 1.0
 ## 寻路赶路自动弹射的冷却时间（秒），防止切换目标后连续弹射。
 @export_range(0.0, 20.0, 0.25, "or_greater", "suffix:s") var travel_boost_cooldown := 3.5
+
+@export_group("视野与探索")
+## 同通道无货架遮挡时的基础可视搜索半径（像素），再按性格缩放。
+@export_range(100.0, 3000.0, 20.0, "or_greater", "suffix:px") var sight_radius := 720.0
+## 货架拐角或柜台旁的近身察觉距离（像素），可察觉近在咫尺的遮挡商品。
+@export_range(0.0, 800.0, 10.0, "or_greater", "suffix:px") var corner_sense_radius := 280.0
+## 看到商品后脱离视野还能记住的基础秒数，再按性格缩放。
+@export_range(0.0, 30.0, 0.5, "or_greater", "suffix:s") var item_memory_seconds := 6.0
 
 @export_group("拥堵避让")
 ## 同一辆可见购物车持续停留在此范围内，才累计僵持时间。
@@ -152,6 +164,12 @@ var _time_bias := 0.0
 var _time_bias_expires := 0.0
 var _time_rng := RandomNumberGenerator.new()
 var _time_rng_ready := false
+var _seen_items: Dictionary[int, float] = {}
+var _visited_sectors: Dictionary[Vector2i, float] = {}
+var market_zones: Array[Dictionary] = []
+var target_zone_index := -1
+var _best_zone_index := -1
+var _zone_visited_until: Dictionary[int, float] = {}
 
 
 class ThrowAim:
@@ -236,7 +254,15 @@ func refresh_caption() -> void:
 		Action.DISPERSE: verb = "避开拥堵"
 		Action.STUN: verb = "眩晕"
 		Action.RETREAT: verb = "护货避让" if is_instance_valid(target) else "拉开距离"
-		Action.PATROL: verb = "巡场找货" if cart.used_slots() < cart.slot_limit else "护货巡场"
+		Action.PATROL:
+			if cart.used_slots() >= cart.slot_limit:
+				verb = "护货巡场"
+			elif target_zone_index >= 0 and target_zone_index < market_zones.size():
+				var zone := market_zones[target_zone_index]
+				var in_zone := (zone.rect as Rect2).has_point(global_position)
+				verb = ("%s%s找货" % ["在" if in_zone else "前往", str(zone.get("label", "区域"))])
+			else:
+				verb = "巡场找货"
 		Action.ATTACH_CART: verb = "接车中" if _interacting else "接车"
 		Action.CHASE_TRAILER: verb = "切副车"
 		Action.CHECKOUT: verb = "压哨冲收银" if checkout_rush else "去收银"
@@ -271,6 +297,23 @@ func _reset_interaction() -> void:
 	_interacting = false
 
 
+func _effective_cadence_scale() -> float:
+	return preference.search_cadence_scale if preference else 1.0
+
+
+func _effective_decision_interval() -> float:
+	return decision_interval * _effective_cadence_scale()
+
+
+func _effective_pause_delay() -> float:
+	return action_pause_delay * _effective_cadence_scale()
+
+
+func _effective_browse_speed() -> float:
+	var scale := preference.search_speed_scale if preference else 0.80
+	return cruise_speed * scale
+
+
 func _required_interact_delay(for_action: Action) -> float:
 	match for_action:
 		Action.SWAP:
@@ -283,8 +326,9 @@ func _required_interact_delay(for_action: Action) -> float:
 
 func _finish_timed_action() -> void:
 	_reset_interaction()
+	_mark_sector_visited(global_position)
 	set_action(Action.WAIT)
-	decision_left = action_pause_delay
+	decision_left = _effective_pause_delay()
 
 
 func _current_target_valid() -> bool:
@@ -337,7 +381,7 @@ func _physics_process(delta: float) -> void:
 		or (action == Action.CHASE_TRAILER and (not is_instance_valid(target) or not valid_rival_trailer(target))))
 	if invalid_target or (decision_left <= 0 and not _interacting):
 		decide(not invalid_target)
-		decision_left = decision_interval
+		decision_left = _effective_decision_interval()
 	if action in [Action.DASH, Action.AIM_THROW, Action.THROW, Action.RETREAT]:
 		return
 	if action in [Action.PICK, Action.SWAP] and is_instance_valid(target):
@@ -351,7 +395,7 @@ func _physics_process(delta: float) -> void:
 					_finish_timed_action()
 				else:
 					_reset_interaction()
-					drive_towards(target.global_position, cruise_speed, cart.pickup_radius, delta)
+					drive_towards(target.global_position, _effective_browse_speed(), cart.pickup_radius, delta)
 			else:
 				if not _interacting:
 					_interacting = true
@@ -369,7 +413,7 @@ func _physics_process(delta: float) -> void:
 			if _interacting:
 				_reset_interaction()
 				refresh_caption()
-			drive_towards(target.global_position, cruise_speed, cart.pickup_radius, delta)
+			drive_towards(target.global_position, _effective_browse_speed(), cart.pickup_radius, delta)
 	elif action == Action.ATTACH_CART and is_instance_valid(target):
 		var candidate := target as MarketCart
 		if not valid_attachable_cart(candidate):
@@ -384,7 +428,7 @@ func _physics_process(delta: float) -> void:
 						_finish_timed_action()
 					else:
 						_reset_interaction()
-						drive_towards(candidate.global_position, cruise_speed, cart.pickup_radius, delta)
+						drive_towards(candidate.global_position, _effective_browse_speed(), cart.pickup_radius, delta)
 				else:
 					if not _interacting:
 						_interacting = true
@@ -402,7 +446,7 @@ func _physics_process(delta: float) -> void:
 				if _interacting:
 					_reset_interaction()
 					refresh_caption()
-				drive_towards(candidate.global_position, cruise_speed, cart.pickup_radius, delta)
+				drive_towards(candidate.global_position, _effective_browse_speed(), cart.pickup_radius, delta)
 	elif action == Action.CHASE_TRAILER and is_instance_valid(target):
 		var trailer := target as MarketCart
 		if not valid_rival_trailer(trailer):
@@ -440,10 +484,14 @@ func _physics_process(delta: float) -> void:
 	elif action == Action.PATROL:
 		patrol_time_left -= delta
 		if (not navigation and patrol_time_left <= 0) or global_position.distance_to(patrol_point) < WAYPOINT_RADIUS:
+			_mark_sector_visited(global_position)
 			if not next_patrol_point() and not _recover_from_wait():
 				set_action(Action.WAIT)
 				return
-		drive_towards(patrol_point, patrol_speed, WAYPOINT_RADIUS, delta)
+		var transit := (target_zone_index >= 0 and target_zone_index < market_zones.size()
+			and not (market_zones[target_zone_index].rect as Rect2).has_point(global_position))
+		var move_speed := _effective_browse_speed() if transit else patrol_speed
+		drive_towards(patrol_point, move_speed, WAYPOINT_RADIUS, delta)
 
 
 func reset_route() -> void:
@@ -565,7 +613,19 @@ func steer(point: Vector2, travel_speed: float, arrival_radius: float, delta: fl
 	var safe_speed := sqrt(fine_speed * fine_speed + 2.0 * acceleration * braking_distance)
 	var speed_limit := minf(cruise_speed, speed_at_current_load(travel_speed))
 	var heading := offset.normalized()
-	if allow_boost and action in [Action.PICK, Action.SWAP, Action.HUNT, Action.ATTACH_CART, Action.CHASE_TRAILER] and not travel_boost_used and travel_boost_cooldown_left <= 0.0 and backoff_left <= 0:
+	var urgent_deadline := not is_inf(round_time_left) and _deadline_slack(braking_distance / maxf(speed_limit, 35.0)) < maxf(6.0, preference.deadline_margin() + 4.0)
+	var in_transit_patrol := (action == Action.PATROL and target_zone_index >= 0 and target_zone_index < market_zones.size()
+		and not (market_zones[target_zone_index].rect as Rect2).has_point(global_position))
+	var want_boost := false
+	if action in [Action.HUNT, Action.CHASE_TRAILER]:
+		want_boost = true
+	elif action == Action.CHECKOUT:
+		want_boost = (checkout_rush or urgent_deadline) and braking_distance >= 120.0
+	elif in_transit_patrol:
+		want_boost = braking_distance >= 380.0
+	elif action in [Action.PICK, Action.SWAP, Action.ATTACH_CART]:
+		want_boost = braking_distance >= LONG_RUN_BOOST_DISTANCE or (urgent_deadline and braking_distance >= 180.0)
+	if allow_boost and want_boost and not travel_boost_used and travel_boost_cooldown_left <= 0.0 and backoff_left <= 0:
 		var boosted_velocity := linear_velocity + heading * speed_at_current_load(launch_speed)
 		var aligned := linear_velocity.dot(heading) > 0.9 * linear_velocity.length()
 		var stop := global_position + boosted_velocity * boosted_velocity.length() / (2.0 * acceleration)
@@ -795,13 +855,200 @@ func make_space(threat: MarketCharacter = null, separate := false) -> void:
 		set_action(Action.DISPERSE)
 
 
+func _patrol_sector(point: Vector2) -> Vector2i:
+	return Vector2i((point / PATROL_SECTOR_SIZE).floor())
+
+
+func _mark_sector_visited(point: Vector2) -> void:
+	for key: Vector2i in _visited_sectors.keys():
+		if _visited_sectors[key] <= drive_time:
+			_visited_sectors.erase(key)
+	_visited_sectors[_patrol_sector(point)] = drive_time + PATROL_MEMORY_SECONDS
+
+
+func _effective_sight_radius() -> float:
+	var scale := preference.search_sight_scale if preference else 1.0
+	return sight_radius * scale
+
+
+func _item_visible_now(item: Item) -> bool:
+	var sight := _effective_sight_radius()
+	var corner := corner_sense_radius
+	if not item.shelf_bound:
+		sight *= 1.15
+		corner *= 1.15
+	var dist := global_position.distance_to(item.global_position)
+	if dist <= corner:
+		return true
+	if dist > sight:
+		return false
+	return not navigation or navigation.clear_segment(global_position, item.global_position, false)
+
+
+func _refresh_item_memory() -> void:
+	for id: int in _seen_items.keys():
+		if _seen_items[id] <= drive_time:
+			_seen_items.erase(id)
+	if not cart.items_parent:
+		return
+	var memory_scale := preference.search_memory_scale if preference else 1.0
+	var ttl := maxf(0.1, item_memory_seconds * memory_scale)
+	for item: Item in cart.items_parent.get_children():
+		if not valid_item(item):
+			_seen_items.erase(item.get_instance_id())
+			continue
+		if _item_visible_now(item):
+			_seen_items[item.get_instance_id()] = drive_time + ttl
+
+
+func _is_item_perceived(item: Item) -> bool:
+	if action in [Action.PICK, Action.SWAP] and target == item:
+		return true
+	return _seen_items.get(item.get_instance_id(), 0.0) > drive_time
+
+
+func _pick_zone_patrol_point(zone_idx: int, ignore_ignored := false) -> bool:
+	if zone_idx < 0 or zone_idx >= market_zones.size():
+		return false
+	var raw_rect := market_zones[zone_idx].rect as Rect2
+	var inner := raw_rect.grow(-80.0) if raw_rect.size.x > 200.0 and raw_rect.size.y > 200.0 else raw_rect
+	var inside_zone := raw_rect.has_point(global_position)
+	var desired_gap := maxf(CONTEST_RADIUS * 1.6, dispersal_distance() * 1.2)
+	var seat := maxi(0, rivals.find(self))
+	var best_score := -INF
+	var best_point := Vector2.INF
+	var leg_length := 0.0
+	for step in 9:
+		var idx := (step + seat + patrol_leg) % 9
+		var gx := float(idx % 3) * 0.5
+		var gy := float(idx / 3) * 0.5
+		var tx := lerpf(inner.position.x + inner.size.x * 0.15, inner.end.x - inner.size.x * 0.15, gx)
+		var ty := lerpf(inner.position.y + inner.size.y * 0.15, inner.end.y - inner.size.y * 0.15, gy)
+		var point := Vector2(tx, ty)
+		if global_position.distance_to(point) < WAYPOINT_RADIUS * 4.0:
+			continue
+		if not ignore_ignored and navigation and ignored_until.get(navigation.cell(point), 0.0) > drive_time:
+			continue
+		var unvisited := float(_visited_sectors.get(_patrol_sector(point), 0.0)) <= drive_time
+		if inside_zone and not ignore_ignored and not unvisited:
+			continue
+		var path := navigation.path(global_position, point) if navigation else PackedVector2Array([point])
+		if path.is_empty():
+			continue
+		var clearance := minf(nearest_rival_distance(point), desired_gap)
+		var score := clearance + (desired_gap * 0.9 if unvisited else 0.0)
+		if score > best_score:
+			best_score = score
+			best_point = point
+			leg_length = Navigation.path_length(global_position, path)
+	patrol_leg += 1
+	if not best_point.is_finite():
+		return false
+	patrol_point = best_point
+	var move_speed := speed_at_current_load(patrol_speed if inside_zone else _effective_browse_speed())
+	patrol_time_left = leg_length / maxf(move_speed, 35.0) + 0.75
+	return true
+
+
+func _zone_rivals_count(zone_rect: Rect2, zone_idx: int) -> int:
+	var count := 0
+	for rival in rivals:
+		if rival == self or not is_instance_valid(rival) or rival.freeze:
+			continue
+		var heading_here := rival is MarketGrandma and (rival as MarketGrandma).action == Action.PATROL and (rival as MarketGrandma).target_zone_index == zone_idx
+		if zone_rect.has_point(rival.global_position) or heading_here:
+			count += 1
+	return count
+
+
+func _max_zone_avg_cents() -> float:
+	var peak := 0.0
+	for zone in market_zones:
+		peak = maxf(peak, float(zone.get("avg_savings_cents", 0.0)))
+	return peak
+
+
+func _weakest_held_cents() -> float:
+	if cart.used_slots() < cart.slot_limit or cart.held_items.is_empty():
+		return 0.0
+	var lowest := INF
+	for data in cart.held_items:
+		lowest = minf(lowest, float(data.savings_cents()))
+	return lowest if is_finite(lowest) else 0.0
+
+
+## 「去哪找」：基于四区位置与平均价值认知，独立规划要前往搜寻的目标板块，不透视单件具体货位。
+func _evaluate_search_zones(allow_inside := false) -> Dictionary:
+	if market_zones.is_empty():
+		return {"index": -1, "score": 0.0}
+	var max_avg := maxf(_max_zone_avg_cents(), 1.0)
+	var min_held := _weakest_held_cents()
+	var fill_ratio := float(cart.used_slots()) / float(maxi(1, cart.slot_limit))
+	var transit_speed := maxf(speed_at_current_load(_effective_browse_speed()), 40.0)
+	var best_idx := -1
+	var best_zone_score := 0.0
+	for i in market_zones.size():
+		var zone := market_zones[i]
+		var rect := zone.rect as Rect2
+		var inside := rect.has_point(global_position)
+		if inside and not allow_inside:
+			continue
+		var avg_cents := float(zone.get("avg_savings_cents", 0.0))
+		if cart.used_slots() >= cart.slot_limit and avg_cents <= min_held * 1.1:
+			continue
+		var center := rect.get_center()
+		var dist := global_position.distance_to(center)
+		if _detour_slack(center, dist / transit_speed, 2.5) < 0.0:
+			continue
+		var value_appeal := clampf(avg_cents / max_avg, 0.08, 1.0)
+		var near_appeal := 1.0 / (1.0 + dist / 1500.0)
+		var appeal := lerpf(near_appeal, value_appeal, 0.20 + 0.72 * preference.value_bias)
+		var rivals_in_zone := _zone_rivals_count(rect, i)
+		if preference.crowd_bias < 0.0:
+			appeal /= (1.0 + float(rivals_in_zone) * (0.45 - 0.65 * preference.crowd_bias))
+		elif preference.crowd_bias > 0.0:
+			appeal *= (1.0 + 0.14 * preference.crowd_bias * minf(float(rivals_in_zone), 3.0))
+		if float(_zone_visited_until.get(i, 0.0)) > drive_time:
+			appeal *= 0.20
+		if target_zone_index == i:
+			appeal *= 1.20
+		var score := 0.56 * appeal * (1.0 - 0.35 * fill_ratio)
+		if score > best_zone_score:
+			best_zone_score = score
+			best_idx = i
+	return {"index": best_idx, "score": best_zone_score}
+
+
+func consider_search_zone(scarce: bool) -> void:
+	_best_zone_index = -1
+	if scarce or market_zones.is_empty():
+		return
+	var plan := _evaluate_search_zones(false)
+	var idx := int(plan.index)
+	var score := float(plan.score)
+	if idx >= 0 and score > 0.0 and consider(Action.PATROL, null, score):
+		_best_zone_index = idx
+
+
 func next_patrol_point(ignore_ignored := false) -> bool:
-	# 内外双环共 16 个交错巡逻点，按座位与步进错开并优先挑选远离所有对手及其副车的空旷区域。
+	if not market_zones.is_empty():
+		if target_zone_index >= 0 and target_zone_index < market_zones.size():
+			if _pick_zone_patrol_point(target_zone_index, ignore_ignored):
+				return true
+			if not ignore_ignored:
+				_zone_visited_until[target_zone_index] = drive_time + ZONE_COOLDOWN_SECONDS
+		var next_plan := _evaluate_search_zones(true)
+		var chosen := int(next_plan.index)
+		if chosen >= 0:
+			target_zone_index = chosen
+			if _pick_zone_patrol_point(chosen, ignore_ignored):
+				return true
+	# 内外双环共 16 个交错巡逻点，按座位与步进错开，优先挑未刚逛过且远离对手的通道区域。
 	var seat := maxi(0, rivals.find(self))
 	var stride := 1 if seat % 2 == 0 else -1
 	var bounds := cart.ground_bounds
 	var safe_bounds := bounds.grow(-16.0) if bounds.size.x > 48.0 and bounds.size.y > 48.0 else bounds
-	var best_clearance := -INF
+	var best_score := -INF
 	var leg_length := 0.0
 	var desired_gap := maxf(CONTEST_RADIUS * 1.8, dispersal_distance() * 1.4)
 	var nearby := nearest_rival_distance(global_position) < desired_gap
@@ -821,14 +1068,16 @@ func next_patrol_point(ignore_ignored := false) -> bool:
 			continue
 		if nearby:
 			clearance += minf(nearest_rival_distance(global_position.move_toward(path[0], PERSONAL_SPACE), Traffic.LOOKAHEAD), dispersal_distance())
-		if clearance > best_clearance:
-			best_clearance = clearance
+		var unvisited := float(_visited_sectors.get(_patrol_sector(point), 0.0)) <= drive_time
+		var exploration_score := clearance + (desired_gap * 0.9 if unvisited else 0.0)
+		if exploration_score > best_score:
+			best_score = exploration_score
 			patrol_point = point
 			leg_length = Navigation.path_length(global_position, path)
-			if not nearby and clearance >= desired_gap:
+			if not nearby and unvisited and clearance >= desired_gap:
 				break
 	patrol_leg += 1
-	if best_clearance == -INF:
+	if best_score == -INF:
 		return false
 	patrol_time_left = leg_length / speed_at_current_load(patrol_speed) + 0.75
 	return true
@@ -914,6 +1163,7 @@ func decide(respect_commit := false) -> void:
 	best_target = null
 	best_score = 0.0
 	_best_pressure = false
+	_best_zone_index = -1
 	var all_goods := cart.all_held_items()
 	var threat: MarketCharacter
 	if not all_goods.is_empty() and recovery_left <= 0:
@@ -953,6 +1203,7 @@ func decide(respect_commit := false) -> void:
 		consider_carts(avoid, reachable_goods)
 		var scarce := goods_rate <= 0.0 and (not cart.items_parent or not cart.items_parent.get_children().any(valid_item))
 		consider_checkout(goods_rate, scarce, avoid)
+		consider_search_zone(scarce)
 		if not avoid.is_empty():
 			if best_action == Action.WAIT and (action == Action.DISPERSE or not traffic.in_lane_encounter()) and not Crowd.clear_of(avoid, global_position, dispersal_distance()):
 				_disperse(avoid)
@@ -999,6 +1250,16 @@ func decide(respect_commit := false) -> void:
 		pending_ammo = all_goods.back()
 		crowd.announce(best_target, cart.throw_rules.hold_seconds + cart.throw_rules.charge_seconds + DECISION_INTERVAL)
 		set_action(Action.AIM_THROW, best_target, counter, _best_pressure)
+	elif best_action == Action.PATROL:
+		var zone_changed := _best_zone_index >= 0 and _best_zone_index != target_zone_index
+		if _best_zone_index >= 0:
+			target_zone_index = _best_zone_index
+		if action != Action.PATROL or zone_changed:
+			reset_route()
+			if cart.ground_bounds.has_area() and next_patrol_point():
+				set_action(Action.PATROL)
+			else:
+				_recover_from_wait()
 	elif best_action != Action.WAIT:
 		set_action(best_action, best_target)
 	elif action != Action.PATROL:
@@ -1035,12 +1296,13 @@ func _disperse(neighbours: Array[MarketCharacter]) -> void:
 
 
 func consider_goods(avoid: Array[MarketCharacter] = [], reachable_out: Dictionary = {}) -> float:
+	_refresh_item_memory()
 	var best_rate := 0.0
 	var cargo_value := clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
 	var en_route_checkout := action == Action.CHECKOUT and not checkout_rush and checkout_rect.has_area()
 	var checkout_point := _checkout_target_point() if en_route_checkout else Vector2.ZERO
 	var direct_to_checkout := route_distance(global_position, checkout_point, 16.0) if en_route_checkout else INF
-	var load_speed := speed_at_current_load(cruise_speed)
+	var load_speed := speed_at_current_load(_effective_browse_speed())
 	var crowd_bonus := 0.5 * maxf(0.0, preference.crowd_bias)
 	var max_checkout_bonus := 0.55 * maxf(0.0, 1.15 - 0.35 * preference.guard_bias)
 	var can_prune := preference.crowd_bias <= 3.0
@@ -1048,7 +1310,7 @@ func consider_goods(avoid: Array[MarketCharacter] = [], reachable_out: Dictionar
 	var offers: Dictionary[ItemData, Interaction.Grid.Offer] = {}
 	var candidates: Array[Dictionary] = []
 	for item: Item in cart.items_parent.get_children():
-		if not valid_item(item):
+		if not valid_item(item) or not _is_item_perceived(item):
 			continue
 		if ignored_until.get(item.get_instance_id(), 0.0) > drive_time:
 			continue
@@ -1739,11 +2001,17 @@ func consider_checkout(goods_rate: float, scarce: bool, avoid: Array[MarketChara
 	var prudence := preference.guard_bias
 	var sub_count := cart_train.sub_carts.size() if cart_train else 0
 	var preferred_max := preference.effective_max_sub_carts(cart_train.max_sub_carts) if cart_train else 0
-	if scarce or goods_rate <= 0.0:
-		consider(Action.CHECKOUT, null, 1.25 + 0.55 * prudence)
-		return
 	var target_fill := lerpf(0.62, 0.92, greed)
 	var target_value := lerpf(1100.0, 2400.0, greed)
+	var slack := _deadline_slack(eta)
+	var horizon := preference.deadline_horizon()
+	if scarce:
+		consider(Action.CHECKOUT, null, 1.25 + 0.55 * prudence)
+		return
+	if goods_rate <= 0.0:
+		if fill_ratio >= target_fill * 0.85 or projected >= target_value * 0.85 or slack < horizon or free_slots <= 0:
+			consider(Action.CHECKOUT, null, 1.25 + 0.55 * prudence)
+		return
 	var readiness := maxf(clampf(fill_ratio / target_fill, 0.0, 1.35), clampf(projected / target_value, 0.0, 1.35))
 	var threat_count := _rivals_near(global_position)
 	if fill_ratio < target_fill and projected < target_value and free_slots > 0:
@@ -1758,8 +2026,6 @@ func consider_checkout(goods_rate: float, scarce: bool, avoid: Array[MarketChara
 	var distance_keep := 1.0 / (1.0 + eta / 10.0)
 	var score := 0.90 * readiness * risk_boost * distance_keep * lerpf(1.25, 0.78, greed) / opportunity_drag
 	# 倒计时规划：余量进入性格对应的窗口后，越接近截止越倾向于现在就去收银。
-	var slack := _deadline_slack(eta)
-	var horizon := preference.deadline_horizon()
 	if slack < horizon:
 		var urgency := clampf(1.0 - slack / horizon, 0.0, 1.0)
 		var cargo_share := clampf(projected / target_value, 0.2, 1.0)
@@ -1797,7 +2063,7 @@ func consider_carts(avoid: Array[MarketCharacter] = [], reachable_cache: Diction
 	var next_grid_size := _grid_size_for_carts(mini(current_sub_count + 1, cart_train.max_sub_carts))
 	if cart.items_parent:
 		for item: Item in cart.items_parent.get_children():
-			if not valid_item(item):
+			if not valid_item(item) or not _is_item_perceived(item):
 				continue
 			var item_id := item.get_instance_id()
 			if ignored_until.get(item_id, 0.0) > drive_time:

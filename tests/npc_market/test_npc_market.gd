@@ -424,6 +424,7 @@ func test_long_straight_drive() -> void:
 	var arena := make_arena(19, Vector2i(1800, 542), 0, false)
 	arena.set_physics_process(false)
 	var npc := arena.contestants[0]
+	npc.sight_radius = 2000.0
 	npc.position = Vector2(100, 270)
 	npc.cart.spawn_item(arena.products[0], npc.position + Vector2.RIGHT * 1550)
 	npc.active = true

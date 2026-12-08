@@ -35,7 +35,7 @@ rect = Rect2(96, 1152, 1696, 800)
 shelf_count = 5
 shelf_count_min = 4
 shelf_count_max = 7
-aisle = 160.0
+aisle = 300.0
 density = 0.45
 
 [sub_resource type="Resource" id="ZoneBakery"]
@@ -44,7 +44,7 @@ shelf_data = ExtResource("6_bakery")
 rect = Rect2(2048, 1152, 1696, 800)
 shelf_count = 5
 shelf_count_min = 9
-shelf_count_max = 7
+shelf_count_max = 16
 density = 0.7
 
 [resource]
