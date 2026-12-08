@@ -8,17 +8,15 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
 const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
-const FLOOR_ORIGIN := Vector2(20, 84)
-const BOTTOM_MARGIN := 22.0
-const ENTRY_DEPTH := 57.0
 const ITEM_GAP := 2.0
 const SHOPPERS := 7
 const ROUND_SECONDS := 60.0
+const HUD_TOP_PADDING := 64.0
 enum Phase { READY, SHOPPING, FINISHED }
 
 @export_group("开局设置")
-## 可行走场地的宽和高（像素）。入口每人至少占 32 像素宽，场地至少高 128 像素。
-@export var arena_size := Vector2i(1112, 542)
+## 可行走场地的宽和高（像素），与 scenes/map/market_map.tscn 的可通行地面保持一致。
+@export var arena_size := Vector2i(3840, 2048)
 ## 开局随机散落的商品总件数。0 表示空场；数量超过场地容量时会提示可容纳的件数。
 @export_range(0, 200, 1, "or_greater") var product_count := 20
 ## 0 表示随机开局。场地、件数及商品列表相同时，使用相同的非零种子可以复现商品和位置。
@@ -45,8 +43,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var perimeter: CollisionPolygon2D
 ## 场内静态障碍物的父节点。可在编辑器中移动方块，越界或进入底部出发区的方块在开局时停用。
 @export var obstacles: Node2D
-## 是否启用上面那些静态方块。演示场景改用货架时关掉，方块会被隐藏并不参与碰撞和寻路。
-@export var obstacles_enabled := true
+## 是否启用上面那些静态方块。改用超市地图与货架后默认关闭。
+@export var obstacles_enabled := false
 ## 额外参与寻路的静态几何根节点，可拖入带碰撞的 TileMapLayer 或货架。场内有效方块自动加入。
 @export var navigation_sources: Array[Node2D]
 ## 地面商品和飞行中商品的父节点。
@@ -67,8 +65,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var player_status: Label
 ## 跟随玩家头顶的“你”字标记。镜头变焦时保持屏幕字号。
 @export var player_marker: Label
-## 可选：选手出生矩形。设了就从这里（例如右侧大门）排开；留空时沿底边排开。
-@export var spawn_rect := Rect2()
+## 选手出生矩形。默认从东侧大门前沿主干道竖向排开；留空时沿底边排开。
+@export var spawn_rect := Rect2(3686, 896, 100, 256)
 
 @export_group("收银台")
 ## 收银触发区（竞技场局部坐标），与 MarketLayout.checkout_rect 保持一致。
@@ -95,7 +93,10 @@ var _checkout_note_left := 0.0
 
 
 func _ready() -> void:
-	floor_rect = Rect2(FLOOR_ORIGIN, Vector2(arena_size))
+	floor_rect = Rect2(Vector2.ZERO, Vector2(arena_size))
+	var map_camera := get_node_or_null("Map/Camera2D") as Camera2D
+	if map_camera:
+		map_camera.enabled = false
 	var sample: Item = MarketCharacter.Interaction.ITEM_SCENE.instantiate()
 	var collider := sample.collision_shape
 	if collider and collider.shape:
@@ -155,9 +156,10 @@ func _ready() -> void:
 		if shopper != player:
 			add_child(shopper)
 	var sources: Array[Node2D] = navigation_sources.duplicate()
-	for block: Node2D in obstacles.get_children():
-		if block.visible and not sources.has(block):
-			sources.append(block)
+	if obstacles:
+		for block: Node2D in obstacles.get_children():
+			if block.visible and not sources.has(block):
+				sources.append(block)
 	navigation.build(global_transform * floor_rect, contestants[0].cart_radius(), sources, contestants[0].collision_mask)
 	camera.make_current()
 	camera.force_update_scroll()
@@ -181,12 +183,12 @@ func _spawn_position(index: int, seats: int) -> Vector2:
 
 
 func fit_camera() -> void:
-	var padding := Vector2(2.0 * FLOOR_ORIGIN.x, FLOOR_ORIGIN.y + BOTTOM_MARGIN)
+	var padding := Vector2(24.0, HUD_TOP_PADDING + 16.0)
 	var available := (get_viewport_rect().size - padding).max(Vector2.ONE)
 	var ratio := available / floor_rect.size
 	var zoom_factor := minf(ratio.x, ratio.y)
 	camera.zoom = Vector2.ONE * zoom_factor
-	camera.position = floor_rect.get_center() - Vector2.DOWN * (FLOOR_ORIGIN.y - BOTTOM_MARGIN) * 0.5 / zoom_factor
+	camera.position = floor_rect.get_center() - Vector2.DOWN * ((HUD_TOP_PADDING - 16.0) * 0.5) / zoom_factor
 
 
 func visible_field() -> Rect2:
@@ -194,9 +196,7 @@ func visible_field() -> Rect2:
 
 
 func spawn_area() -> Rect2:
-	var area := floor_rect.grow(-4)
-	area.size.y -= ENTRY_DEPTH
-	return area
+	return floor_rect.grow(-4)
 
 
 func scatter_grid_limits() -> Vector2i:
@@ -205,8 +205,9 @@ func scatter_grid_limits() -> Vector2i:
 
 func configure_obstacles() -> void:
 	obstacle_bounds.clear()
+	if not obstacles:
+		return
 	var allowed := floor_rect
-	allowed.size.y -= ENTRY_DEPTH
 	for collider: CollisionShape2D in obstacles.find_children("*", "CollisionShape2D", true, false):
 		var transform_in_arena := global_transform.affine_inverse() * collider.global_transform
 		var bounds := transform_in_arena * collider.shape.get_rect()
@@ -573,11 +574,3 @@ func arrange_captions() -> void:
 		npc.leader.scale = npc.caption.scale
 		var to_local_point := npc.leader.get_global_transform_with_canvas().affine_inverse()
 		npc.leader.points = PackedVector2Array([to_local_point * start, to_local_point * end])
-
-
-func _draw() -> void:
-	if floor_rect.has_area():
-		draw_rect(floor_rect, Color("#354345"))
-		draw_rect(floor_rect, Color("#6e8580"), false, 2.0)
-		var entry_y := floor_rect.end.y - ENTRY_DEPTH
-		draw_line(Vector2(floor_rect.position.x + 20, entry_y), Vector2(floor_rect.end.x - 20, entry_y), Color("#58706c"), 1.0)

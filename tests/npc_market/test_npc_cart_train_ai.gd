@@ -20,14 +20,16 @@ func check(ok: bool, description: String) -> void:
 
 func make_arena(seed_value: int, max_carts := 0, initial_carts := 0, count := 0) -> Arena:
 	var arena: Arena = ARENA.instantiate()
+	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
+	if gen:
+		gen.generate_on_ready = false
 	arena.random_seed = seed_value
 	arena.arena_size = Vector2i(1112, 542)
+	arena.spawn_rect = Rect2()
 	arena.product_count = count
 	arena.max_total_carts = max_carts
 	arena.initial_free_carts = initial_carts
 	arena.max_free_carts = max_carts
-	for block in arena.obstacles.get_children():
-		block.free()
 	root.add_child(arena)
 	return arena
 

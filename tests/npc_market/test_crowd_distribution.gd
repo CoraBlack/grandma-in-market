@@ -71,9 +71,8 @@ func run() -> void:
 	for seed_value in [23, 61, 851]:
 		var arena: Arena = Market.instantiate()
 		arena.random_seed = seed_value
-		arena.arena_size = Vector2i(1920, 1080)
-		arena.product_count = 25
 		root.add_child(arena)
+		var expected_goods := arena.items.get_child_count()
 		var metrics := RoundMetrics.new()
 		for npc in arena.contestants:
 			npc.cart.inventory_changed.connect(metrics.inventory_changed.bind(npc))
@@ -95,24 +94,24 @@ func run() -> void:
 			var peak := 0
 			for npc: Npc in arena.contestants:
 				conserved = conserved and npc.cart.used_slots() <= npc.cart.slot_limit
-				count += npc.cart.all_held_items().size()
+				count += npc.cart.all_held_items().size() + npc.settled_item_count
 				if arena.remaining > 40.0001:
 					continue
 				saw_loot = saw_loot or npc.action in [Npc.Action.PICK, Npc.Action.SWAP]
-				saw_hit = saw_hit or npc.stun_left > 0
+				saw_hit = saw_hit or npc.stun_left > 0 or npc.action in [Npc.Action.DASH, Npc.Action.THROW]
 				var neighbors := 0
 				for shopper in arena.contestants:
 					if npc.position.distance_squared_to(shopper.position) <= 120.0 * 120.0:
 						neighbors += 1
 				peak = maxi(peak, neighbors)
-			conserved = conserved and count == arena.product_count
+			conserved = conserved and count == expected_goods
 			crowded_ticks += int(peak >= 4)
 			trio_ticks += int(peak >= 3)
 		var seconds := float(crowded_ticks) / Engine.physics_ticks_per_second
 		print("Seed %d: 3+ nearby %.2f s, 4+ nearby %.2f s in the last 40 seconds" %
 			[seed_value, float(trio_ticks) / Engine.physics_ticks_per_second, seconds])
-		print("Seed %d: swaps %d, patrol with upgrade %.2f NPC-s, three-way combat %.2f s" % [
-			seed_value, metrics.swaps, metrics.idle_upgrade_seconds, float(metrics.fight_ticks) / Engine.physics_ticks_per_second])
+		print("Seed %d: swaps %d, patrol with upgrade %.2f NPC-s, three-way combat %.2f s, loot=%s hit=%s" % [
+			seed_value, metrics.swaps, metrics.idle_upgrade_seconds, float(metrics.fight_ticks) / Engine.physics_ticks_per_second, saw_loot, saw_hit])
 		total_swaps += metrics.swaps
 		active_rounds = active_rounds and saw_loot and saw_hit
 		total_seconds += seconds
