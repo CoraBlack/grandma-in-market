@@ -191,6 +191,9 @@ func check_facing(actor: MarketCharacter, right: bool, message: String) -> void:
 
 func test_facing() -> void:
 	var arena: Arena = DEMO.instantiate()
+	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
+	if gen:
+		gen.generate_on_ready = false
 	arena.product_count = 0
 	arena.checkout_rect = Rect2()
 	root.add_child(arena)

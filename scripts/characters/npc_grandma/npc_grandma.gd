@@ -7,7 +7,7 @@ const Crowd := preload("res://scripts/characters/npc_grandma/crowd_encounter.gd"
 const Traffic := preload("res://scripts/characters/npc_grandma/cart_traffic.gd")
 
 enum Action { WAIT, PICK, CHASE, DASH, THROW, STUN, DONE, RETREAT, PATROL, SWAP, HUNT, SHADOW, AIM_THROW, DISPERSE, ATTACH_CART, CHASE_TRAILER, CHECKOUT }
-const DECISION_INTERVAL := 0.2
+const DECISION_INTERVAL := 0.4
 const REFERENCE_SPEED := 140.0
 const WAYPOINT_RADIUS := 8.0
 const PERSONAL_SPACE := 80.0
@@ -50,6 +50,22 @@ const Loot := preload("res://scripts/characters/npc_grandma/loot_estimate.gd")
 ## 攻击性高于护货倾向时，一次遇到同一前车最多低速挤位多少秒。设为 0 直接选择超车或让行。
 @export_range(0.0, 2.0, 0.05, "or_greater", "suffix:s") var squeeze_seconds := 0.5
 
+@export_group("行动节奏")
+## 两次常规决策之间的最小间隔（秒）。值越大，NPC 切换目标越不频繁。
+@export_range(0.05, 3.0, 0.05, "or_greater", "suffix:s") var decision_interval := DECISION_INTERVAL
+## 完成拾取、换货、接车或攻击后，停顿多少秒再开始下一轮决策。
+@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var action_pause_delay := 0.25
+## 锁定寻货/接车/追击目标后至少维持多少秒，避免多轮决策间频繁摇摆。
+@export_range(0.0, 5.0, 0.05, "or_greater", "suffix:s") var min_target_commit_seconds := 0.80
+## NPC 进入拾取圈后完成空位拾取或接副车所需的停顿延时（秒）。
+@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var pickup_delay := 0.30
+## SWAP 换货需要丢弃旧货时，额外叠加的丢弃延时（秒）。
+@export_range(0.0, 3.0, 0.05, "or_greater", "suffix:s") var drop_delay := 0.25
+## SWAP 换货丢弃的旧货在多少秒内对原主不可重拾或选中。
+@export_range(0.0, 5.0, 0.1, "or_greater", "suffix:s") var swap_recollect_cooldown := 1.0
+## 寻路赶路自动弹射的冷却时间（秒），防止切换目标后连续弹射。
+@export_range(0.0, 20.0, 0.25, "or_greater", "suffix:s") var travel_boost_cooldown := 3.5
+
 @export_group("拥堵避让")
 ## 同一辆可见购物车持续停留在此范围内，才累计僵持时间。
 @export_range(1.0, 400.0, 1.0, "or_greater", "suffix:px") var crowd_radius := 120.0
@@ -72,6 +88,9 @@ var active := false:
 		freeze = not value
 		if not value:
 			travel_charge = 0.0
+			travel_boost_cooldown_left = 0.0
+			_reset_interaction()
+			_commit_left = 0.0
 			linear_velocity = Vector2.ZERO
 			if action == Action.AIM_THROW:
 				set_action(Action.WAIT)
@@ -86,6 +105,10 @@ var travel_charge := 0.0:
 			cart.sfx.set_charge(Sound.Cue.DRIVE_CHARGE, value > 0.0)
 		travel_charge = value
 var travel_boost_used := false
+var travel_boost_cooldown_left := 0.0
+var _interact_elapsed := 0.0
+var _interacting := false
+var _commit_left := 0.0
 var retreat_point: Vector2
 var patrol_leg := 0
 var patrol_point: Vector2
@@ -158,7 +181,7 @@ func _on_inventory_changed() -> void:
 	crowd.reset_observation()
 	if action == Action.AIM_THROW and pending_ammo not in cart.all_held_items():
 		set_action(Action.WAIT)
-		decision_left = 0.0
+		decision_left = action_pause_delay
 	else:
 		refresh_caption()
 
@@ -167,6 +190,8 @@ func set_action(next: Action, next_target: Node2D = null, counter := false, pres
 	if next != action or next_target != target:
 		travel_charge = 0.0
 		travel_boost_used = false
+		_reset_interaction()
+		_commit_left = min_target_commit_seconds if next in [Action.PICK, Action.SWAP, Action.ATTACH_CART, Action.HUNT, Action.SHADOW] else 0.0
 		reset_route()
 	if action == Action.AIM_THROW and next != action:
 		if next != Action.THROW:
@@ -195,11 +220,11 @@ func refresh_caption() -> void:
 	match action:
 		Action.PICK:
 			if is_instance_valid(target):
-				verb = "追" + (target as Item).data.item_name
+				verb = ("拿取" if _interacting else "追") + (target as Item).data.item_name
 		Action.CHASE: verb = "追车"
 		Action.HUNT: verb = "寻找抢货机会"
 		Action.SHADOW: verb = "跟车等散货"
-		Action.SWAP: verb = "挑货换货"
+		Action.SWAP: verb = "换货中" if _interacting else "挑货换货"
 		Action.DASH: verb = "反击（冲撞）" if countering else "冲撞"
 		Action.AIM_THROW: verb = "反击（投掷蓄力）" if countering else "投掷蓄力"
 		Action.THROW: verb = "反击（投掷）" if countering else "投掷"
@@ -207,7 +232,7 @@ func refresh_caption() -> void:
 		Action.STUN: verb = "眩晕"
 		Action.RETREAT: verb = "护货避让" if is_instance_valid(target) else "拉开距离"
 		Action.PATROL: verb = "巡场找货" if cart.used_slots() < cart.slot_limit else "护货巡场"
-		Action.ATTACH_CART: verb = "接车"
+		Action.ATTACH_CART: verb = "接车中" if _interacting else "接车"
 		Action.CHASE_TRAILER: verb = "切副车"
 		Action.CHECKOUT: verb = "压哨冲收银" if checkout_rush else "去收银"
 		Action.DONE: verb = "结束"
@@ -236,12 +261,49 @@ func refresh_caption() -> void:
 	caption.reset_size()
 
 
+func _reset_interaction() -> void:
+	_interact_elapsed = 0.0
+	_interacting = false
+
+
+func _required_interact_delay(for_action: Action) -> float:
+	match for_action:
+		Action.SWAP:
+			return maxf(0.0, pickup_delay) + maxf(0.0, drop_delay)
+		Action.PICK, Action.ATTACH_CART:
+			return maxf(0.0, pickup_delay)
+		_:
+			return 0.0
+
+
+func _finish_timed_action() -> void:
+	_reset_interaction()
+	set_action(Action.WAIT)
+	decision_left = action_pause_delay
+
+
+func _current_target_valid() -> bool:
+	if not is_instance_valid(target):
+		return false
+	match action:
+		Action.PICK, Action.SWAP:
+			return valid_item(target)
+		Action.ATTACH_CART:
+			return valid_attachable_cart(target)
+		Action.HUNT, Action.SHADOW:
+			return target is MarketCharacter and not (target as MarketCharacter).freeze
+		_:
+			return false
+
+
 func _physics_process(delta: float) -> void:
 	if not active:
 		return
 	super(delta)
 	drive_time += delta
 	cooldown = maxf(0, cooldown - delta)
+	travel_boost_cooldown_left = maxf(0.0, travel_boost_cooldown_left - delta)
+	_commit_left = maxf(0.0, _commit_left - delta)
 	if action == Action.STUN:
 		return
 	crowd.sample(self)
@@ -253,7 +315,7 @@ func _physics_process(delta: float) -> void:
 		if lock_left > 0:
 			return
 		set_action(Action.WAIT)
-		decision_left = 0
+		decision_left = action_pause_delay
 	if action == Action.RETREAT:
 		lock_left -= delta
 		drive_towards(retreat_point, cruise_speed, WAYPOINT_RADIUS, delta)
@@ -261,41 +323,86 @@ func _physics_process(delta: float) -> void:
 		if safe or global_position.distance_to(retreat_point) < WAYPOINT_RADIUS or (lock_left <= 0 and (
 				not navigation or (not crowd.stalled.is_empty() and not traffic.in_lane_encounter()))):
 			set_action(Action.WAIT)
-			decision_left = 0
+			decision_left = action_pause_delay
 		return
 	decision_left -= delta
-	if (decision_left <= 0
-			or (action in [Action.PICK, Action.SWAP] and (not is_instance_valid(target) or not valid_item(target)))
-			or (action == Action.ATTACH_CART and (not is_instance_valid(target) or not valid_attachable_cart(target)))
-			or (action == Action.CHASE_TRAILER and (not is_instance_valid(target) or not valid_rival_trailer(target)))):
+	var invalid_target := (
+		(action in [Action.PICK, Action.SWAP] and (not is_instance_valid(target) or not valid_item(target)))
+		or (action == Action.ATTACH_CART and (not is_instance_valid(target) or not valid_attachable_cart(target)))
+		or (action == Action.CHASE_TRAILER and (not is_instance_valid(target) or not valid_rival_trailer(target))))
+	if invalid_target or (decision_left <= 0 and not _interacting):
 		decide()
-		decision_left = DECISION_INTERVAL
+		decision_left = decision_interval
 	if action in [Action.DASH, Action.AIM_THROW, Action.THROW, Action.RETREAT]:
 		return
 	if action in [Action.PICK, Action.SWAP] and is_instance_valid(target):
 		var in_reach := global_position.distance_to(target.global_position) <= cart.pickup_radius
-		if in_reach and (not navigation or navigation.clear_segment(global_position, target.global_position, false)) and cart.try_pick_up(target as Item, action == Action.SWAP):
-			set_action(Action.WAIT)
-			decision_left = 0
+		var can_reach := in_reach and (not navigation or navigation.clear_segment(global_position, target.global_position, false))
+		if can_reach:
+			var needed := _required_interact_delay(action)
+			var recollect := swap_recollect_cooldown if action == Action.SWAP else 0.0
+			if needed <= 0.0:
+				if cart.try_pick_up(target as Item, action == Action.SWAP, recollect):
+					_finish_timed_action()
+				else:
+					_reset_interaction()
+					drive_towards(target.global_position, cruise_speed, cart.pickup_radius, delta)
+			else:
+				if not _interacting:
+					_interacting = true
+					_interact_elapsed = 0.0
+					travel_charge = 0.0
+					refresh_caption()
+				drive_velocity(Vector2.ZERO, delta)
+				_interact_elapsed += delta
+				if _interact_elapsed >= needed:
+					if cart.try_pick_up(target as Item, action == Action.SWAP, recollect):
+						_finish_timed_action()
+					else:
+						_finish_timed_action()
 		else:
+			if _interacting:
+				_reset_interaction()
+				refresh_caption()
 			drive_towards(target.global_position, cruise_speed, cart.pickup_radius, delta)
 	elif action == Action.ATTACH_CART and is_instance_valid(target):
 		var candidate := target as MarketCart
 		if not valid_attachable_cart(candidate):
-			set_action(Action.WAIT)
-			decision_left = 0
+			_finish_timed_action()
 		else:
 			var in_reach := global_position.distance_to(candidate.global_position) <= cart.pickup_radius
-			if in_reach and (not navigation or navigation.clear_segment(global_position, candidate.global_position, false)) and cart_train.try_attach_cart(candidate):
-				set_action(Action.WAIT)
-				decision_left = 0
+			var can_reach := in_reach and (not navigation or navigation.clear_segment(global_position, candidate.global_position, false))
+			if can_reach:
+				var needed := _required_interact_delay(Action.ATTACH_CART)
+				if needed <= 0.0:
+					if cart_train.try_attach_cart(candidate):
+						_finish_timed_action()
+					else:
+						_reset_interaction()
+						drive_towards(candidate.global_position, cruise_speed, cart.pickup_radius, delta)
+				else:
+					if not _interacting:
+						_interacting = true
+						_interact_elapsed = 0.0
+						travel_charge = 0.0
+						refresh_caption()
+					drive_velocity(Vector2.ZERO, delta)
+					_interact_elapsed += delta
+					if _interact_elapsed >= needed:
+						if cart_train.try_attach_cart(candidate):
+							_finish_timed_action()
+						else:
+							_finish_timed_action()
 			else:
+				if _interacting:
+					_reset_interaction()
+					refresh_caption()
 				drive_towards(candidate.global_position, cruise_speed, cart.pickup_radius, delta)
 	elif action == Action.CHASE_TRAILER and is_instance_valid(target):
 		var trailer := target as MarketCart
 		if not valid_rival_trailer(trailer):
 			set_action(Action.WAIT)
-			decision_left = 0
+			decision_left = action_pause_delay
 		elif (cooldown <= 0.0 and global_position.distance_to(trailer.global_position) <= dash_distance
 				and (not navigation or navigation.clear_segment(global_position, trailer.global_position))
 				and can_break_trailer_by_ram(trailer)):
@@ -310,19 +417,19 @@ func _physics_process(delta: float) -> void:
 		lock_left -= delta
 		if Crowd.clear_of(crowd.leaving, global_position, dispersal_distance()):
 			set_action(Action.WAIT)
-			decision_left = 0.0
+			decision_left = action_pause_delay
 		elif lock_left <= 0.0:
 			make_space(null, true)
 		elif global_position.distance_to(retreat_point) >= WAYPOINT_RADIUS:
 			drive_towards(retreat_point, cruise_speed, WAYPOINT_RADIUS, delta)
 		else:
 			drive_velocity(Vector2.ZERO, delta)
-			lock_left = minf(lock_left, DECISION_INTERVAL)
+			lock_left = minf(lock_left, decision_interval)
 	elif action == Action.CHECKOUT:
 		if not checkout_rect.has_area() or cart.all_held_items().is_empty():
 			checkout_rush = false
 			set_action(Action.WAIT)
-			decision_left = 0.0
+			decision_left = action_pause_delay
 		else:
 			drive_towards(_checkout_target_point(), cruise_speed, WAYPOINT_RADIUS, delta)
 	elif action == Action.PATROL:
@@ -355,7 +462,7 @@ func abandon_route() -> void:
 		lock_left = 0.0
 		return
 	set_action(Action.WAIT)
-	decision_left = 0.0
+	decision_left = action_pause_delay
 
 
 func route_distance(from: Vector2, to: Vector2, reach := 0.0) -> float:
@@ -453,7 +560,7 @@ func steer(point: Vector2, travel_speed: float, arrival_radius: float, delta: fl
 	var safe_speed := sqrt(fine_speed * fine_speed + 2.0 * acceleration * braking_distance)
 	var speed_limit := minf(cruise_speed, speed_at_current_load(travel_speed))
 	var heading := offset.normalized()
-	if allow_boost and action in [Action.PICK, Action.SWAP, Action.HUNT, Action.ATTACH_CART, Action.CHASE_TRAILER] and not travel_boost_used and backoff_left <= 0:
+	if allow_boost and action in [Action.PICK, Action.SWAP, Action.HUNT, Action.ATTACH_CART, Action.CHASE_TRAILER] and not travel_boost_used and travel_boost_cooldown_left <= 0.0 and backoff_left <= 0:
 		var boosted_velocity := linear_velocity + heading * speed_at_current_load(launch_speed)
 		var aligned := linear_velocity.dot(heading) > 0.9 * linear_velocity.length()
 		var stop := global_position + boosted_velocity * boosted_velocity.length() / (2.0 * acceleration)
@@ -463,6 +570,7 @@ func steer(point: Vector2, travel_speed: float, arrival_radius: float, delta: fl
 				travel_charge = 0.0
 				launch(heading, 1.0)
 				travel_boost_used = true
+				travel_boost_cooldown_left = travel_boost_cooldown
 				return
 		else:
 			travel_charge = 0.0
@@ -478,12 +586,17 @@ func drive_velocity(desired_velocity: Vector2, delta: float, speed_limit := INF)
 
 func _resume_after_stun() -> void:
 	set_action(Action.WAIT)
-	decision_left = 0.0
+	decision_left = action_pause_delay
 	make_space()
 
 
 func valid_item(item: Node2D) -> bool:
-	return is_instance_valid(item) and item is Item and not item.is_queued_for_deletion() and not item.in_flight
+	if not is_instance_valid(item) or not (item is Item) or item.is_queued_for_deletion():
+		return false
+	var shop_item := item as Item
+	if shop_item.in_flight or shop_item.is_pickup_blocked_for(self):
+		return false
+	return not cart.items_parent or shop_item.get_parent() == cart.items_parent
 
 
 func valid_attachable_cart(node: Node2D) -> bool:
@@ -752,6 +865,10 @@ func decide() -> void:
 		set_action(Action.CHECKOUT)
 		return
 	checkout_rush = false
+	if not counter and _commit_left > 0.0 and action in [Action.PICK, Action.SWAP, Action.ATTACH_CART, Action.HUNT, Action.SHADOW] and _current_target_valid():
+		if not crowd.stalled.is_empty() and not traffic.in_lane_encounter():
+			_disperse(crowd.stalled)
+		return
 	if not counter:
 		var duel := crowd.nearby_duel(self)
 		var avoid := crowd.leaving
@@ -1295,7 +1412,7 @@ func advance_throw(delta: float) -> void:
 			cart.throw_at(index, aim.direction, charge)
 			return
 	set_action(Action.WAIT)
-	decision_left = 0.0
+	decision_left = action_pause_delay
 
 
 func consider_attack(candidate_action: Action, candidate: Node2D, base_score: float, desire: float) -> bool:
@@ -1368,7 +1485,7 @@ func _try_jettison_empty_trailer() -> bool:
 func on_checkout_settled() -> void:
 	checkout_rush = false
 	set_action(Action.WAIT)
-	decision_left = 0.0
+	decision_left = action_pause_delay
 	if not cart_train or cart_train.sub_carts.is_empty():
 		return
 	var floor_goods := 0

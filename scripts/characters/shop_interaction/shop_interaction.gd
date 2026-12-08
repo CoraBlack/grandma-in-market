@@ -286,7 +286,7 @@ func exchange_indices(incoming: ItemData) -> PackedInt32Array:
 	return offer.removed if offer else PackedInt32Array()
 
 
-func try_pick_up(item: Item, allow_exchange := false) -> bool:
+func try_pick_up(item: Item, allow_exchange := false, drop_recollect_cooldown := 0.0) -> bool:
 	if not is_instance_valid(item) or item.get_parent() != items_parent:
 		return false
 	if not item.can_pick_up(global_position, pickup_radius, get_parent()):
@@ -301,7 +301,7 @@ func try_pick_up(item: Item, allow_exchange := false) -> bool:
 	item_rects = offer.layout
 	item.hide()
 	item.queue_free()
-	drop_cargo(removed)
+	drop_cargo(removed, global_position, drop_recollect_cooldown)
 	sfx.play(Sound.Cue.PICKUP)
 	if show_item_info:
 		print("拾取 ", item.data.item_name)
