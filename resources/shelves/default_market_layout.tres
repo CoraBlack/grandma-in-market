@@ -13,8 +13,8 @@ script = ExtResource("2_zone")
 shelf_data = ExtResource("3_fresh")
 rect = Rect2(96, 96, 1696, 800)
 shelf_count = 5
-shelf_count_min = 3
-shelf_count_max = 7
+shelf_count_min = 7
+shelf_count_max = 10
 aisle = 112.0
 density = 0.85
 reserved_rects = Array[Rect2]([Rect2(1088, 352, 96, 64), Rect2(608, 480, 96, 64), Rect2(1120, 608, 128, 64)])
@@ -24,8 +24,8 @@ script = ExtResource("2_zone")
 shelf_data = ExtResource("4_daily")
 rect = Rect2(2048, 96, 1696, 800)
 shelf_count = 5
-shelf_count_min = 3
-shelf_count_max = 7
+shelf_count_min = 10
+shelf_count_max = 15
 density = 1.0
 
 [sub_resource type="Resource" id="ZoneAppliance"]
@@ -33,9 +33,9 @@ script = ExtResource("2_zone")
 shelf_data = ExtResource("5_appliance")
 rect = Rect2(96, 1152, 1696, 800)
 shelf_count = 5
-shelf_count_min = 3
+shelf_count_min = 4
 shelf_count_max = 7
-aisle = 120.0
+aisle = 160.0
 density = 0.45
 
 [sub_resource type="Resource" id="ZoneBakery"]
@@ -43,7 +43,7 @@ script = ExtResource("2_zone")
 shelf_data = ExtResource("6_bakery")
 rect = Rect2(2048, 1152, 1696, 800)
 shelf_count = 5
-shelf_count_min = 3
+shelf_count_min = 9
 shelf_count_max = 7
 density = 0.7
 
