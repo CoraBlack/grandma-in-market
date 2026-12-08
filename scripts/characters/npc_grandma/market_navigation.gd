@@ -3,6 +3,7 @@ extends RefCounted
 
 const CELL := 32.0
 const SECTOR := 256.0
+const MAX_RUNTIME_CACHE := 4096
 
 class Barrier:
 	var outline: PackedVector2Array
@@ -29,6 +30,10 @@ var _field: Rect2
 var _sectors: Dictionary[Vector2i, Array] = {}
 var _components: Dictionary[Vector2i, int] = {}
 var _grid_paths: Dictionary[Vector4i, PackedVector2Array] = {}
+var _static_pulled_paths: Dictionary[Vector4i, PackedVector2Array] = {}
+var _pulled_paths: Dictionary[Vector4i, PackedVector2Array] = {}
+var _static_anchors: Dictionary[Vector3i, Array] = {}
+var _anchors_cache: Dictionary[Vector3i, Array] = {}
 
 
 func build(field: Rect2, cart_radius: float, sources: Array[Node2D], collision_mask: int) -> void:
@@ -44,6 +49,10 @@ func build(field: Rect2, cart_radius: float, sources: Array[Node2D], collision_m
 	grid.fill_solid_region(grid.region, false)
 	_sectors.clear()
 	_grid_paths.clear()
+	_static_pulled_paths.clear()
+	_pulled_paths.clear()
+	_static_anchors.clear()
+	_anchors_cache.clear()
 	var settings := NavigationPolygon.new()
 	settings.parsed_geometry_type = NavigationPolygon.PARSED_GEOMETRY_STATIC_COLLIDERS
 	settings.parsed_collision_mask = collision_mask
@@ -145,7 +154,28 @@ func direct(start: Vector2, goal: Vector2, reach: float) -> bool:
 	return clear_segment(start, end) and (reach <= 0.0 or clear_segment(end, goal, false))
 
 
-func _anchors(point: Vector2, reach: float) -> Array[Vector2i]:
+static func _anchor_key(point: Vector2, reach: float) -> Vector3i:
+	return Vector3i(roundi(point.x * 2.0), roundi(point.y * 2.0), roundi(reach * 2.0))
+
+
+static func _evict_oldest(cache: Dictionary, limit: int, batch := 512) -> void:
+	if cache.size() < limit:
+		return
+	var keys := cache.keys()
+	var remove_count := mini(batch, keys.size())
+	for i in remove_count:
+		cache.erase(keys[i])
+
+
+func _anchors(point: Vector2, reach: float, pin_static := false) -> Array[Vector2i]:
+	var key := _anchor_key(point, reach)
+	if _static_anchors.has(key):
+		return _static_anchors[key]
+	if _anchors_cache.has(key):
+		var cached: Array[Vector2i] = _anchors_cache[key]
+		if pin_static:
+			_static_anchors[key] = cached
+		return cached
 	var result: Array[Vector2i] = []
 	var origin := cell(point)
 	var span := ceili(reach / CELL) + 2
@@ -158,16 +188,71 @@ func _anchors(point: Vector2, reach: float) -> Array[Vector2i]:
 				result.append(id)
 	result.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return point.distance_squared_to(grid.get_point_position(a)) < point.distance_squared_to(grid.get_point_position(b)))
+	if pin_static:
+		_static_anchors[key] = result
+	else:
+		_evict_oldest(_anchors_cache, MAX_RUNTIME_CACHE)
+		_anchors_cache[key] = result
 	return result
 
 
-func _grid_path(a: Vector2i, b: Vector2i) -> PackedVector2Array:
+func _pulled_grid_path(a: Vector2i, b: Vector2i, pin_static := false) -> PackedVector2Array:
 	var key := Vector4i(a.x, a.y, b.x, b.y)
-	if not _grid_paths.has(key):
-		if _grid_paths.size() >= 2048:
-			_grid_paths.clear()
-		_grid_paths[key] = grid.get_point_path(a, b)
-	return _grid_paths[key]
+	if _static_pulled_paths.has(key):
+		return _static_pulled_paths[key]
+	if _pulled_paths.has(key):
+		var cached: PackedVector2Array = _pulled_paths[key]
+		if pin_static:
+			_static_pulled_paths[key] = cached
+		return cached
+	var raw: PackedVector2Array
+	if _grid_paths.has(key):
+		raw = _grid_paths[key]
+	else:
+		_evict_oldest(_grid_paths, MAX_RUNTIME_CACHE)
+		raw = grid.get_point_path(a, b)
+		_grid_paths[key] = raw
+	var pulled := PackedVector2Array()
+	if not raw.is_empty():
+		var anchor := raw[0]
+		pulled.append(anchor)
+		for i in range(2, raw.size()):
+			if not clear_segment(anchor, raw[i]):
+				anchor = raw[i - 1]
+				pulled.append(anchor)
+		if raw.size() > 1:
+			pulled.append(raw[-1])
+	if pin_static:
+		_static_pulled_paths[key] = pulled
+	else:
+		_evict_oldest(_pulled_paths, MAX_RUNTIME_CACHE)
+		_pulled_paths[key] = pulled
+	return pulled
+
+
+func warm_up(starts: Array[Vector2], goals: Array[Dictionary]) -> void:
+	var start_anchors_list: Array[Array] = []
+	for start in starts:
+		var anchors := _anchors(start, 0.0, true)
+		if not anchors.is_empty():
+			start_anchors_list.append(anchors)
+	for entry in goals:
+		var point: Vector2 = entry.point
+		var reach: float = entry.reach
+		var ends := _anchors(point, reach, true)
+		if ends.is_empty():
+			continue
+		for start_anchors in start_anchors_list:
+			var warmed := false
+			for a: Vector2i in start_anchors:
+				for b: Vector2i in ends:
+					if _components.get(a, -1) != _components.get(b, -2):
+						continue
+					if not _pulled_grid_path(a, b, true).is_empty():
+						warmed = true
+						break
+				if warmed:
+					break
 
 
 func path(start: Vector2, goal: Vector2, reach := 0.0) -> PackedVector2Array:
@@ -183,18 +268,20 @@ func _detour(start: Vector2, goal: Vector2, reach: float) -> PackedVector2Array:
 		for b in ends:
 			if _components[a] != _components[b]:
 				continue
-			var raw := _grid_path(a, b)
-			if raw.is_empty():
+			var corners := _pulled_grid_path(a, b)
+			if corners.is_empty():
 				continue
-			raw = raw.duplicate()
-			raw.append(approach_point(raw[-1], goal, reach))
+			var end := approach_point(corners[-1], goal, reach)
 			var points := PackedVector2Array()
 			var anchor := start
-			for i in range(1, raw.size()):
-				if not clear_segment(anchor, raw[i]):
-					anchor = raw[i - 1]
+			for i in range(1, corners.size()):
+				if not clear_segment(anchor, corners[i]):
+					anchor = corners[i - 1]
 					points.append(anchor)
-			points.append(raw[-1])
+			if not clear_segment(anchor, end):
+				anchor = corners[-1]
+				points.append(anchor)
+			points.append(end)
 			return points
 	return PackedVector2Array()
 

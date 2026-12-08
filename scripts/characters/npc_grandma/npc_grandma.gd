@@ -760,8 +760,9 @@ func decide() -> void:
 			partner = duel[1] if duel[0] == self else duel[0]
 		elif not duel.is_empty():
 			avoid = duel
-		var goods_rate := consider_goods(avoid)
-		consider_carts(avoid)
+		var reachable_goods: Dictionary[int, bool] = {}
+		var goods_rate := consider_goods(avoid, reachable_goods)
+		consider_carts(avoid, reachable_goods)
 		var scarce := goods_rate <= 0.0 and (not cart.items_parent or not cart.items_parent.get_children().any(valid_item))
 		consider_checkout(goods_rate, scarce, avoid)
 		if not avoid.is_empty():
@@ -839,14 +840,19 @@ func _disperse(neighbours: Array[MarketCharacter]) -> void:
 		make_space(null, true)
 
 
-func consider_goods(avoid: Array[MarketCharacter] = []) -> float:
+func consider_goods(avoid: Array[MarketCharacter] = [], reachable_out: Dictionary = {}) -> float:
 	var best_rate := 0.0
 	var cargo_value := clampf(cart.savings_cents() / 1500.0, 0.0, 1.0)
 	var en_route_checkout := action == Action.CHECKOUT and not checkout_rush and checkout_rect.has_area()
 	var checkout_point := _checkout_target_point() if en_route_checkout else Vector2.ZERO
 	var direct_to_checkout := route_distance(global_position, checkout_point, 16.0) if en_route_checkout else INF
+	var load_speed := speed_at_current_load(cruise_speed)
+	var crowd_bonus := 0.5 * maxf(0.0, preference.crowd_bias)
+	var max_checkout_bonus := 0.55 * maxf(0.0, 1.15 - 0.35 * preference.guard_bias)
+	var can_prune := preference.crowd_bias <= 3.0
 	# 同一轮决策中，地上同款商品的换货组合相同。
 	var offers: Dictionary[ItemData, Interaction.Grid.Offer] = {}
+	var candidates: Array[Dictionary] = []
 	for item: Item in cart.items_parent.get_children():
 		if not valid_item(item):
 			continue
@@ -858,14 +864,48 @@ func consider_goods(avoid: Array[MarketCharacter] = []) -> float:
 		if not offer or offer.gain <= 0:
 			continue
 		var pick := Action.PICK if offer.removed.is_empty() else Action.SWAP
+		var direct_dist := global_position.distance_to(item.global_position)
+		var min_travel := maxf(0.0, direct_dist - cart.pickup_radius)
+		var max_near := 1.0 / (1.0 + direct_dist / REFERENCE_SPEED)
+		var max_rate := offer.gain / (DECISION_INTERVAL + min_travel / load_speed)
+		var max_value := max_rate / (max_rate + 100.0)
+		var max_score := lerpf(max_near, max_value, preference.value_bias) + crowd_bonus
+		if direct_dist <= cart.pickup_radius:
+			max_score += 0.6
+		elif en_route_checkout and not is_inf(direct_to_checkout) and (offer.removed.is_empty() or offer.gain >= 150):
+			max_score += max_checkout_bonus
+		if action == pick and is_instance_valid(target) and target == item:
+			max_score += preference.switch_margin
+		candidates.append({
+			"item": item,
+			"offer": offer,
+			"pick": pick,
+			"direct_dist": direct_dist,
+			"max_rate": max_rate,
+			"max_score": max_score,
+			"order": candidates.size(),
+		})
+	if can_prune:
+		candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if not is_equal_approx(float(a.max_score), float(b.max_score)):
+				return float(a.max_score) > float(b.max_score)
+			return int(a.order) < int(b.order))
+	for entry in candidates:
+		if can_prune and float(entry.max_score) < best_score - 0.000001 and float(entry.max_rate) <= best_rate:
+			continue
+		var item: Item = entry.item
+		var offer: Interaction.Grid.Offer = entry.offer
+		var pick: Action = entry.pick
+		var direct_dist: float = entry.direct_dist
 		var travel := route_distance(global_position, item.global_position, cart.pickup_radius)
+		reachable_out[item.get_instance_id()] = not is_inf(travel)
 		if is_inf(travel):
 			continue
-		var distance := travel + minf(cart.pickup_radius, global_position.distance_to(item.global_position))
+		var distance := travel + minf(cart.pickup_radius, direct_dist)
 		if distance > cart.pickup_radius and not Crowd.clear_of(avoid, item.global_position, crowd_radius):
 			continue
 		var near := 1.0 / (1.0 + distance / REFERENCE_SPEED)
-		var rate := offer.gain / (DECISION_INTERVAL + travel / speed_at_current_load(cruise_speed))
+		var rate := offer.gain / (DECISION_INTERVAL + travel / load_speed)
 		var value := rate / (rate + 100.0)
 		var nearby_carts := 0
 		var fighting := false
@@ -884,7 +924,7 @@ func consider_goods(avoid: Array[MarketCharacter] = []) -> float:
 		# 靠近自己的散货优先抢。赶到时别人早已能拾取且现场正在混战，或已有 3 车扎堆，则放弃这件货避免演变为大混战。
 		if distance > cart.pickup_radius and nearby_carts >= 3:
 			continue
-		if rival_in_reach and fighting and nearby_carts >= 2 and travel > speed_at_current_load(cruise_speed) * DECISION_INTERVAL:
+		if rival_in_reach and fighting and nearby_carts >= 2 and travel > load_speed * DECISION_INTERVAL:
 			continue
 		best_rate = maxf(best_rate, rate)
 		var score := lerpf(near, value, preference.value_bias) + 0.5 * preference.crowd_bias * minf(nearby_carts / 3.0, 1.0)
@@ -1454,18 +1494,23 @@ func consider_checkout(goods_rate: float, scarce: bool, avoid: Array[MarketChara
 	consider(Action.CHECKOUT, null, score)
 
 
-func consider_carts(avoid: Array[MarketCharacter] = []) -> void:
+func consider_carts(avoid: Array[MarketCharacter] = [], reachable_cache: Dictionary = {}) -> void:
 	if not cart_train or not cart_train.can_attach_more_carts():
 		return
 	if round_time_left < 14.0:
 		return
+	var current_sub_count := cart_train.sub_carts.size()
+	var preferred_max := preference.effective_max_sub_carts(cart_train.max_sub_carts)
+	if current_sub_count >= preferred_max:
+		return
+	var free_slots := cart.slot_limit - cart.used_slots()
+	var greed := preference.effective_cart_greed()
+	var need_slots := free_slots <= 1
+	if not need_slots and not ((greed >= 0.95 or preference.trip_greed >= 0.65) and free_slots <= 2):
+		return
 	var candidates := cart_train.available_ground_carts()
 	if candidates.is_empty():
 		return
-	var free_slots := cart.slot_limit - cart.used_slots()
-	var current_sub_count := cart_train.sub_carts.size()
-	var preferred_max := preference.effective_max_sub_carts(cart_train.max_sub_carts)
-	var greed := preference.effective_cart_greed()
 	var ground_goods_count := 0
 	var ground_goods_slots := 0
 	var unfit_high_value_cents := 0
@@ -1474,16 +1519,30 @@ func consider_carts(avoid: Array[MarketCharacter] = []) -> void:
 		for item: Item in cart.items_parent.get_children():
 			if not valid_item(item):
 				continue
-			if ignored_until.get(item.get_instance_id(), 0.0) > drive_time:
-				continue
-			if is_inf(route_distance(global_position, item.global_position, cart.pickup_radius)):
+			var item_id := item.get_instance_id()
+			if ignored_until.get(item_id, 0.0) > drive_time:
 				continue
 			if Interaction.Grid.with_item([], [], item.data, next_grid_size).is_empty():
+				continue
+			var reachable: bool
+			if reachable_cache.has(item_id):
+				reachable = bool(reachable_cache[item_id])
+			else:
+				reachable = not is_inf(route_distance(global_position, item.global_position, cart.pickup_radius))
+				reachable_cache[item_id] = reachable
+			if not reachable:
 				continue
 			ground_goods_count += 1
 			ground_goods_slots += item.data.slots
 			if not cart.can_fit(item.data):
 				unfit_high_value_cents = maxi(unfit_high_value_cents, item.data.savings_cents())
+	if ground_goods_count <= 0:
+		return
+	var want_greedy_expand := (greed >= 0.95 or preference.trip_greed >= 0.65) and free_slots <= 2 and ground_goods_slots > free_slots and ground_goods_count >= 2
+	if not (need_slots or want_greedy_expand):
+		return
+	if preference.trip_greed <= 0.35 and free_slots >= 2 and unfit_high_value_cents <= 0:
+		return
 	var current_speed_ratio := effective_cruise_speed() / maxf(cruise_speed, 1.0)
 	var current_weight := total_train_weight()
 	var base_weight := maxf(cart.empty_cart_weight, 0.1)
@@ -1518,16 +1577,8 @@ func consider_carts(avoid: Array[MarketCharacter] = []) -> void:
 		var speed_loss := maxf(0.0, current_speed_ratio - ratio_after)
 		var near := 1.0 / (1.0 + distance / REFERENCE_SPEED)
 
-		if current_sub_count >= preferred_max or ground_goods_count <= 0:
-			continue
 		# 避免多名 NPC 扎堆争抢同一辆空车，也避免全场仅剩零星商品时还专门远赴接空车。
 		if distance > cart.pickup_radius and (nearby_carts >= 2 or (nearby_carts >= 1 and (fighting or rival_in_reach))):
-			continue
-		var need_slots := free_slots <= 1
-		var want_greedy_expand := (greed >= 0.95 or preference.trip_greed >= 0.65) and free_slots <= 2 and ground_goods_slots > free_slots and ground_goods_count >= 2
-		if not (need_slots or want_greedy_expand):
-			continue
-		if preference.trip_greed <= 0.35 and free_slots >= 2 and unfit_high_value_cents <= 0:
 			continue
 		if ground_goods_count <= 1 and distance > CONTEST_RADIUS * 1.5:
 			continue

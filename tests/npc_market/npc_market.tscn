@@ -64,7 +64,6 @@ layout = ExtResource("5_layout")
 [node name="ShelfGenerator" type="Node2D" parent="." unique_id=1598047374 node_paths=PackedStringArray("shelves_parent", "items_parent", "navigation_owner")]
 script = ExtResource("4_generator")
 layout = ExtResource("5_layout")
-total_goods = 50
 randomize_layout = null
 shelves_parent = NodePath("../Shelves")
 items_parent = NodePath("../Items")

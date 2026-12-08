@@ -172,9 +172,39 @@ func _ready() -> void:
 	camera.reset_smoothing()
 	scatter_products()
 	scatter_free_carts()
+	_warm_up_navigation()
 	update_player_status()
 	update_clock()
 	arrange_captions()
+
+
+## 预热初始出生点到货架商品、散落车与收银区的静态锚点及拐点路径，避免开局同帧决策卡顿。
+func _warm_up_navigation() -> void:
+	if contestants.is_empty():
+		return
+	var starts: Array[Vector2] = []
+	var seen_cells := {}
+	for npc in contestants:
+		var cell_id := navigation.cell(npc.global_position)
+		if not seen_cells.has(cell_id):
+			seen_cells[cell_id] = true
+			starts.append(npc.global_position)
+	var goals: Array[Dictionary] = []
+	var reach := contestants[0].cart.pickup_radius
+	if items:
+		for child in items.get_children():
+			var item := child as Item
+			if item and not item.is_queued_for_deletion():
+				goals.append({"point": item.global_position, "reach": reach})
+	if carts:
+		for child in carts.get_children():
+			var sub_cart := child as MarketCart
+			if sub_cart and not sub_cart.is_queued_for_deletion():
+				goals.append({"point": sub_cart.global_position, "reach": reach})
+	var global_checkout := _global_checkout_rect()
+	if global_checkout.has_area():
+		goals.append({"point": global_checkout.get_center(), "reach": 16.0})
+	navigation.warm_up(starts, goals)
 
 
 ## 选手开局站位。设了 spawn_rect 就沿它的长边排开（右侧大门 → 沿竖直方向排），
