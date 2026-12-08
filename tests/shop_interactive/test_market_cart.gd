@@ -44,8 +44,8 @@ func screen(world: Vector2) -> Vector2:
 
 
 func tap_mouse(world: Vector2) -> void:
-	mouse(MOUSE_BUTTON_LEFT, true, screen(world))
-	mouse(MOUSE_BUTTON_LEFT, false, screen(world))
+	mouse(MOUSE_BUTTON_RIGHT, true, screen(world))
+	mouse(MOUSE_BUTTON_RIGHT, false, screen(world))
 
 
 func tap_pad(which: JoyButton) -> void:
@@ -909,9 +909,9 @@ func test_cart_cutting_and_cart_queue_ui() -> void:
 		"Wheel Up steps back smoothly to sub-cart 0 (index 1) without affecting inventory selection")
 
 	# 4) Short press T (Rule 1): keeps selected cart (c0) and detaches trailing c1 & c2; icons slide right out.
-	Keyboard.send_key(KEY_T, true)
+	Keyboard.send_key(KEY_Q, true)
 	await ticks(2)
-	Keyboard.send_key(KEY_T, false)
+	Keyboard.send_key(KEY_Q, false)
 	await process_frame
 	check(player.cart_train.sub_carts == [c0] and not c1.is_attached() and not c2.is_attached(),
 		"Short-press T keeps selected c0 and detaches trailing c1 & c2 (Rule 1)")
@@ -936,11 +936,11 @@ func test_cart_cutting_and_cart_queue_ui() -> void:
 	# 6) Long press T (Rule 2): holding for cut_all_hold_seconds detaches all remaining sub-carts and selects Main (0).
 	check(player.cart_train.try_attach_cart(c1), "Re-attach c1 after cooldown")
 	player.cart_train.select_cart(0)
-	Keyboard.send_key(KEY_T, true)
+	Keyboard.send_key(KEY_Q, true)
 	await ticks(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 3)
 	check(player.cart_train.sub_carts.is_empty() and player.cart_train.selected_cart_index == 0,
 		"Holding T for cut_all_hold_seconds executes Rule 2 and falls back to Main cart")
-	Keyboard.send_key(KEY_T, false)
+	Keyboard.send_key(KEY_Q, false)
 	await process_frame
 	check(player.cart_train.sub_carts.is_empty(),
 		"Releasing T after Rule 2 does not re-trigger Rule 1")

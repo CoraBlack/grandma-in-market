@@ -38,8 +38,8 @@ func screen(world: Vector2) -> Vector2:
 
 
 func tap(world: Vector2) -> void:
-	mouse(MOUSE_BUTTON_LEFT, true, screen(world))
-	mouse(MOUSE_BUTTON_LEFT, false, screen(world))
+	mouse(MOUSE_BUTTON_RIGHT, true, screen(world))
+	mouse(MOUSE_BUTTON_RIGHT, false, screen(world))
 
 
 func ticks(count: int) -> void:
@@ -135,12 +135,12 @@ func test_movement() -> void:
 	tap(probe.global_position)
 	check(player.cart.held_items == [probe.data] and player.charging, "Click to pick up while driving and charging")
 	var throw_pointer := screen(player.position) + Vector2.RIGHT * 120
-	mouse(MOUSE_BUTTON_RIGHT, true, throw_pointer)
+	mouse(MOUSE_BUTTON_LEFT, true, throw_pointer)
 	var ready_at := Time.get_ticks_msec() + ceili(player.cart.throw_rules.hold_seconds * 1000) + 10
 	while Time.get_ticks_msec() < ready_at:
 		await process_frame
 	var release_velocity := player.linear_velocity
-	mouse(MOUSE_BUTTON_RIGHT, false, screen(player.position) + Vector2.RIGHT * 120)
+	mouse(MOUSE_BUTTON_LEFT, false, screen(player.position) + Vector2.RIGHT * 120)
 	var thrown := player.cart.items_parent.get_child(-1) as Item
 	check(thrown.in_flight and (thrown.flight_velocity - 0.35 * release_velocity).normalized().distance_to(Vector2.RIGHT) < 0.001
 		and player.charging, "Throw toward the mouse while driving and charging")
@@ -349,8 +349,8 @@ func test_player_capacity() -> void:
 	cart.spawn_item(scene.samples[0], point)
 	tap(point)
 	check(cart.used_slots() == 4, "A one-slot item fills the player's last slot")
-	mouse(MOUSE_BUTTON_RIGHT, true, screen(point))
-	mouse(MOUSE_BUTTON_RIGHT, false, screen(point))
+	mouse(MOUSE_BUTTON_LEFT, true, screen(point))
+	mouse(MOUSE_BUTTON_LEFT, false, screen(point))
 	check(cart.used_slots() == 3, "Dropping the last item frees its slot")
 	tap(player.global_position)
 	check(cart.used_slots() == 4, "The freed slot can be filled by clicking the dropped item")
@@ -425,8 +425,8 @@ func run_tests() -> void:
 	var interaction := scene.player.cart
 	var items := interaction.items_parent
 
-	mouse(MOUSE_BUTTON_RIGHT, true, screen(origin))
-	mouse(MOUSE_BUTTON_RIGHT, false, screen(origin))
+	mouse(MOUSE_BUTTON_LEFT, true, screen(origin))
+	mouse(MOUSE_BUTTON_LEFT, false, screen(origin))
 	check(items.get_child_count() == 0, "Empty hands must not drop an item")
 	scene.samples.clear()
 	Keyboard.send_key(KEY_G, true)
@@ -493,8 +493,8 @@ func run_tests() -> void:
 	await process_frame
 	check(items.get_child_count() == 0, "Picked items must disappear")
 
-	mouse(MOUSE_BUTTON_RIGHT, true, screen(origin))
-	mouse(MOUSE_BUTTON_RIGHT, false, screen(origin))
+	mouse(MOUSE_BUTTON_LEFT, true, screen(origin))
+	mouse(MOUSE_BUTTON_LEFT, false, screen(origin))
 	var dropped: Item = items.get_child(0)
 	check(is_equal_approx(player.mass, interaction.empty_cart_weight + light.weight), "Dropping updates physical mass immediately")
 	check(dropped.icon.texture == heavy.texture, "Use the product texture when dropping")
@@ -512,7 +512,7 @@ func run_tests() -> void:
 	rules.flight_seconds = 0.60
 	line.preview_percent = 25.0
 	line.preview_segments = 5
-	mouse(MOUSE_BUTTON_RIGHT, true, screen(aim))
+	mouse(MOUSE_BUTTON_LEFT, true, screen(aim))
 	check(interaction.preview_points().is_empty(), "A tap should not display a trajectory")
 	var aim_ready_ms := Time.get_ticks_msec() + ceili(1000 * (rules.hold_seconds + rules.charge_seconds)) + 5
 	while Time.get_ticks_msec() < aim_ready_ms:
@@ -541,7 +541,7 @@ func run_tests() -> void:
 	motion(screen(start + Vector2(0, 140)))
 	check(interaction.preview_points()[-1].distance_to(preview[-1]) > 1.0, "Aim must turn with the cursor")
 	var release_origin := player.global_position
-	mouse(MOUSE_BUTTON_RIGHT, false, screen(aim))
+	mouse(MOUSE_BUTTON_LEFT, false, screen(aim))
 	var thrown: Item = items.get_child(1)
 	check(thrown.icon.texture == custom_texture, "Use the custom texture when throwing")
 	check(thrown.in_flight and thrown.data == light, "Hold releases the next item")

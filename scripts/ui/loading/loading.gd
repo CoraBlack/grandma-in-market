@@ -1,7 +1,7 @@
 extends Control
-## 启动加载界面：进度条从 0 走到 100%，加载完成后进入开始界面。本界面没有可点击的按钮。
+## 加载界面：从主菜单点「开始抢购」后进入，进度条走完后加载并进入对局。本界面没有可点击的按钮。
 
-const NEXT_SCENE := "res://scenes/ui/main_menu.tscn"
+const NEXT_SCENE := "res://tests/market_demo/market_demo.tscn"
 
 ## 进度条与百分比文字由场景注入。
 @export var progress_bar: ProgressBar

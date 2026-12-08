@@ -1,0 +1,146 @@
+extends Control
+## 对局 HUD：左上倒计时与累计收益、广播条、设置入口与串联推车。
+## 提前打烊时倒计时变红并出现屏幕边缘红光；不做音效。
+
+signal settings_pressed
+
+const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
+const TIME_ICON_NORMAL := preload("res://asserts/texture/ui/hud/hud_time_icon_normal.png")
+const TIME_ICON_URGENT := preload("res://asserts/texture/ui/hud/hud_time_icon_urgent.png")
+const TIME_ICON_ZERO := preload("res://asserts/texture/ui/hud/hud_time_icon_zero.png")
+const URGENT_SECONDS := 10.0
+const COLOR_NORMAL := Color(0.96, 0.93, 0.84)
+const COLOR_URGENT := Color(0.95, 0.30, 0.25)
+
+@export var time_icon: TextureRect
+@export var time_label: Label
+@export var income_label: Label
+@export var broadcast_label: Label
+@export var settings_button: BaseButton
+@export var chain_label: Label
+@export var edge_glow: TextureRect
+
+var _seconds_left := 60.0
+var _early_closing := false
+var _glow_tween: Tween
+var _settings_overlay: CanvasLayer
+
+
+func _ready() -> void:
+	if settings_button:
+		settings_button.pressed.connect(_on_settings_pressed)
+	set_time(60)
+	set_income(0)
+	set_cart_chain(0)
+	set_early_closing(false)
+
+
+func set_time(seconds: float) -> void:
+	_seconds_left = maxf(seconds, 0.0)
+	if time_label:
+		time_label.text = "%ds" % ceili(_seconds_left)
+	_refresh_timer()
+
+
+func set_income(cents: int) -> void:
+	if income_label:
+		income_label.text = "¥ %s" % format_cents(cents)
+
+
+## 收银成功：收益数字跳动并飘出金色 +N；传入 total_cents 时同时刷新总额。
+func show_income_delta(delta_cents: int, total_cents := -1) -> void:
+	if total_cents >= 0:
+		set_income(total_cents)
+	_pop_income()
+	_float_delta(delta_cents)
+
+
+## 提前打烊：倒计时切到红色，屏幕边缘红光循环闪动。
+func set_early_closing(active: bool) -> void:
+	_early_closing = active
+	_refresh_timer()
+	if edge_glow == null:
+		return
+	edge_glow.visible = active
+	if _glow_tween:
+		_glow_tween.kill()
+		_glow_tween = null
+	if active:
+		_glow_tween = create_tween().set_loops()
+		_glow_tween.tween_property(edge_glow, "modulate:a", 0.45, 0.45)
+		_glow_tween.tween_property(edge_glow, "modulate:a", 0.95, 0.45)
+	else:
+		edge_glow.modulate.a = 1.0
+
+
+func set_cart_chain(count: int) -> void:
+	if chain_label:
+		chain_label.text = "串联推车 %d 节" % count
+
+
+## 15000 分 → "150"（千分位）。
+func format_cents(cents: int) -> String:
+	var digits := str(roundi(float(cents) / 100.0))
+	var out := ""
+	while digits.length() > 3:
+		out = "," + digits.substr(digits.length() - 3) + out
+		digits = digits.substr(0, digits.length() - 3)
+	return digits + out
+
+
+func _refresh_timer() -> void:
+	if time_icon == null:
+		return
+	if _seconds_left <= 0.0:
+		time_icon.texture = TIME_ICON_ZERO
+		time_label.add_theme_color_override("font_color", COLOR_URGENT)
+	elif _early_closing or _seconds_left <= URGENT_SECONDS:
+		time_icon.texture = TIME_ICON_URGENT
+		time_label.add_theme_color_override("font_color", COLOR_URGENT)
+	else:
+		time_icon.texture = TIME_ICON_NORMAL
+		time_label.add_theme_color_override("font_color", COLOR_NORMAL)
+
+
+func _pop_income() -> void:
+	if income_label == null:
+		return
+	income_label.pivot_offset = income_label.size / 2.0
+	var tween := create_tween()
+	tween.tween_property(income_label, "scale", Vector2(1.18, 1.18), 0.08)
+	tween.tween_property(income_label, "scale", Vector2.ONE, 0.12)
+
+
+func _float_delta(delta_cents: int) -> void:
+	if income_label == null:
+		return
+	var label := Label.new()
+	label.text = "+%s" % format_cents(delta_cents)
+	label.add_theme_font_size_override("font_size", 44)
+	label.add_theme_color_override("font_color", Color(1.0, 0.83, 0.35))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	label.position = income_label.global_position - global_position + Vector2(income_label.size.x * 0.55, 6.0)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 80.0, 1.4)
+	tween.tween_property(label, "modulate:a", 0.0, 1.4)
+	tween.chain().tween_callback(label.queue_free)
+
+
+func _on_settings_pressed() -> void:
+	settings_pressed.emit()
+	if _settings_overlay != null and is_instance_valid(_settings_overlay):
+		return
+	var packed := load(SETTINGS_SCENE) as PackedScene
+	if packed == null:
+		return
+	# 对局内：暂停游戏，把设置作为覆盖层打开；设置页返回时恢复本局。
+	_settings_overlay = CanvasLayer.new()
+	_settings_overlay.layer = 20
+	_settings_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_settings_overlay)
+	var settings := packed.instantiate()
+	settings.overlay_mode = true
+	_settings_overlay.add_child(settings)
+	get_tree().paused = true

@@ -1,8 +1,8 @@
 extends Control
 ## 主菜单（开始界面）：窗口缩放交给项目拉伸设置（viewport + keep）等比缩放留边，画面不变形。
 
-## 对局场景。主场景定稿前先用 market_demo；切到正式主场景时只改这一行。
-const GAME_SCENE := "res://tests/market_demo/market_demo.tscn"
+## 开始抢购后先进加载界面，由它预加载并进入对局；换正式对局场景时只改 loading.gd 的 NEXT_SCENE。
+const LOADING_SCENE := "res://scenes/ui/loading.tscn"
 ## 设置界面（键位/声音）。做好后放到这个路径，按钮会自动跳转。
 const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
 
@@ -22,7 +22,7 @@ func _ready() -> void:
 
 
 func _on_start_pressed() -> void:
-	get_tree().change_scene_to_file(GAME_SCENE)
+	get_tree().change_scene_to_file(LOADING_SCENE)
 
 
 ## 设置界面（键位/声音）还没实装：做好 settings.tscn 后这里会自动跳转，暂未实装时只给提示。

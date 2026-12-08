@@ -15,6 +15,8 @@ const DIMMED := Color(0.62, 0.68, 0.8)
 @export var reset_button: BaseButton
 @export var back_button: BaseButton
 @export var toast: Label
+## true 表示对局内以暂停覆盖层打开：返回只关闭设置并恢复游戏，不切场景。
+@export var overlay_mode := false
 
 var _settings: Dictionary
 var _toast_left := 0.0
@@ -38,6 +40,12 @@ func _ready() -> void:
 		back_button.pressed.connect(_on_back_pressed)
 	if toast:
 		toast.hide()
+	if overlay_mode:
+		# 对局内暂停时暂不提供音效/操作说明这两个换场景的入口。
+		if audio_button:
+			audio_button.disabled = true
+		if help_button:
+			help_button.disabled = true
 	_refresh()
 
 
@@ -102,6 +110,15 @@ func _on_help_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
+	# 对局内：关闭覆盖层并恢复游戏，对局进度保留。
+	if overlay_mode:
+		get_tree().paused = false
+		var layer := get_parent()
+		if layer:
+			layer.queue_free()
+		else:
+			queue_free()
+		return
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 

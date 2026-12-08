@@ -33,6 +33,21 @@ func run() -> void:
 		"Out-of-range presets clamp to the last preset")
 	check(AppSettings.size_for({"preset_index": -5}) == Vector2i(1280, 720),
 		"Negative presets clamp to the first preset")
+	check(int(data.get("master")) == AppSettings.DEFAULT_MASTER
+		and int(data.get("music")) == AppSettings.DEFAULT_MUSIC
+		and int(data.get("sfx")) == AppSettings.DEFAULT_SFX
+		and not bool(data.get("muted")), "Audio defaults are 78/55/92 and unmuted")
+	# 音量/静音直接作用到 Master/BGM/SFX 总线。
+	var master_bus := AudioServer.get_bus_index("Master")
+	AppSettings.apply_audio({"master": 50, "music": 25, "sfx": 100, "muted": false})
+	check(absf(AudioServer.get_bus_volume_db(master_bus) - linear_to_db(0.5)) < 0.01,
+		"Master volume applies in dB")
+	var music_bus := AudioServer.get_bus_index("BGM")
+	check(absf(AudioServer.get_bus_volume_db(music_bus) - linear_to_db(0.25)) < 0.01,
+		"Music volume applies to BGM")
+	AppSettings.apply_audio({"master": 50, "music": 25, "sfx": 100, "muted": true})
+	check(AudioServer.is_bus_mute(master_bus), "Muted settings mute the master bus")
+	AppSettings.apply_audio(AppSettings.defaults())
 	clear()
 	var probe := FileAccess.open(TEST_PATH, FileAccess.WRITE)
 	if probe == null:

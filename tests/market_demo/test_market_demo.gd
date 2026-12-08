@@ -31,8 +31,8 @@ func mouse(button: MouseButton, pressed: bool, point: Vector2) -> void:
 
 
 func tap(point: Vector2) -> void:
-	mouse(MOUSE_BUTTON_LEFT, true, point)
-	mouse(MOUSE_BUTTON_LEFT, false, point)
+	mouse(MOUSE_BUTTON_RIGHT, true, point)
+	mouse(MOUSE_BUTTON_RIGHT, false, point)
 
 
 func wheel(button: MouseButton, point: Vector2) -> void:
@@ -99,15 +99,15 @@ func test_inventory_bar() -> void:
 	await process_frame
 	await process_frame
 	check_inventory(bar, 2)
-	Keyboard.send_key(KEY_Q, true)
-	Keyboard.send_key(KEY_Q, false)
+	Keyboard.send_key(KEY_TAB, true)
+	Keyboard.send_key(KEY_TAB, false)
 	check("重击模式" in bar.mode_badge_text(), "Q switches HUD badge to heaviest mode")
 	check_inventory(bar, 1)
 	cart.spawn_item(soap, pickup)
 	tap(point)
 	check_inventory(bar, 3)
-	mouse(MOUSE_BUTTON_RIGHT, true, point)
-	mouse(MOUSE_BUTTON_RIGHT, false, point)
+	mouse(MOUSE_BUTTON_LEFT, true, point)
+	mouse(MOUSE_BUTTON_LEFT, false, point)
 	var dropped := arena.items.get_child(-1) as Item
 	check(cart.held_items == [apple, rice, apple] and dropped.data == soap,
 		"A short click drops the heaviest item (soap) in heavy mode")
@@ -115,13 +115,13 @@ func test_inventory_bar() -> void:
 	tap(player.get_canvas_transform() * dropped.global_position)
 	check(cart.held_items == [apple, rice, apple, soap], "Re-picking soap appends it into the open cell")
 	check_inventory(bar, 3)
-	Keyboard.send_key(KEY_Q, true)
-	Keyboard.send_key(KEY_Q, false)
+	Keyboard.send_key(KEY_TAB, true)
+	Keyboard.send_key(KEY_TAB, false)
 	check_inventory(bar, 2)
-	Keyboard.send_key(KEY_Q, true)
-	Keyboard.send_key(KEY_Q, false)
+	Keyboard.send_key(KEY_TAB, true)
+	Keyboard.send_key(KEY_TAB, false)
 	check_inventory(bar, 3)
-	mouse(MOUSE_BUTTON_RIGHT, true, point)
+	mouse(MOUSE_BUTTON_LEFT, true, point)
 	var aim_ready := Time.get_ticks_msec() + ceili(cart.throw_rules.hold_seconds * 1000) + 10
 	while Time.get_ticks_msec() < aim_ready:
 		await process_frame
@@ -129,12 +129,12 @@ func test_inventory_bar() -> void:
 	cart.preview_line.preview_percent = 100
 	var heavy_reach := cart.preview_points()[-1].length()
 	var pressed_at := cart.press_started_ms
-	Keyboard.send_key(KEY_Q, true)
-	Keyboard.send_key(KEY_Q, false)
+	Keyboard.send_key(KEY_TAB, true)
+	Keyboard.send_key(KEY_TAB, false)
 	check(cart.press_started_ms == pressed_at and is_equal_approx(cart.preview_points()[-1].length(), heavy_reach)
 		and "经济模式" in bar.mode_badge_text(),
 		"Toggling mode mid-charge updates HUD mode for next action while keeping the locked 20 kg projectile and charge intact")
-	mouse(MOUSE_BUTTON_RIGHT, false, point)
+	mouse(MOUSE_BUTTON_LEFT, false, point)
 	var thrown := arena.items.get_child(-1) as Item
 	check(thrown.in_flight and thrown.data == soap and cart.held_items == [apple, rice, apple],
 		"Releasing a long press throws the item locked at press start")
@@ -361,8 +361,8 @@ func run_tests() -> void:
 	var pickup := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
 	tap(player.get_canvas_transform() * pickup.global_position)
 	check(player.cart.used_slots() == 1 and "1/4" in arena.player_status.text, "Pick up an item after launching and update the HUD")
-	mouse(MOUSE_BUTTON_RIGHT, true, center)
-	mouse(MOUSE_BUTTON_RIGHT, false, center)
+	mouse(MOUSE_BUTTON_LEFT, true, center)
+	mouse(MOUSE_BUTTON_LEFT, false, center)
 	var ground := arena.items.get_child(arena.items.get_child_count() - 1) as Node2D
 	check(player.cart.held_items.is_empty() and ground != null and arena.floor_rect.grow(-10).has_point(ground.position), "Dropping keeps the item inside the floor")
 

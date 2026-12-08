@@ -1,0 +1,118 @@
+[gd_scene format=3 uid="uid://c7uho2a7oj2du"]
+
+[ext_resource type="Script" uid="uid://cqrtwyi1xs6si" path="res://scripts/ui/controls_help/controls_help.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://lkj5o5qw40rc" path="res://asserts/texture/ui/settings/settings_bg.png" id="2_bg"]
+[ext_resource type="Texture2D" uid="uid://bana8my7qwxyi" path="res://asserts/texture/ui/common/panels/ui_panel_settings.png" id="3_panel"]
+[ext_resource type="Texture2D" uid="uid://b1jbs83up0ohk" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_normal.png" id="4_primary_normal"]
+[ext_resource type="Texture2D" uid="uid://bdv7b3473vctv" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_hover.png" id="5_primary_hover"]
+[ext_resource type="Texture2D" uid="uid://dsb520qjv06e1" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_pressed.png" id="6_primary_pressed"]
+[ext_resource type="Texture2D" uid="uid://cn3fqtfkv5nie" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_disabled.png" id="7_primary_disabled"]
+
+[node name="ControlsHelp" type="Control" unique_id=849522324 node_paths=PackedStringArray("rows_container", "back_button")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+rows_container = NodePath("Panel/Content/VBox/Table")
+back_button = NodePath("Panel/Content/VBox/Bottom/BackButton")
+
+[node name="Background" type="TextureRect" parent="." unique_id=711148338]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+
+[node name="Panel" type="TextureRect" parent="." unique_id=775692751]
+texture_filter = 1
+layout_mode = 0
+offset_left = 292.0
+offset_top = 84.0
+offset_right = 1630.0
+offset_bottom = 1012.0
+mouse_filter = 2
+texture = ExtResource("3_panel")
+expand_mode = 1
+
+[node name="Title" type="Label" parent="Panel" unique_id=95829215]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 120.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.0862745, 0.164706, 0.270588, 1)
+theme_override_font_sizes/font_size = 65
+text = "操作说明"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Content" type="MarginContainer" parent="Panel" unique_id=261954769]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 70
+theme_override_constants/margin_top = 150
+theme_override_constants/margin_right = 70
+theme_override_constants/margin_bottom = 60
+
+[node name="VBox" type="VBoxContainer" parent="Panel/Content" unique_id=2093228577]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Table" type="VBoxContainer" parent="Panel/Content/VBox" unique_id=4296515]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Spacer" type="Control" parent="Panel/Content/VBox" unique_id=2100522680]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Bottom" type="HBoxContainer" parent="Panel/Content/VBox" unique_id=1783770905]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Spacer2" type="Control" parent="Panel/Content/VBox/Bottom" unique_id=246628405]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="BackButton" type="TextureButton" parent="Panel/Content/VBox/Bottom" unique_id=1267576290]
+custom_minimum_size = Vector2(420, 72)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("4_primary_normal")
+texture_pressed = ExtResource("6_primary_pressed")
+texture_hover = ExtResource("5_primary_hover")
+texture_disabled = ExtResource("7_primary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Bottom/BackButton" unique_id=498711275]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.0431373, 0.0705882, 0.109804, 1)
+theme_override_font_sizes/font_size = 34
+text = "返回"
+horizontal_alignment = 1
+vertical_alignment = 1

@@ -1,0 +1,178 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/hud/hud.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/hud/hud_time_icon_normal.png" id="2_time_normal"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/hud/hud_time_icon_urgent.png" id="3_time_urgent"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/hud/hud_time_icon_zero.png" id="4_time_zero"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/hud/hud_coin_icon.png" id="5_coin"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/hud/hud_event_notice.png" id="6_event_notice"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/icons/ui_icon_gear.png" id="7_gear"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/hud/hud_edge_glow.png" id="8_edge_glow"]
+
+[sub_resource type="StyleBoxFlat" id="CircleStyle"]
+bg_color = Color(0.0862745, 0.137255, 0.239216, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.184314, 0.290196, 0.470588, 1)
+corner_radius_top_left = 32
+corner_radius_top_right = 32
+corner_radius_bottom_right = 32
+corner_radius_bottom_left = 32
+
+[node name="Hud" type="Control" node_paths=PackedStringArray("time_icon", "time_label", "income_label", "broadcast_label", "settings_button", "chain_label", "edge_glow")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_script")
+time_icon = NodePath("TimeBox/Icon")
+time_label = NodePath("TimeBox/Time")
+income_label = NodePath("IncomeBox/Income")
+broadcast_label = NodePath("Broadcast/Text")
+settings_button = NodePath("Settings/SettingsButton")
+chain_label = NodePath("ChainLabel")
+edge_glow = NodePath("EdgeGlow")
+
+[node name="EdgeGlow" type="TextureRect" parent="."]
+visible = false
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("8_edge_glow")
+expand_mode = 1
+
+[node name="TimeBox" type="Control" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 32.0
+offset_right = 340.0
+offset_bottom = 152.0
+mouse_filter = 2
+
+[node name="Icon" type="TextureRect" parent="TimeBox"]
+texture_filter = 1
+layout_mode = 0
+offset_top = 34.0
+offset_right = 64.0
+offset_bottom = 98.0
+mouse_filter = 2
+texture = ExtResource("2_time_normal")
+expand_mode = 1
+
+[node name="Time" type="Label" parent="TimeBox"]
+layout_mode = 0
+offset_left = 78.0
+offset_top = 6.0
+offset_right = 330.0
+offset_bottom = 126.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.960784, 0.929412, 0.839216, 1)
+theme_override_colors/font_outline_color = Color(0.0431373, 0.0705882, 0.117647, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 56
+text = "60s"
+vertical_alignment = 1
+
+[node name="IncomeBox" type="Control" parent="."]
+layout_mode = 0
+offset_left = 350.0
+offset_top = 32.0
+offset_right = 730.0
+offset_bottom = 152.0
+mouse_filter = 2
+
+[node name="Coin" type="TextureRect" parent="IncomeBox"]
+texture_filter = 1
+layout_mode = 0
+offset_top = 38.0
+offset_right = 56.0
+offset_bottom = 94.0
+mouse_filter = 2
+texture = ExtResource("5_coin")
+expand_mode = 1
+
+[node name="Income" type="Label" parent="IncomeBox"]
+layout_mode = 0
+offset_left = 70.0
+offset_top = 6.0
+offset_right = 370.0
+offset_bottom = 126.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.945098, 0.756863, 0.290196, 1)
+theme_override_colors/font_outline_color = Color(0.0431373, 0.0705882, 0.117647, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 48
+text = "¥ 0"
+vertical_alignment = 1
+
+[node name="Broadcast" type="TextureRect" parent="."]
+texture_filter = 1
+layout_mode = 0
+offset_left = 760.0
+offset_top = 32.0
+offset_right = 1380.0
+offset_bottom = 94.0
+mouse_filter = 2
+texture = ExtResource("6_event_notice")
+expand_mode = 1
+
+[node name="Text" type="Label" parent="Broadcast"]
+layout_mode = 0
+offset_left = 72.0
+offset_top = 0.0
+offset_right = 600.0
+offset_bottom = 62.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 28
+text = "广播：今日特价，手慢无！"
+vertical_alignment = 1
+
+[node name="Settings" type="Control" parent="."]
+layout_mode = 0
+offset_left = 1828.0
+offset_top = 24.0
+offset_right = 1892.0
+offset_bottom = 88.0
+mouse_filter = 2
+
+[node name="Circle" type="Panel" parent="Settings"]
+layout_mode = 0
+offset_right = 64.0
+offset_bottom = 64.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("CircleStyle")
+
+[node name="SettingsButton" type="TextureButton" parent="Settings"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 56.0
+offset_bottom = 56.0
+focus_mode = 0
+ignore_texture_size = true
+stretch_mode = 0
+texture_normal = ExtResource("7_gear")
+
+[node name="ChainLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 980.0
+offset_right = 500.0
+offset_bottom = 1040.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_colors/font_outline_color = Color(0.0431373, 0.0705882, 0.117647, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 30
+text = "串联推车 0 节"

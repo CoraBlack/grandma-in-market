@@ -29,6 +29,7 @@ func run() -> void:
 	check(scene.get_node_or_null("ProgressPanel/Hint") != null, "Tip label exists")
 	check(scene.get_node_or_null("Background") != null, "Background exists")
 	check(scene.get_node_or_null("Grandma") != null, "Grandma art exists")
+	check(scene.next_scene.ends_with("market_demo.tscn"), "Loading screen prepares the game scene")
 	var buttons := scene.find_children("*", "BaseButton", true, false)
 	check(buttons.is_empty(), "Loading screen has no clickable buttons")
 	# 等真实加载结束后，验证进度条按最短展示时间平滑前进。

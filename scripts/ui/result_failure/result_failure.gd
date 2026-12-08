@@ -1,7 +1,7 @@
 extends Control
 ## 个人结算界面（抢购失败）：没在规定时间内完成结账，显示 0 收益与未计分的购物车价值。
 
-const GAME_SCENE := "res://tests/market_demo/market_demo.tscn"
+const LOADING_SCENE := "res://scenes/ui/loading.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 
 ## 本局累计收银收益（分）。失败局固定为 0，由对局结束时写入。
@@ -42,7 +42,7 @@ func format_cents(cents: int) -> String:
 
 
 func _on_replay_pressed() -> void:
-	get_tree().change_scene_to_file(GAME_SCENE)
+	get_tree().change_scene_to_file(LOADING_SCENE)
 
 
 func _on_menu_pressed() -> void:

@@ -1,7 +1,7 @@
 extends Control
 ## 个人结算界面（抢购成功）：显示本局促销总价值、历史最高纪录、星级与新纪录，并可再抢一局或返回主菜单。
 
-const GAME_SCENE := "res://tests/market_demo/market_demo.tscn"
+const LOADING_SCENE := "res://scenes/ui/loading.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 ## 星级条整宽（5 颗星）。按星数裁剪显示。
 const STAR_STRIP_WIDTH := 350.0
@@ -69,7 +69,7 @@ func format_cents(cents: int) -> String:
 
 
 func _on_replay_pressed() -> void:
-	get_tree().change_scene_to_file(GAME_SCENE)
+	get_tree().change_scene_to_file(LOADING_SCENE)
 
 
 func _on_menu_pressed() -> void:

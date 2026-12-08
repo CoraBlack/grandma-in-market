@@ -46,6 +46,10 @@ func run() -> void:
 		"Version sits in the menu column")
 	check(menu.get_node_or_null("Shadows") != null, "Shadows ship with the menu")
 	check(menu.get_node_or_null("Grandma") != null, "Grandma ships with the menu")
+	var consts: Dictionary = menu.get_script().get_script_constant_map()
+	check(consts.get("LOADING_SCENE") == "res://scenes/ui/loading.tscn",
+		"Start enters the loading screen before the game")
+	check(ResourceLoader.exists("res://scenes/ui/loading.tscn"), "The loading scene exists")
 	menu.free()
 	if failures == 0:
 		print("main_menu: keep-aspect stretch, container layout and button paths passed")

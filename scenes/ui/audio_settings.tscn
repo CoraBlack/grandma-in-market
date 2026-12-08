@@ -1,0 +1,304 @@
+[gd_scene format=3 uid="uid://oc3xcqnde47t"]
+
+[ext_resource type="Script" uid="uid://bqg20p76wbqyd" path="res://scripts/ui/audio_settings/audio_settings.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://lkj5o5qw40rc" path="res://asserts/texture/ui/settings/settings_bg.png" id="2_bg"]
+[ext_resource type="Texture2D" uid="uid://bana8my7qwxyi" path="res://asserts/texture/ui/common/panels/ui_panel_settings.png" id="3_panel"]
+[ext_resource type="Texture2D" uid="uid://bwcyccxhcphu2" path="res://asserts/texture/ui/common/sliders/ui_slider_track.png" id="4_track"]
+[ext_resource type="Texture2D" uid="uid://dikr5uviswxge" path="res://asserts/texture/ui/common/sliders/ui_slider_fill.png" id="5_fill"]
+[ext_resource type="Texture2D" uid="uid://dk1n2h73wpk8w" path="res://asserts/texture/ui/common/sliders/ui_slider_thumb_big.png" id="6_thumb"]
+[ext_resource type="Texture2D" uid="uid://v7dnmxecex8q" path="res://asserts/texture/ui/common/sliders/ui_slider_thumb_focused_big.png" id="7_thumb_focused"]
+[ext_resource type="Texture2D" uid="uid://cqw6i2rae0p71" path="res://asserts/texture/ui/common/toggles/ui_toggle_off_big.png" id="8_toggle_off"]
+[ext_resource type="Texture2D" uid="uid://bfbs8u4u6nlgq" path="res://asserts/texture/ui/common/toggles/ui_toggle_on_big.png" id="9_toggle_on"]
+[ext_resource type="Texture2D" uid="uid://dmi7cusmcae3" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_normal.png" id="10_secondary_normal"]
+[ext_resource type="Texture2D" uid="uid://brryjtajj5ax7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_hover.png" id="11_secondary_hover"]
+[ext_resource type="Texture2D" uid="uid://doen3251fmqt7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_pressed.png" id="12_secondary_pressed"]
+[ext_resource type="Texture2D" uid="uid://bdvc5jkirpw1n" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="13_secondary_disabled"]
+[ext_resource type="Texture2D" uid="uid://b1jbs83up0ohk" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_normal.png" id="14_primary_normal"]
+[ext_resource type="Texture2D" uid="uid://bdv7b3473vctv" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_hover.png" id="15_primary_hover"]
+[ext_resource type="Texture2D" uid="uid://dsb520qjv06e1" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_pressed.png" id="16_primary_pressed"]
+[ext_resource type="Texture2D" uid="uid://cn3fqtfkv5nie" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_disabled.png" id="17_primary_disabled"]
+
+[sub_resource type="StyleBoxTexture" id="TrackStyle"]
+texture = ExtResource("4_track")
+expand_margin_top = 6.0
+expand_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="FillStyle"]
+texture = ExtResource("5_fill")
+expand_margin_top = 6.0
+expand_margin_bottom = 6.0
+
+[node name="AudioSettings" type="Control" unique_id=440787039 node_paths=PackedStringArray("master_slider", "music_slider", "sfx_slider", "master_value", "music_value", "sfx_value", "mute_button", "reset_button", "back_button")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+master_slider = NodePath("Panel/Content/VBox/Rows/MasterRow/MasterSlider")
+music_slider = NodePath("Panel/Content/VBox/Rows/MusicRow/MusicSlider")
+sfx_slider = NodePath("Panel/Content/VBox/Rows/SfxRow/SfxSlider")
+master_value = NodePath("Panel/Content/VBox/Rows/MasterRow/MasterValue")
+music_value = NodePath("Panel/Content/VBox/Rows/MusicRow/MusicValue")
+sfx_value = NodePath("Panel/Content/VBox/Rows/SfxRow/SfxValue")
+mute_button = NodePath("Panel/Content/VBox/Rows/MuteRow/MuteToggle")
+reset_button = NodePath("Panel/Content/VBox/Bottom/ResetButton")
+back_button = NodePath("Panel/Content/VBox/Bottom/BackButton")
+
+[node name="Background" type="TextureRect" parent="." unique_id=893439601]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+
+[node name="Panel" type="TextureRect" parent="." unique_id=1664600720]
+texture_filter = 1
+layout_mode = 0
+offset_left = 292.0
+offset_top = 84.0
+offset_right = 1630.0
+offset_bottom = 1012.0
+mouse_filter = 2
+texture = ExtResource("3_panel")
+expand_mode = 1
+
+[node name="Title" type="Label" parent="Panel" unique_id=88537340]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 120.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.0862745, 0.164706, 0.270588, 1)
+theme_override_font_sizes/font_size = 70
+text = "音效设置"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Content" type="MarginContainer" parent="Panel" unique_id=1189008498]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 70
+theme_override_constants/margin_top = 150
+theme_override_constants/margin_right = 70
+theme_override_constants/margin_bottom = 60
+
+[node name="VBox" type="VBoxContainer" parent="Panel/Content" unique_id=2125910091]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Rows" type="VBoxContainer" parent="Panel/Content/VBox" unique_id=1506767487]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 70
+
+[node name="MasterRow" type="HBoxContainer" parent="Panel/Content/VBox/Rows" unique_id=1311829918]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 30
+
+[node name="MasterLabel" type="Label" parent="Panel/Content/VBox/Rows/MasterRow" unique_id=1521247049]
+custom_minimum_size = Vector2(545, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 45
+text = "主音量"
+vertical_alignment = 1
+
+[node name="MasterSlider" type="HSlider" parent="Panel/Content/VBox/Rows/MasterRow" unique_id=663537530]
+custom_minimum_size = Vector2(420, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_icons/grabber = ExtResource("6_thumb")
+theme_override_icons/grabber_highlight = ExtResource("7_thumb_focused")
+theme_override_styles/slider = SubResource("TrackStyle")
+theme_override_styles/grabber_area = SubResource("FillStyle")
+theme_override_styles/grabber_area_highlight = SubResource("FillStyle")
+value = 78.0
+
+[node name="MasterValue" type="Label" parent="Panel/Content/VBox/Rows/MasterRow" unique_id=147325536]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.945098, 0.756863, 0.290196, 1)
+theme_override_font_sizes/font_size = 40
+text = "78%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="MusicRow" type="HBoxContainer" parent="Panel/Content/VBox/Rows" unique_id=645792021]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 30
+
+[node name="MusicLabel" type="Label" parent="Panel/Content/VBox/Rows/MusicRow" unique_id=207442931]
+custom_minimum_size = Vector2(545, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 45
+text = "背景音乐"
+vertical_alignment = 1
+
+[node name="MusicSlider" type="HSlider" parent="Panel/Content/VBox/Rows/MusicRow" unique_id=1153744125]
+custom_minimum_size = Vector2(420, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_icons/grabber = ExtResource("6_thumb")
+theme_override_icons/grabber_highlight = ExtResource("7_thumb_focused")
+theme_override_styles/slider = SubResource("TrackStyle")
+theme_override_styles/grabber_area = SubResource("FillStyle")
+theme_override_styles/grabber_area_highlight = SubResource("FillStyle")
+value = 55.0
+
+[node name="MusicValue" type="Label" parent="Panel/Content/VBox/Rows/MusicRow" unique_id=2139003901]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.945098, 0.756863, 0.290196, 1)
+theme_override_font_sizes/font_size = 40
+text = "55%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="SfxRow" type="HBoxContainer" parent="Panel/Content/VBox/Rows" unique_id=1947284275]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 30
+
+[node name="SfxLabel" type="Label" parent="Panel/Content/VBox/Rows/SfxRow" unique_id=1177887540]
+custom_minimum_size = Vector2(545, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 45
+text = "游戏音效"
+vertical_alignment = 1
+
+[node name="SfxSlider" type="HSlider" parent="Panel/Content/VBox/Rows/SfxRow" unique_id=1625332520]
+custom_minimum_size = Vector2(420, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_icons/grabber = ExtResource("6_thumb")
+theme_override_icons/grabber_highlight = ExtResource("7_thumb_focused")
+theme_override_styles/slider = SubResource("TrackStyle")
+theme_override_styles/grabber_area = SubResource("FillStyle")
+theme_override_styles/grabber_area_highlight = SubResource("FillStyle")
+value = 92.0
+
+[node name="SfxValue" type="Label" parent="Panel/Content/VBox/Rows/SfxRow" unique_id=1728684182]
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.945098, 0.756863, 0.290196, 1)
+theme_override_font_sizes/font_size = 40
+text = "92%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="MuteRow" type="HBoxContainer" parent="Panel/Content/VBox/Rows" unique_id=2120461242]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 30
+
+[node name="MuteLabel" type="Label" parent="Panel/Content/VBox/Rows/MuteRow" unique_id=12498946]
+custom_minimum_size = Vector2(545, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 45
+text = "静音"
+vertical_alignment = 1
+
+[node name="MuteToggle" type="TextureButton" parent="Panel/Content/VBox/Rows/MuteRow" unique_id=1538087704]
+custom_minimum_size = Vector2(88, 40)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+toggle_mode = true
+texture_normal = ExtResource("8_toggle_off")
+texture_pressed = ExtResource("9_toggle_on")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Spacer" type="Control" parent="Panel/Content/VBox/Rows/MuteRow" unique_id=370130089]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Spacer2" type="Control" parent="Panel/Content/VBox" unique_id=575191178]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Bottom" type="HBoxContainer" parent="Panel/Content/VBox" unique_id=1363263898]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="ResetButton" type="TextureButton" parent="Panel/Content/VBox/Bottom" unique_id=2032129118]
+custom_minimum_size = Vector2(520, 72)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("10_secondary_normal")
+texture_pressed = ExtResource("12_secondary_pressed")
+texture_hover = ExtResource("11_secondary_hover")
+texture_disabled = ExtResource("13_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Bottom/ResetButton" unique_id=1713116677]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 40
+text = "恢复默认"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Spacer3" type="Control" parent="Panel/Content/VBox/Bottom" unique_id=1369514524]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="BackButton" type="TextureButton" parent="Panel/Content/VBox/Bottom" unique_id=942023002]
+custom_minimum_size = Vector2(520, 72)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("14_primary_normal")
+texture_pressed = ExtResource("16_primary_pressed")
+texture_hover = ExtResource("15_primary_hover")
+texture_disabled = ExtResource("17_primary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Bottom/BackButton" unique_id=226194297]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.0431373, 0.0705882, 0.109804, 1)
+theme_override_font_sizes/font_size = 40
+text = "返回"
+horizontal_alignment = 1
+vertical_alignment = 1

@@ -53,7 +53,10 @@ enum Phase { READY, SHOPPING, FINISHED }
 ## 场内子购物车的父节点。留空时开局自动创建。
 @export var carts: Node2D
 ## 显示准备、比赛倒计时和结算状态。
+## 旧占位倒计时（保留节点但隐藏），新版 HUD 由下面的 hud 驱动。
 @export var clock_label: Label
+## 新版对局 HUD（scenes/ui/hud.tscn 实例）；留空时只显示旧占位。
+@export var hud: Control
 ## 结算时展示并列排名、老奶名字及最终收益。
 @export var results: Label
 ## 试玩使用玩家的跟随镜头，纯 NPC 对局使用俯瞰全场的固定镜头。
@@ -456,6 +459,18 @@ func _physics_process(delta: float) -> void:
 		else:
 			finish_round()
 	update_clock()
+	_sync_hud()
+
+
+## 把对局状态同步到新版 HUD：剩余时间、累计收益、串联推车数量。
+func _sync_hud() -> void:
+	if hud == null:
+		return
+	# 准备阶段显示整局时长 60s，开抢后再走真实倒计时。
+	hud.set_time(ROUND_SECONDS if phase == Phase.READY else remaining)
+	if player:
+		hud.set_income(player.settled_score_cents)
+		hud.set_cart_chain(player.cart_train.sub_carts.size() if player.cart_train else 0)
 
 
 ## 收银判定：只看主车是否进入收银区，进入的上升沿触发一次结算。
@@ -498,6 +513,8 @@ func settle_cart(shopper: MarketCharacter) -> Dictionary:
 			checkout_note.text = "收银 +¥%.2f　×%.2f（%d 车）" % [score / 100.0, multiplier, cart_count]
 			checkout_note.show()
 		update_player_status()
+		if hud:
+			hud.show_income_delta(score, player.settled_score_cents)
 	return {"base_cents": base, "score_cents": score, "multiplier": multiplier, "cart_count": cart_count}
 
 

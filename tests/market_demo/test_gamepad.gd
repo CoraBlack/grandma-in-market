@@ -104,19 +104,19 @@ func run() -> void:
 	tap(JOY_BUTTON_A)
 	check(cart.held_items == [rice, apple], "One A press takes one product")
 	check(cart.selected_index == 1, "Cheapest mode highlights the cheapest tail product (apple)")
-	tap(JOY_BUTTON_LEFT_SHOULDER)
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
 	check(cart.throw_mode == Interact.ThrowMode.HEAVIEST and cart.selected_index == 0,
 		"LB switches to heaviest mode and highlights the heavier rice")
-	tap(JOY_BUTTON_LEFT_SHOULDER)
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
 	check(cart.throw_mode == Interact.ThrowMode.CHEAPEST and cart.selected_index == 1,
 		"LB toggles back to cheapest mode and restores apple highlight")
-	tap(JOY_BUTTON_LEFT_SHOULDER)
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.85)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	var dropped := arena.items.get_child(-1) as Item
 	check(dropped.data == rice and not dropped.in_flight and cart.held_items == [apple], "A short RT press drops the mode-selected product")
 	tap(JOY_BUTTON_A)
-	tap(JOY_BUTTON_LEFT_SHOULDER)
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
 	check(cart.throw_mode == Interact.ThrowMode.CHEAPEST and cart.selected_index == 0,
 		"In cheapest mode, apple stays highlighted even after re-picking rice")
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1)
@@ -127,7 +127,7 @@ func run() -> void:
 	check(cart.is_aiming() and cart.preview_line.get_point_count() > 0 and cart.aim_direction().is_equal_approx(Vector2.UP),
 		"RT hold shows a trajectory steered with the right stick")
 	axis(JOY_AXIS_RIGHT_Y, 0)
-	tap(JOY_BUTTON_LEFT_SHOULDER)
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
 	check(cart.throw_mode == Interact.ThrowMode.HEAVIEST and cart.press_started_ms >= 0,
 		"Pressing LB while charging updates next throw mode without breaking the locked projectile")
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0)
@@ -174,8 +174,8 @@ func run() -> void:
 		InputMap.action_add_event(&"pick_up", event)
 
 	# Verify Q/LB mode switching and tail tie-breaking across multiple identical items.
-	Keyboard.send_key(KEY_Q, true)
-	Keyboard.send_key(KEY_Q, false)
+	Keyboard.send_key(KEY_TAB, true)
+	Keyboard.send_key(KEY_TAB, false)
 	check(cart.throw_mode == Interact.ThrowMode.CHEAPEST and cart.selected_index == 1, "Q toggles back to cheapest mode")
 	cart.spill_all()
 	for i in 4:
@@ -185,7 +185,7 @@ func run() -> void:
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0)
 	check(cart.held_items.size() == 3 and cart.selected_index == 2, "After dropping tail copy, the new tail copy becomes next")
 
-	# Use D-pad left/right and Y short/long press to select and cut trailers via InputActions.
+	# Use D-pad left/right to select cars and D-pad Down short/long press to cut trailers via InputActions.
 	for old_item in arena.items.get_children():
 		old_item.free()
 	player.linear_velocity = Vector2.ZERO
@@ -208,24 +208,24 @@ func run() -> void:
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	tap(JOY_BUTTON_DPAD_LEFT)
 	check(player.cart_train.selected_cart_index == 1, "D-pad Left steps back to the 1st sub-cart")
-	tap(JOY_BUTTON_Y)
+	tap(JOY_BUTTON_DPAD_DOWN)
 	check(player.cart_train.sub_carts.size() == 1 and player.cart_train.selected_cart_index == 1,
-		"Short Y press cuts trailing sub-carts behind the selected cart (Rule 1)")
+		"Short D-pad Down press cuts trailing sub-carts behind the selected cart (Rule 1)")
 	var y_down := InputEventJoypadButton.new()
 	y_down.device = PAD
-	y_down.button_index = JOY_BUTTON_Y
+	y_down.button_index = JOY_BUTTON_DPAD_DOWN
 	y_down.pressed = true
 	Input.parse_input_event(y_down)
 	Input.flush_buffered_events()
 	await ticks(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 3)
 	var y_up := InputEventJoypadButton.new()
 	y_up.device = PAD
-	y_up.button_index = JOY_BUTTON_Y
+	y_up.button_index = JOY_BUTTON_DPAD_DOWN
 	y_up.pressed = false
 	Input.parse_input_event(y_up)
 	Input.flush_buffered_events()
 	check(player.cart_train.sub_carts.is_empty() and player.cart_train.selected_cart_index == 0,
-		"Long Y hold detaches all remaining sub-carts (Rule 2) and falls back selection to Main cart")
+		"Long D-pad Down hold detaches all remaining sub-carts (Rule 2) and falls back selection to Main cart")
 
 	arena.finish_round()
 	tap(JOY_BUTTON_START)

@@ -47,11 +47,14 @@ func run() -> void:
 	# 恢复默认。
 	reset.pressed.emit()
 	check((resolution.get_node("Text") as Label).text == "1920 × 1080", "Reset restores the default resolution")
-	# 音效/操作说明的目标界面还没做，应该弹提示而不是切场景。
-	audio.pressed.emit()
-	check(scene.toast.visible and scene.toast.text.length() > 0, "Missing sub-screen shows a toast")
-	help.pressed.emit()
-	check(scene.toast.visible and scene.toast.text.length() > 0, "Help entry shows a toast too")
+	# 音效设置、操作说明界面都已实装：校验接线即可。
+	var consts: Dictionary = scene.get_script().get_script_constant_map()
+	var audio_path: String = str(consts.get("AUDIO_SCENE", ""))
+	check(audio_path == "res://scenes/ui/audio_settings.tscn" and ResourceLoader.exists(audio_path),
+		"The audio settings screen exists and is wired")
+	var help_path: String = str(consts.get("HELP_SCENE", ""))
+	check(help_path == "res://scenes/ui/controls_help.tscn" and ResourceLoader.exists(help_path),
+		"The controls help screen exists and is wired")
 	scene.free()
 	if failures == 0:
 		print("settings: mode toggle, resolution lock/cycle, reset and buttons passed")

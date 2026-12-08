@@ -39,6 +39,9 @@ func run() -> void:
 	scene.apply_result()
 	check(unscored.text == "¥ 0（未计分）", "Zero unscored value still formats correctly")
 	check(scene.format_cents(92000) == "920", "Amount formatting keeps the thousands separator")
+	var consts: Dictionary = scene.get_script().get_script_constant_map()
+	check(consts.get("LOADING_SCENE") == "res://scenes/ui/loading.tscn",
+		"Replay enters the loading screen before the next round")
 	scene.free()
 	if failures == 0:
 		print("result_failure: title, zero score, unscored cart and buttons passed")

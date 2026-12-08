@@ -42,6 +42,9 @@ func run() -> void:
 	check(scene.count_stars(5000) == 1, "Low score gets exactly one star")
 	check(is_equal_approx(clip.size.x, 70.0), "The star strip clips down to one star")
 	check(scene.format_cents(128000) == "1,280", "Amount formatting keeps the thousands separator")
+	var consts: Dictionary = scene.get_script().get_script_constant_map()
+	check(consts.get("LOADING_SCENE") == "res://scenes/ui/loading.tscn",
+		"Replay enters the loading screen before the next round")
 	scene.free()
 	if failures == 0:
 		print("result_success: receipt, updated history, stars and texture buttons passed")
