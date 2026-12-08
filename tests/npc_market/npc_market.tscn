@@ -9,7 +9,7 @@
 [ext_resource type="PackedScene" uid="uid://jqp4njxdsdyt" path="res://scenes/map/market_map.tscn" id="7_map"]
 [ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="13_7qmsj"]
 [ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="apple"]
-[ext_resource type="AudioStream" uid="uid://b2c4keey5cens" path="res://asserts/audio/bgm/bgm_battle.wav" id="battle_music"]
+[ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="battle_music"]
 [ext_resource type="Resource" uid="uid://cti0rtj5htquc" path="res://resources/npc_preferences/local.res" id="p1"]
 [ext_resource type="Resource" uid="uid://ns5q5jf7yh05" path="res://resources/npc_preferences/bargain.res" id="p2"]
 [ext_resource type="Resource" uid="uid://ce5hy12j47yd1" path="res://resources/npc_preferences/quiet.res" id="p3"]

@@ -374,6 +374,10 @@ func _start_stun(seconds: float) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if freeze or stun_left > 0.0:
+		cart.sfx.set_motion(0.0)
+	else:
+		cart.sfx.set_motion(linear_velocity.length())
 	if freeze:
 		return
 	if stun_left > 0.0:

@@ -56,7 +56,7 @@ bonus_total  = score_total - base_total
 
 - 局末个人小票 UI（`ui_panel_receipt.png`）、星级、扫码演出（§2.6）尚未制作；局末目前沿用 `Hud/Results` Label 显示结算排名。
 - NPC AI 不会主动去收银台（属于 AI 模块）；NPC 只在真的路过收银区时结算。
-- 扫码音效暂未接入（`character_audio` 已预留 `Cue.CHECKOUT`，接 `asserts/audio/sfx/sfx_checkout.wav` 即可）。
+- 扫码音效暂未接入（`character_audio` 已预留 `Cue.CHECKOUT`，接 `asserts/audio/sfx/sfx_checkout.ogg` 即可）。
 
 ## 测试
 

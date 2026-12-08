@@ -15,6 +15,10 @@ run/main_scene="uid://c4clbkffxrlar"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="uid://dokda2lodwgl8"
 
+[audio]
+
+buses/default_bus_layout="uid://d0mg70groarn6"
+
 [autoload]
 
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"

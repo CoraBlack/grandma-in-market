@@ -262,9 +262,9 @@ func run_tests() -> void:
 	var simulation: Arena = NPC_DEMO.instantiate()
 	root.add_child(simulation)
 	check_roster(simulation)
-	var track := simulation.round_music.stream as AudioStreamWAV
-	check(track != null and track.resource_path == "res://asserts/audio/bgm/bgm_battle.wav"
-		and track.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Use the looping battle track")
+	var track := simulation.round_music.stream as AudioStreamMP3
+	check(track != null and track.resource_path == "res://asserts/audio/bgm/bgm_battle.mp3"
+		and track.loop, "Use the looping battle track")
 	check(AudioServer.get_bus_index(&"BGM") > 0 and simulation.round_music.bus == &"BGM"
 		and not simulation.round_music.playing, "Keep the music bus silent during the countdown")
 	simulation._physics_process(simulation.remaining)
