@@ -1,0 +1,120 @@
+extends Control
+## 游戏设置界面：显示模式、分辨率、音效入口、操作说明入口、恢复默认与返回。
+
+const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
+const AUDIO_SCENE := "res://scenes/ui/audio_settings.tscn"
+const HELP_SCENE := "res://scenes/ui/controls_help.tscn"
+const AppSettings := preload("res://scripts/data/app_settings.gd")
+const DIMMED := Color(0.62, 0.68, 0.8)
+
+@export var window_button: BaseButton
+@export var fullscreen_button: BaseButton
+@export var resolution_button: TextureButton
+@export var audio_button: BaseButton
+@export var help_button: BaseButton
+@export var reset_button: BaseButton
+@export var back_button: BaseButton
+@export var toast: Label
+
+var _settings: Dictionary
+var _toast_left := 0.0
+
+
+func _ready() -> void:
+	_settings = AppSettings.load_data()
+	if window_button:
+		window_button.pressed.connect(_on_window_pressed)
+	if fullscreen_button:
+		fullscreen_button.pressed.connect(_on_fullscreen_pressed)
+	if resolution_button:
+		resolution_button.pressed.connect(_on_resolution_pressed)
+	if audio_button:
+		audio_button.pressed.connect(_on_audio_pressed)
+	if help_button:
+		help_button.pressed.connect(_on_help_pressed)
+	if reset_button:
+		reset_button.pressed.connect(_on_reset_pressed)
+	if back_button:
+		back_button.pressed.connect(_on_back_pressed)
+	if toast:
+		toast.hide()
+	_refresh()
+
+
+func _process(delta: float) -> void:
+	if _toast_left > 0.0:
+		_toast_left -= delta
+		if _toast_left <= 0.0 and toast:
+			toast.hide()
+
+
+## 刷新选中态、分辨率文字，以及全屏时禁用的分辨率按钮。
+func _refresh() -> void:
+	var fullscreen: bool = bool(_settings.get("fullscreen", false))
+	if window_button:
+		window_button.modulate = DIMMED if fullscreen else Color.WHITE
+	if fullscreen_button:
+		fullscreen_button.modulate = Color.WHITE if fullscreen else DIMMED
+	if resolution_button:
+		resolution_button.disabled = fullscreen
+		var label := resolution_button.get_node_or_null("Text") as Label
+		if label:
+			var size := AppSettings.size_for(_settings)
+			label.text = "%d × %d" % [size.x, size.y]
+
+
+func _apply() -> void:
+	AppSettings.apply(_settings)
+	AppSettings.save_data(_settings)
+
+
+func _on_window_pressed() -> void:
+	_settings["fullscreen"] = false
+	_apply()
+	_refresh()
+
+
+func _on_fullscreen_pressed() -> void:
+	_settings["fullscreen"] = true
+	_apply()
+	_refresh()
+
+
+func _on_resolution_pressed() -> void:
+	_settings["preset_index"] = (int(_settings.get("preset_index", AppSettings.DEFAULT_PRESET)) + 1) % AppSettings.PRESETS.size()
+	_apply()
+	_refresh()
+
+
+func _on_reset_pressed() -> void:
+	_settings = AppSettings.defaults()
+	_apply()
+	_refresh()
+	_show_toast("已恢复默认设置")
+
+
+func _on_audio_pressed() -> void:
+	_open_or_toast(AUDIO_SCENE, "音效设置界面制作中…")
+
+
+func _on_help_pressed() -> void:
+	_open_or_toast(HELP_SCENE, "操作说明界面制作中…")
+
+
+func _on_back_pressed() -> void:
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+func _open_or_toast(path: String, message: String) -> void:
+	if ResourceLoader.exists(path):
+		get_tree().change_scene_to_file(path)
+		return
+	_show_toast(message)
+
+
+func _show_toast(message: String) -> void:
+	if toast == null:
+		return
+	toast.text = message
+	toast.show()
+	_toast_left = 1.8

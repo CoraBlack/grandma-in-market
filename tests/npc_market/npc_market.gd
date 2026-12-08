@@ -8,6 +8,7 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
 const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
+const RecordStore := preload("res://scripts/data/records.gd")
 const FLOOR_ORIGIN := Vector2(20, 84)
 const BOTTOM_MARGIN := 22.0
 const ENTRY_DEPTH := 57.0
@@ -77,6 +78,12 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export_range(0.0, 1.0, 0.01) var chain_bonus_rate := 0.1
 ## 局内收银成功时显示的金额与倍率提示（可选）。
 @export var checkout_note: Label
+
+@export_group("局末结算")
+## 玩家局末的个人结算界面（如 result_success.tscn）。留空时只显示排名文本。
+@export var result_scene: PackedScene
+## 玩家局末失败（没在规定时间内结账）时的结算界面（如 result_failure.tscn）。
+@export var failure_scene: PackedScene
 
 var contestants: Array[Npc] = []
 var shoppers: Array[MarketCharacter] = []
@@ -515,6 +522,27 @@ func finish_round() -> void:
 	results.text = "\n".join(rows)
 	results.show()
 	arrange_captions()
+	if player:
+		var score := player.settled_score_cents
+		if score > 0 and result_scene:
+			var record: Dictionary = RecordStore.submit(score)
+			var success := result_scene.instantiate()
+			success.score_cents = score
+			success.best_cents = int(record.get("best", score))
+			success.new_record = bool(record.get("new_record", false))
+			_show_result_overlay(success)
+		elif score <= 0 and failure_scene:
+			var failure := failure_scene.instantiate()
+			failure.score_cents = 0
+			failure.unscored_cents = player.cart.savings_cents()
+			_show_result_overlay(failure)
+
+
+func _show_result_overlay(overlay: Control) -> void:
+	var overlay_layer := CanvasLayer.new()
+	overlay_layer.layer = 10
+	add_child(overlay_layer)
+	overlay_layer.add_child(overlay)
 
 
 func _process(_delta: float) -> void:

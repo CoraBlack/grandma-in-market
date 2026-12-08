@@ -1,0 +1,52 @@
+extends SceneTree
+## 主菜单结构测试：项目拉伸保持等比留边、菜单在容器里、按钮尺寸与节点路径正确。
+
+const MENU := preload("res://scenes/ui/main_menu.tscn")
+
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func run() -> void:
+	check(ProjectSettings.get_setting("display/window/stretch/aspect") == "keep",
+		"Keep the window stretch aspect so resizing never distorts the picture")
+	check(ProjectSettings.get_setting("display/window/stretch/mode") == "viewport",
+		"Keep the 1920x1080 viewport stretch mode")
+	var menu: Control = MENU.instantiate()
+	root.add_child(menu)
+	check(is_equal_approx(menu.anchor_right, 1.0) and is_equal_approx(menu.anchor_bottom, 1.0),
+		"Root fills the viewport")
+	var background: TextureRect = menu.get_node_or_null("Background")
+	check(background != null and background.anchor_right == 1.0 and background.anchor_bottom == 1.0,
+		"Background fills the design viewport")
+	var box: BoxContainer = menu.get_node_or_null("Content/BoxContainer")
+	check(box != null and box is HBoxContainer, "Content is a Control > BoxContainer row")
+	var column: VBoxContainer = menu.get_node_or_null("Content/BoxContainer/MenuColumn")
+	check(column != null, "MenuColumn is a VBoxContainer inside the BoxContainer")
+	var buttons := {
+		"StartButton": Vector2(620, 90),
+		"SettingsButton": Vector2(620, 90),
+		"QuitButton": Vector2(620, 90),
+	}
+	for button_name in buttons:
+		var button: BaseButton = column.get_node_or_null(button_name) if column else null
+		check(button != null and button.custom_minimum_size == buttons[button_name],
+			"%s uses the container size instead of fixed offsets" % button_name)
+		check(button is TextureButton, "%s is a TextureButton like the button kit" % button_name)
+	check(menu.get_node_or_null("Content/BoxContainer/MenuColumn/Version") != null,
+		"Version sits in the menu column")
+	check(menu.get_node_or_null("Shadows") != null, "Shadows ship with the menu")
+	check(menu.get_node_or_null("Grandma") != null, "Grandma ships with the menu")
+	menu.free()
+	if failures == 0:
+		print("main_menu: keep-aspect stretch, container layout and button paths passed")
+	quit(1 if failures else 0)

@@ -6,6 +6,8 @@
 [ext_resource type="Resource" uid="uid://c6sy5543lbub2" path="res://resources/shelves/default_market_layout.tres" id="5_layout"]
 [ext_resource type="Script" uid="uid://dh1j64a7mawwh" path="res://scripts/shelves/shelf_layout_preview.gd" id="6_preview"]
 [ext_resource type="PackedScene" path="res://scenes/map/market_map.tscn" id="7_map"]
+[ext_resource type="PackedScene" path="res://scenes/ui/result_success.tscn" id="8_result"]
+[ext_resource type="PackedScene" path="res://scenes/ui/result_failure.tscn" id="9_result_failure"]
 
 [node name="MarketDemo" unique_id=296664273 node_paths=PackedStringArray("camera", "player", "player_status", "player_marker") instance=ExtResource("1_arena")]
 arena_size = Vector2i(3840, 2048)
@@ -16,6 +18,8 @@ camera = NodePath("Player/Camera")
 player = NodePath("Player")
 player_status = NodePath("Hud/PlayerStatus")
 player_marker = NodePath("Player/Marker")
+result_scene = ExtResource("8_result")
+failure_scene = ExtResource("9_result_failure")
 
 [node name="Map" parent="." index="0" unique_id=589087700 instance=ExtResource("7_map")]
 texture_repeat = 2

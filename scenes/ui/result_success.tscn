@@ -1,0 +1,368 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/result_success/result_success.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/result_success/result_success_bg.png" id="2_bg"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/panels/ui_panel_receipt.png" id="3_receipt"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/result_success/receipt_tear.png" id="4_tear"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/result_success/receipt_rule.png" id="5_rule"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/result_success/receipt_barcode.png" id="6_barcode"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/result_success/ui_stars.png" id="7_stars"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/characters/char_grandma_angry.png" id="8_grandma"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_normal.png" id="9_primary_normal"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_hover.png" id="10_primary_hover"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_pressed.png" id="11_primary_pressed"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_disabled.png" id="12_primary_disabled"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_normal.png" id="13_secondary_normal"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_hover.png" id="14_secondary_hover"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_pressed.png" id="15_secondary_pressed"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="16_secondary_disabled"]
+
+[sub_resource type="StyleBoxFlat" id="CircleStyle"]
+bg_color = Color(0.101961, 0.211765, 0.454902, 1)
+border_width_left = 14
+border_width_top = 14
+border_width_right = 14
+border_width_bottom = 14
+border_color = Color(0.184314, 0.352941, 0.776471, 1)
+corner_radius_top_left = 285
+corner_radius_top_right = 285
+corner_radius_bottom_right = 285
+corner_radius_bottom_left = 285
+
+[sub_resource type="StyleBoxFlat" id="BadgeStyle"]
+bg_color = Color(0.85098, 0.290196, 0.239216, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="IconStyle"]
+bg_color = Color(0.141176, 0.278431, 0.627451, 1)
+border_width_left = 6
+border_width_top = 6
+border_width_right = 6
+border_width_bottom = 6
+border_color = Color(0.227451, 0.415686, 0.831373, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="ResultSuccess" type="Control" node_paths=PackedStringArray("replay_button", "menu_button", "score_label", "best_label", "new_record_badge", "stars_clip")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+score_cents = 128000
+best_cents = 128000
+new_record = true
+star_thresholds = Array[int]([0, 300, 600, 900, 1200])
+replay_button = NodePath("Buttons/ReplayButton")
+menu_button = NodePath("Buttons/MenuButton")
+score_label = NodePath("Receipt/Content/VBox/Score")
+best_label = NodePath("Receipt/Content/VBox/Best")
+new_record_badge = NodePath("NewRecord")
+stars_clip = NodePath("StarsClip")
+
+[node name="Background" type="TextureRect" parent="."]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -420.0
+offset_top = 34.0
+offset_right = 420.0
+offset_bottom = 168.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.945098, 0.756863, 0.290196, 1)
+theme_override_colors/font_outline_color = Color(0.0509804, 0.0784314, 0.117647, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 76
+text = "抢购成功！"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Receipt" type="NinePatchRect" parent="."]
+texture_filter = 1
+layout_mode = 0
+offset_left = 110.0
+offset_top = 225.0
+offset_right = 970.0
+offset_bottom = 785.0
+mouse_filter = 2
+texture = ExtResource("3_receipt")
+patch_margin_left = 12
+patch_margin_top = 12
+patch_margin_right = 12
+patch_margin_bottom = 12
+
+[node name="Content" type="MarginContainer" parent="Receipt"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 45
+theme_override_constants/margin_top = 30
+theme_override_constants/margin_right = 45
+theme_override_constants/margin_bottom = 30
+
+[node name="VBox" type="VBoxContainer" parent="Receipt/Content"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Header" type="HBoxContainer" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 22
+
+[node name="Icon" type="Panel" parent="Receipt/Content/VBox/Header"]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("IconStyle")
+
+[node name="ReceiptTitle" type="Label" parent="Receipt/Content/VBox/Header"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.419608, 0.447059, 0.505882, 1)
+theme_override_font_sizes/font_size = 34
+text = "购物小票"
+vertical_alignment = 1
+
+[node name="GapA" type="Control" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Rule1" type="TextureRect" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("5_rule")
+expand_mode = 1
+stretch_mode = 1
+
+[node name="GapB" type="Control" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ScoreCaption" type="Label" parent="Receipt/Content/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.419608, 0.447059, 0.505882, 1)
+theme_override_font_sizes/font_size = 30
+text = "本局促销总价值"
+
+[node name="GapC" type="Control" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Score" type="Label" parent="Receipt/Content/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0745098, 0.137255, 0.290196, 1)
+theme_override_font_sizes/font_size = 64
+text = "¥ 1,280"
+
+[node name="GapD" type="Control" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BestCaption" type="Label" parent="Receipt/Content/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.419608, 0.447059, 0.505882, 1)
+theme_override_font_sizes/font_size = 30
+text = "历史最高纪录"
+
+[node name="GapE" type="Control" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Best" type="Label" parent="Receipt/Content/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0745098, 0.137255, 0.290196, 1)
+theme_override_font_sizes/font_size = 44
+text = "¥ 1,050"
+
+[node name="GapF" type="Control" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Rule2" type="TextureRect" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("5_rule")
+expand_mode = 1
+stretch_mode = 1
+
+[node name="GapG" type="Control" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Barcode" type="TextureRect" parent="Receipt/Content/VBox"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("6_barcode")
+expand_mode = 1
+
+[node name="Tear" type="TextureRect" parent="."]
+texture_filter = 1
+layout_mode = 0
+offset_left = 110.0
+offset_top = 785.0
+offset_right = 970.0
+offset_bottom = 813.0
+mouse_filter = 2
+texture = ExtResource("4_tear")
+expand_mode = 1
+
+[node name="Circle" type="Panel" parent="."]
+layout_mode = 0
+offset_left = 1140.0
+offset_top = 285.0
+offset_right = 1710.0
+offset_bottom = 855.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("CircleStyle")
+
+[node name="StarsClip" type="Control" parent="."]
+clip_contents = true
+layout_mode = 0
+offset_left = 1125.0
+offset_top = 300.0
+offset_right = 1475.0
+offset_bottom = 370.0
+mouse_filter = 2
+
+[node name="Stars" type="TextureRect" parent="StarsClip"]
+texture_filter = 1
+layout_mode = 0
+offset_right = 350.0
+offset_bottom = 70.0
+mouse_filter = 2
+texture = ExtResource("7_stars")
+expand_mode = 1
+
+[node name="Grandma" type="TextureRect" parent="."]
+texture_filter = 1
+layout_mode = 0
+offset_left = 1290.0
+offset_top = 380.0
+offset_right = 1610.0
+offset_bottom = 700.0
+mouse_filter = 2
+texture = ExtResource("8_grandma")
+expand_mode = 1
+
+[node name="NewRecord" type="Panel" parent="."]
+layout_mode = 0
+offset_left = 1590.0
+offset_top = 150.0
+offset_right = 1790.0
+offset_bottom = 212.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("BadgeStyle")
+
+[node name="Text" type="Label" parent="NewRecord"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 32
+text = "新纪录"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 290.0
+offset_top = 915.0
+offset_right = 1650.0
+offset_bottom = 1010.0
+mouse_filter = 2
+theme_override_constants/separation = 70
+alignment = 1
+
+[node name="ReplayButton" type="TextureButton" parent="Buttons"]
+custom_minimum_size = Vector2(640, 95)
+layout_mode = 2
+focus_mode = 0
+ignore_texture_size = true
+stretch_mode = 0
+texture_normal = ExtResource("9_primary_normal")
+texture_hover = ExtResource("10_primary_hover")
+texture_pressed = ExtResource("11_primary_pressed")
+texture_disabled = ExtResource("12_primary_disabled")
+
+[node name="Text" type="Label" parent="Buttons/ReplayButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0431373, 0.0705882, 0.109804, 1)
+theme_override_font_sizes/font_size = 40
+text = "再抢一局"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MenuButton" type="TextureButton" parent="Buttons"]
+custom_minimum_size = Vector2(640, 95)
+layout_mode = 2
+focus_mode = 0
+ignore_texture_size = true
+stretch_mode = 0
+texture_normal = ExtResource("13_secondary_normal")
+texture_hover = ExtResource("14_secondary_hover")
+texture_pressed = ExtResource("15_secondary_pressed")
+texture_disabled = ExtResource("16_secondary_disabled")
+
+[node name="Text" type="Label" parent="Buttons/MenuButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 40
+text = "返回主菜单"
+horizontal_alignment = 1
+vertical_alignment = 1

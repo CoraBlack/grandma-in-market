@@ -1,0 +1,158 @@
+[gd_scene format=3 uid="uid://dtdirxls51fvt"]
+
+[ext_resource type="Script" uid="uid://dr1kjeqt7pp4j" path="res://scripts/ui/loading/loading.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://yca33wvij27q" path="res://asserts/texture/ui/loading/loading_bg.png" id="2_bg"]
+[ext_resource type="Texture2D" uid="uid://dmax4j60vyhym" path="res://asserts/texture/ui/common/characters/char_grandma_angry.png" id="3_grandma"]
+[ext_resource type="Texture2D" uid="uid://b2eny6f1rktlq" path="res://asserts/texture/items/item_fresh_egg.png" id="4_egg"]
+[ext_resource type="Texture2D" uid="uid://cosc1i7ir77pe" path="res://asserts/texture/items/item_fresh_watermelon.png" id="5_melon"]
+[ext_resource type="Texture2D" uid="uid://b72bc24lh0hl2" path="res://asserts/texture/items/item_appl_tv.png" id="6_monitor"]
+[ext_resource type="Texture2D" uid="uid://bd12u4j487brk" path="res://asserts/texture/items/item_bakery_baguette.png" id="7_bread"]
+[ext_resource type="Texture2D" uid="uid://b7nhsf1olnoy8" path="res://asserts/texture/ui/common/panels/ui_panel_loading.png" id="8_panel"]
+[ext_resource type="Texture2D" uid="uid://bvw5ghhvf88h0" path="res://asserts/texture/ui/common/progress_bars/ui_loading_track.png" id="9_track"]
+[ext_resource type="Texture2D" uid="uid://o4wgrr1bkifu" path="res://asserts/texture/ui/common/progress_bars/ui_loading_fill.png" id="10_fill"]
+
+[sub_resource type="StyleBoxTexture" id="TrackStyle"]
+texture = ExtResource("9_track")
+
+[sub_resource type="StyleBoxTexture" id="FillStyle"]
+texture = ExtResource("10_fill")
+axis_stretch_horizontal = 1
+
+[node name="Loading" type="Control" unique_id=289907179 node_paths=PackedStringArray("progress_bar", "percent_label")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+progress_bar = NodePath("ProgressPanel/ProgressBar")
+percent_label = NodePath("ProgressPanel/Percent")
+
+[node name="Background" type="TextureRect" parent="." unique_id=1947124829]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+
+[node name="Grandma" type="TextureRect" parent="." unique_id=206930254]
+texture_filter = 1
+layout_mode = 0
+offset_left = 840.0
+offset_top = 208.0
+offset_right = 1134.0
+offset_bottom = 509.0
+mouse_filter = 2
+texture = ExtResource("3_grandma")
+expand_mode = 1
+
+[node name="Eggs" type="TextureRect" parent="." unique_id=1053252282]
+texture_filter = 1
+layout_mode = 0
+offset_left = 322.0
+offset_top = 208.0
+offset_right = 530.0
+offset_bottom = 415.0
+mouse_filter = 2
+texture = ExtResource("4_egg")
+expand_mode = 1
+
+[node name="Watermelon" type="TextureRect" parent="." unique_id=1833760222]
+texture_filter = 1
+layout_mode = 0
+offset_left = 1428.0
+offset_top = 221.0
+offset_right = 1607.0
+offset_bottom = 395.0
+mouse_filter = 2
+texture = ExtResource("5_melon")
+expand_mode = 1
+
+[node name="Monitor" type="TextureRect" parent="." unique_id=1880037159]
+texture_filter = 1
+layout_mode = 0
+offset_left = 339.0
+offset_top = 509.0
+offset_right = 530.0
+offset_bottom = 740.0
+mouse_filter = 2
+texture = ExtResource("6_monitor")
+expand_mode = 1
+
+[node name="Bread" type="TextureRect" parent="." unique_id=759977984]
+texture_filter = 1
+layout_mode = 0
+offset_left = 1338.0
+offset_top = 490.0
+offset_right = 1566.4122
+offset_bottom = 732.95557
+rotation = -0.35
+pivot_offset = Vector2(85, 85)
+mouse_filter = 2
+texture = ExtResource("7_bread")
+expand_mode = 1
+
+[node name="ProgressPanel" type="NinePatchRect" parent="." unique_id=1561599678]
+texture_filter = 1
+layout_mode = 0
+offset_left = 100.0
+offset_top = 795.0
+offset_right = 1820.0
+offset_bottom = 1045.0
+texture = ExtResource("8_panel")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="Title" type="Label" parent="ProgressPanel" unique_id=555369848]
+layout_mode = 0
+offset_left = 44.0
+offset_right = 1200.0
+offset_bottom = 63.0
+theme_override_colors/font_color = Color(0.843137, 0.886275, 0.94902, 1)
+theme_override_font_sizes/font_size = 50
+text = "正在准备今日特价商品......"
+
+[node name="Percent" type="Label" parent="ProgressPanel" unique_id=1596268002]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -220.0
+offset_top = 16.0
+offset_right = -44.0
+offset_bottom = 84.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(0.945098, 0.756863, 0.290196, 1)
+theme_override_font_sizes/font_size = 40
+text = "0%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ProgressBar" type="ProgressBar" parent="ProgressPanel" unique_id=2047444049]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 86.0
+offset_right = 1687.0
+offset_bottom = 129.0
+mouse_filter = 2
+theme_override_styles/background = SubResource("TrackStyle")
+theme_override_styles/fill = SubResource("FillStyle")
+show_percentage = false
+
+[node name="Hint" type="Label" parent="ProgressPanel" unique_id=653396573]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 166.0
+offset_right = 1500.0
+offset_bottom = 222.0
+theme_override_colors/font_color = Color(0.556863, 0.639216, 0.768627, 1)
+theme_override_font_sizes/font_size = 40
+text = "提示：抢得多不算赢，结了账才算赢！"

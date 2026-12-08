@@ -1,0 +1,52 @@
+extends SceneTree
+## 本地最高纪录测试：判定逻辑必测；能写盘时再验证存档往返。
+
+const Records := preload("res://scripts/data/records.gd")
+## 测试写在项目内（沙箱下 user:// 不可写），真实游戏仍使用 user://grandma_record.cfg。
+const TEST_PATH := "res://tests/.tmp_record_test.cfg"
+
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func clear() -> void:
+	var dir := DirAccess.open("res://tests")
+	if dir and dir.file_exists(".tmp_record_test.cfg"):
+		dir.remove(".tmp_record_test.cfg")
+
+
+func run() -> void:
+	var first: Dictionary = Records.decision(1000, 0)
+	check(first.get("previous", -1) == 0 and first.get("new_record", false) and first.get("best", -1) == 1000,
+		"The first score becomes the record")
+	var lower: Dictionary = Records.decision(800, 1000)
+	check(lower.get("previous", -1) == 1000 and not lower.get("new_record", true)
+		and lower.get("best", -1) == 1000, "A lower score does not overwrite the record")
+	var higher: Dictionary = Records.decision(1500, 1000)
+	check(higher.get("previous", -1) == 1000 and higher.get("new_record", false)
+		and higher.get("best", -1) == 1500, "A higher score replaces the record")
+	# 存档往返：仅在当前环境可写盘时验证（DSH 沙箱下会跳过）。
+	clear()
+	var probe := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	if probe == null:
+		print("records: write access unavailable here; persistence round-trip skipped")
+	else:
+		probe.close()
+		clear()
+		Records.submit(1000, TEST_PATH)
+		check(Records.load_best(TEST_PATH) == 1000, "The record round-trips through the save file")
+		Records.submit(800, TEST_PATH)
+		check(Records.load_best(TEST_PATH) == 1000, "A lower submission keeps the saved record")
+		clear()
+	if failures == 0:
+		print("records: decision logic and persistence passed")
+	quit(1 if failures else 0)

@@ -1,0 +1,6 @@
+[gd_resource type="SystemFont" format=3]
+
+[resource]
+font_names = PackedStringArray("Microsoft YaHei", "Microsoft YaHei UI", "Noto Sans SC", "SimHei")
+font_weight = 400
+allow_system_fallback = true

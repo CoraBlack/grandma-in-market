@@ -1,0 +1,323 @@
+[gd_scene format=3 uid="uid://dqpo8k8o38i0h"]
+
+[ext_resource type="Script" uid="uid://d34x6uitai2fa" path="res://scripts/ui/settings/settings.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://lkj5o5qw40rc" path="res://asserts/texture/ui/settings/settings_bg.png" id="2_bg"]
+[ext_resource type="Texture2D" uid="uid://bana8my7qwxyi" path="res://asserts/texture/ui/common/panels/ui_panel_settings.png" id="3_panel"]
+[ext_resource type="FontFile" uid="uid://drqrunjlx53nu" path="res://asserts/fonts/SourceHanSansSC-Regular-2.otf" id="4_n58ha"]
+[ext_resource type="Texture2D" uid="uid://b1jbs83up0ohk" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_normal.png" id="4_primary_normal"]
+[ext_resource type="Texture2D" uid="uid://bdv7b3473vctv" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_hover.png" id="5_primary_hover"]
+[ext_resource type="Texture2D" uid="uid://dsb520qjv06e1" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_pressed.png" id="6_primary_pressed"]
+[ext_resource type="Texture2D" uid="uid://cn3fqtfkv5nie" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_disabled.png" id="7_primary_disabled"]
+[ext_resource type="Texture2D" uid="uid://dmi7cusmcae3" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_normal.png" id="8_secondary_normal"]
+[ext_resource type="Texture2D" uid="uid://brryjtajj5ax7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_hover.png" id="9_secondary_hover"]
+[ext_resource type="Texture2D" uid="uid://doen3251fmqt7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_pressed.png" id="10_secondary_pressed"]
+[ext_resource type="Texture2D" uid="uid://bdvc5jkirpw1n" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="11_secondary_disabled"]
+
+[node name="Settings" type="Control" unique_id=962561147 node_paths=PackedStringArray("window_button", "fullscreen_button", "resolution_button", "audio_button", "help_button", "reset_button", "back_button", "toast")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+window_button = NodePath("Panel/Content/VBox/Rows/ModeButtons/WindowButton")
+fullscreen_button = NodePath("Panel/Content/VBox/Rows/ModeButtons/FullscreenButton")
+resolution_button = NodePath("Panel/Content/VBox/Rows/ResolutionButton")
+audio_button = NodePath("Panel/Content/VBox/Rows/AudioButton")
+help_button = NodePath("Panel/Content/VBox/Rows/HelpButton")
+reset_button = NodePath("Panel/Content/VBox/Bottom/ResetButton")
+back_button = NodePath("Panel/Content/VBox/Bottom/BackButton")
+toast = NodePath("Panel/Content/VBox/Toast")
+
+[node name="Background" type="TextureRect" parent="." unique_id=1372356096]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+
+[node name="Panel" type="TextureRect" parent="." unique_id=1926148666]
+texture_filter = 1
+layout_mode = 0
+offset_left = 292.0
+offset_top = 84.0
+offset_right = 1630.0
+offset_bottom = 1012.0
+mouse_filter = 2
+texture = ExtResource("3_panel")
+expand_mode = 1
+
+[node name="Title" type="Label" parent="Panel" unique_id=1289797064]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 120.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.0862745, 0.164706, 0.270588, 1)
+theme_override_fonts/font = ExtResource("4_n58ha")
+theme_override_font_sizes/font_size = 80
+text = "游戏设置"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Content" type="MarginContainer" parent="Panel" unique_id=390799611]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 75
+theme_override_constants/margin_top = 170
+theme_override_constants/margin_right = 75
+theme_override_constants/margin_bottom = 60
+
+[node name="VBox" type="VBoxContainer" parent="Panel/Content" unique_id=1930093866]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Rows" type="GridContainer" parent="Panel/Content/VBox" unique_id=1853358360]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 0
+theme_override_constants/v_separation = 44
+columns = 2
+
+[node name="ModeLabel" type="Label" parent="Panel/Content/VBox/Rows" unique_id=2096049880]
+custom_minimum_size = Vector2(545, 66)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 38
+text = "显示模式"
+vertical_alignment = 1
+
+[node name="ModeButtons" type="HBoxContainer" parent="Panel/Content/VBox/Rows" unique_id=1258577871]
+custom_minimum_size = Vector2(620, 66)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 40
+
+[node name="WindowButton" type="TextureButton" parent="Panel/Content/VBox/Rows/ModeButtons" unique_id=926629928]
+custom_minimum_size = Vector2(290, 66)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("8_secondary_normal")
+texture_pressed = ExtResource("10_secondary_pressed")
+texture_hover = ExtResource("9_secondary_hover")
+texture_disabled = ExtResource("11_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Rows/ModeButtons/WindowButton" unique_id=1028150130]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 32
+text = "窗口"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FullscreenButton" type="TextureButton" parent="Panel/Content/VBox/Rows/ModeButtons" unique_id=393999566]
+custom_minimum_size = Vector2(290, 66)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("8_secondary_normal")
+texture_pressed = ExtResource("10_secondary_pressed")
+texture_hover = ExtResource("9_secondary_hover")
+texture_disabled = ExtResource("11_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Rows/ModeButtons/FullscreenButton" unique_id=1374735710]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 32
+text = "全屏"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ResolutionLabel" type="Label" parent="Panel/Content/VBox/Rows" unique_id=1537202379]
+custom_minimum_size = Vector2(545, 66)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 38
+text = "屏幕分辨率"
+vertical_alignment = 1
+
+[node name="ResolutionButton" type="TextureButton" parent="Panel/Content/VBox/Rows" unique_id=1681802348]
+custom_minimum_size = Vector2(620, 66)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("8_secondary_normal")
+texture_pressed = ExtResource("10_secondary_pressed")
+texture_hover = ExtResource("9_secondary_hover")
+texture_disabled = ExtResource("11_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Rows/ResolutionButton" unique_id=1821693034]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 32
+text = "1920 × 1080"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AudioLabel" type="Label" parent="Panel/Content/VBox/Rows" unique_id=1017624597]
+custom_minimum_size = Vector2(545, 66)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 38
+text = "音效设置"
+vertical_alignment = 1
+
+[node name="AudioButton" type="TextureButton" parent="Panel/Content/VBox/Rows" unique_id=1087215218]
+custom_minimum_size = Vector2(620, 66)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("8_secondary_normal")
+texture_pressed = ExtResource("10_secondary_pressed")
+texture_hover = ExtResource("9_secondary_hover")
+texture_disabled = ExtResource("11_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Rows/AudioButton" unique_id=2093976202]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 32
+text = "进入"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HelpLabel" type="Label" parent="Panel/Content/VBox/Rows" unique_id=1766817256]
+custom_minimum_size = Vector2(545, 66)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 38
+text = "操作说明"
+vertical_alignment = 1
+
+[node name="HelpButton" type="TextureButton" parent="Panel/Content/VBox/Rows" unique_id=457403719]
+custom_minimum_size = Vector2(620, 66)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("8_secondary_normal")
+texture_pressed = ExtResource("10_secondary_pressed")
+texture_hover = ExtResource("9_secondary_hover")
+texture_disabled = ExtResource("11_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Rows/HelpButton" unique_id=1226240935]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 32
+text = "查看"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Spacer" type="Control" parent="Panel/Content/VBox" unique_id=1366273639]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Toast" type="Label" parent="Panel/Content/VBox" unique_id=2138038077]
+visible = false
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.945098, 0.756863, 0.290196, 1)
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Bottom" type="HBoxContainer" parent="Panel/Content/VBox" unique_id=683344183]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="ResetButton" type="TextureButton" parent="Panel/Content/VBox/Bottom" unique_id=1894856135]
+custom_minimum_size = Vector2(520, 72)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("8_secondary_normal")
+texture_pressed = ExtResource("10_secondary_pressed")
+texture_hover = ExtResource("9_secondary_hover")
+texture_disabled = ExtResource("11_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Bottom/ResetButton" unique_id=1805435931]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 34
+text = "恢复默认"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Spacer2" type="Control" parent="Panel/Content/VBox/Bottom" unique_id=948652379]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="BackButton" type="TextureButton" parent="Panel/Content/VBox/Bottom" unique_id=1748439357]
+custom_minimum_size = Vector2(520, 72)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("4_primary_normal")
+texture_pressed = ExtResource("6_primary_pressed")
+texture_hover = ExtResource("5_primary_hover")
+texture_disabled = ExtResource("7_primary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Bottom/BackButton" unique_id=822702126]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.0431373, 0.0705882, 0.109804, 1)
+theme_override_font_sizes/font_size = 34
+text = "返回"
+horizontal_alignment = 1
+vertical_alignment = 1

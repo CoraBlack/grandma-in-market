@@ -1,0 +1,49 @@
+extends Control
+## 个人结算界面（抢购失败）：没在规定时间内完成结账，显示 0 收益与未计分的购物车价值。
+
+const GAME_SCENE := "res://tests/market_demo/market_demo.tscn"
+const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
+
+## 本局累计收银收益（分）。失败局固定为 0，由对局结束时写入。
+@export var score_cents := 0
+## 未计分的购物车价值（分），即局末还留在车上的商品价值。
+@export var unscored_cents := 92000
+
+@export var replay_button: BaseButton
+@export var menu_button: BaseButton
+@export var score_label: Label
+@export var unscored_label: Label
+
+
+func _ready() -> void:
+	if replay_button:
+		replay_button.pressed.connect(_on_replay_pressed)
+	if menu_button:
+		menu_button.pressed.connect(_on_menu_pressed)
+	apply_result()
+
+
+## 刷新收益与未计分价值；外部改完导出值后可手动再调一次。
+func apply_result() -> void:
+	if score_label:
+		score_label.text = "¥ %s" % format_cents(score_cents)
+	if unscored_label:
+		unscored_label.text = "¥ %s（未计分）" % format_cents(unscored_cents)
+
+
+## 92000 分 → "920"（千分位）。
+func format_cents(cents: int) -> String:
+	var digits := str(roundi(float(cents) / 100.0))
+	var out := ""
+	while digits.length() > 3:
+		out = "," + digits.substr(digits.length() - 3) + out
+		digits = digits.substr(0, digits.length() - 3)
+	return digits + out
+
+
+func _on_replay_pressed() -> void:
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+func _on_menu_pressed() -> void:
+	get_tree().change_scene_to_file(MENU_SCENE)

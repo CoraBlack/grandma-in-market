@@ -1,0 +1,217 @@
+[gd_scene format=3 uid="uid://bcvlawku8yaqx"]
+
+[ext_resource type="Script" uid="uid://lycc6l4bdt2e" path="res://scripts/ui/main_menu/main_menu.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://p16oli5mk84i" path="res://asserts/texture/ui/main_menu/main_menu_bg.png" id="2_bg"]
+[ext_resource type="Texture2D" uid="uid://cs0f45fn4mkxs" path="res://asserts/texture/ui/common/logo/ui_logo_zh.png" id="3_logo"]
+[ext_resource type="Texture2D" uid="uid://dmax4j60vyhym" path="res://asserts/texture/ui/common/characters/char_grandma_angry.png" id="4_grandma"]
+[ext_resource type="Texture2D" uid="uid://b1jbs83up0ohk" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_normal.png" id="5_primary_normal"]
+[ext_resource type="Texture2D" uid="uid://bdv7b3473vctv" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_hover.png" id="6_primary_hover"]
+[ext_resource type="Texture2D" uid="uid://dsb520qjv06e1" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_pressed.png" id="7_primary_pressed"]
+[ext_resource type="Texture2D" uid="uid://cn3fqtfkv5nie" path="res://asserts/texture/ui/common/buttons/ui_btn_primary_disabled.png" id="8_primary_disabled"]
+[ext_resource type="Texture2D" uid="uid://dmi7cusmcae3" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_normal.png" id="9_secondary_normal"]
+[ext_resource type="Texture2D" uid="uid://brryjtajj5ax7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_hover.png" id="10_secondary_hover"]
+[ext_resource type="Texture2D" uid="uid://doen3251fmqt7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_pressed.png" id="11_secondary_pressed"]
+[ext_resource type="Texture2D" uid="uid://bdvc5jkirpw1n" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="12_secondary_disabled"]
+[ext_resource type="Texture2D" uid="uid://b4vp0bor2jbiw" path="res://asserts/texture/ui/main_menu/menu_shadows.png" id="13_shadows"]
+
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "settings_button", "quit_button")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+start_button = NodePath("Content/BoxContainer/MenuColumn/StartButton")
+settings_button = NodePath("Content/BoxContainer/MenuColumn/SettingsButton")
+quit_button = NodePath("Content/BoxContainer/MenuColumn/QuitButton")
+
+[node name="Background" type="TextureRect" parent="." unique_id=1789766953]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+
+[node name="Shadows" type="TextureRect" parent="." unique_id=576555201]
+texture_filter = 1
+layout_mode = 0
+offset_left = 930.0
+offset_top = 470.0
+offset_right = 1310.0
+offset_bottom = 710.0
+mouse_filter = 2
+texture = ExtResource("13_shadows")
+expand_mode = 1
+
+[node name="Grandma" type="TextureRect" parent="." unique_id=2095140212]
+texture_filter = 1
+layout_mode = 0
+offset_left = 1359.0
+offset_top = 356.0
+offset_right = 1749.0
+offset_bottom = 749.0
+mouse_filter = 2
+texture = ExtResource("4_grandma")
+expand_mode = 1
+
+[node name="Content" type="MarginContainer" parent="." unique_id=1509462866]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 150
+theme_override_constants/margin_top = 150
+theme_override_constants/margin_right = 100
+theme_override_constants/margin_bottom = 40
+
+[node name="BoxContainer" type="HBoxContainer" parent="Content" unique_id=1718720664]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="MenuColumn" type="VBoxContainer" parent="Content/BoxContainer" unique_id=553995698]
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="LogoRow" type="MarginContainer" parent="Content/BoxContainer/MenuColumn" unique_id=2100861113]
+custom_minimum_size = Vector2(0, 168)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 50
+
+[node name="Logo" type="TextureRect" parent="Content/BoxContainer/MenuColumn/LogoRow" unique_id=583329264]
+custom_minimum_size = Vector2(560, 168)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+texture = ExtResource("3_logo")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="GapA" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=79487148]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Subtitle" type="Label" parent="Content/BoxContainer/MenuColumn" unique_id=217924625]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.827451, 0.301961, 1)
+theme_override_colors/font_outline_color = Color(0.0509804, 0.0784314, 0.117647, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 50
+text = "手慢无，车慢输！"
+
+[node name="GapB" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=1807590325]
+custom_minimum_size = Vector2(0, 66)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="StartButton" type="TextureButton" parent="Content/BoxContainer/MenuColumn" unique_id=1310571957]
+custom_minimum_size = Vector2(620, 90)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("5_primary_normal")
+texture_pressed = ExtResource("7_primary_pressed")
+texture_hover = ExtResource("6_primary_hover")
+texture_disabled = ExtResource("8_primary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Content/BoxContainer/MenuColumn/StartButton" unique_id=2118082024]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.0431373, 0.0705882, 0.109804, 1)
+theme_override_font_sizes/font_size = 45
+text = "开始抢购"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GapC" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=955999511]
+custom_minimum_size = Vector2(0, 70)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="SettingsButton" type="TextureButton" parent="Content/BoxContainer/MenuColumn" unique_id=1624576684]
+custom_minimum_size = Vector2(620, 90)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("9_secondary_normal")
+texture_pressed = ExtResource("11_secondary_pressed")
+texture_hover = ExtResource("10_secondary_hover")
+texture_disabled = ExtResource("12_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Content/BoxContainer/MenuColumn/SettingsButton" unique_id=938481634]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 45
+text = "游戏设置"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GapD" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=32218632]
+custom_minimum_size = Vector2(0, 70)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="QuitButton" type="TextureButton" parent="Content/BoxContainer/MenuColumn" unique_id=451768371]
+custom_minimum_size = Vector2(620, 90)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("9_secondary_normal")
+texture_pressed = ExtResource("11_secondary_pressed")
+texture_hover = ExtResource("10_secondary_hover")
+texture_disabled = ExtResource("12_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Content/BoxContainer/MenuColumn/QuitButton" unique_id=249673808]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 45
+text = "退出游戏"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Spring" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=269870777]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Version" type="Label" parent="Content/BoxContainer/MenuColumn" unique_id=1991068116]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.545098, 0.611765, 0.694118, 1)
+theme_override_font_sizes/font_size = 22
+text = "v2.0 · 60 秒一局 · 8 位老奶"
+
+[node name="ArtSpace" type="Control" parent="Content/BoxContainer" unique_id=693005101]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
