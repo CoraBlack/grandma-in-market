@@ -24,7 +24,6 @@ _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="viewport"
-window/stretch/aspect="expand"
 
 [editor]
 
@@ -120,6 +119,10 @@ restart_round={
 [physics]
 
 3d/physics_engine="Jolt Physics"
+
+[gui]
+
+theme/custom_font="res://resources/ui/ui_font.tres"
 
 [rendering]
 
