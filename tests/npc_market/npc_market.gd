@@ -6,10 +6,8 @@ const Profile := preload("res://scripts/characters/npc_grandma/npc_preference.gd
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
-const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
-const ITEM_GAP := 2.0
 const SHOPPERS := 7
 const ROUND_SECONDS := 60.0
 const HUD_TOP_PADDING := 64.0
@@ -18,28 +16,13 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export_group("开局设置")
 ## 可行走场地的宽和高（像素），与 scenes/map/market_map.tscn 的可通行地面保持一致。
 @export var arena_size := Vector2i(3840, 2048)
-## 开局随机散落的商品总件数。0 表示空场；数量超过场地容量时会提示可容纳的件数。
-@export_range(0, 200, 1, "or_greater") var product_count := 20
-## 0 表示随机开局。场地、件数及商品列表相同时，使用相同的非零种子可以复现商品和位置。
+## 0 表示随机开局。场地、生成配置相同的情况下，使用相同的非零种子可以复现商品和位置。
 @export var random_seed: int = 0
 ## 七名老奶按列表顺序从入口出发，各自使用一份偏好资源。
 @export var profiles: Array[Profile]
-## 开局从此列表有放回地抽取商品，同一种商品可以出现多次。
-@export var products: Array[ItemData]
-@export_group("购物车刷新")
-## 场内刷新使用的无主购物车场景。
-@export var cart_scene: PackedScene = CART_SCENE
-## 全场同时存在的子购物车总数上限（含已挂载与无主空车）。设为 0 关闭刷车。
-@export_range(0, 32, 1, "or_greater") var max_total_carts := 12
-## 开局在场地公共区投放的初始无主空车数。
-@export_range(0, 32, 1, "or_greater") var initial_free_carts := 4
-## 场上同时存在的无主空车上限；达到上限后暂停定时补刷，被挂走后自动恢复。
-@export_range(0, 32, 1, "or_greater") var max_free_carts := 12
-## 抢购阶段定时补刷一辆无主空车的间隔秒数。
-@export_range(0.5, 60.0, 0.5, "or_greater", "suffix:s") var cart_spawn_interval := 3.0
-## 刷新空车时与角色及已有车厢之间保持的最小安全距离。
-@export_range(0.0, 200.0, 5.0, "or_greater", "suffix:px") var cart_spawn_safe_radius := 100.0
 @export_group("场景节点")
+## 独立生成的货架、货物与购物车管理器（挂载 scenes/map/market_spawner.tscn）。
+@export var spawner: MarketSpawner
 ## 包围可行走区域的物理边界，会按场地尺寸生成。
 @export var perimeter: CollisionPolygon2D
 ## 场内静态障碍物的父节点。可在编辑器中移动方块，越界或进入底部出发区的方块在开局时停用。
@@ -48,10 +31,6 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var obstacles_enabled := false
 ## 额外参与寻路的静态几何根节点，可拖入带碰撞的 TileMapLayer 或货架。场内有效方块自动加入。
 @export var navigation_sources: Array[Node2D]
-## 地面商品和飞行中商品的父节点。
-@export var items: Node2D
-## 场内子购物车的父节点。留空时开局自动创建。
-@export var carts: Node2D
 ## 显示准备、比赛倒计时和结算状态。
 ## 旧占位倒计时（保留节点但隐藏），新版 HUD 由下面的 hud 驱动。
 @export var clock_label: Label
@@ -92,14 +71,19 @@ var phase := Phase.READY
 var remaining := 3.0
 var rng := RandomNumberGenerator.new()
 var floor_rect: Rect2
-var item_cell: Rect2
 var obstacle_bounds: Array[Rect2] = []
 var navigation := Navigation.new()
 ## 局末统一输出的参赛角色结算记录（字段见 MarketCharacter.settlement_record）。
 var results_data: Array[Dictionary] = []
-var _cart_spawn_elapsed := 0.0
 var _checkout_inside: Dictionary[MarketCharacter, bool] = {}
 var _checkout_note_left := 0.0
+
+var items: Node2D:
+	get: return spawner.items_parent if spawner else null
+var carts: Node2D:
+	get: return spawner.carts_parent if spawner else null
+var products: Array[ItemData]:
+	get: return spawner.config.scatter_products if spawner and spawner.config else ([] as Array[ItemData])
 
 
 func _ready() -> void:
@@ -107,14 +91,8 @@ func _ready() -> void:
 	var map_camera := get_node_or_null("Map/Camera2D") as Camera2D
 	if map_camera:
 		map_camera.enabled = false
-	var sample: Item = MarketCharacter.Interaction.ITEM_SCENE.instantiate()
-	var collider := sample.collision_shape
-	if collider and collider.shape:
-		# 每个网格单元在商品碰撞边界的四周各留半份间距。
-		var footprint := collider.global_transform * collider.shape.get_rect()
-		footprint.position -= sample.position
-		item_cell = footprint.grow(ITEM_GAP * 0.5)
-	sample.free()
+	if not spawner:
+		spawner = get_node_or_null("MarketSpawner") as MarketSpawner
 	configure_obstacles()
 	var issue := setup_error()
 	if not issue.is_empty():
@@ -129,16 +107,10 @@ func _ready() -> void:
 		rng.randomize()
 	else:
 		rng.seed = random_seed
-		var shelf_gen := get_node_or_null("ShelfGenerator") as ShelfGenerator
-		if shelf_gen and shelf_gen.generate_on_ready:
-			shelf_gen.generate(random_seed)
-	var zone_list: Array[Dictionary] = []
-	var gen_for_zones := get_node_or_null("ShelfGenerator") as ShelfGenerator
-	if gen_for_zones and gen_for_zones.generate_on_ready:
-		for entry in gen_for_zones.zone_summaries():
-			var copy := entry.duplicate()
-			copy["rect"] = global_transform * (entry["rect"] as Rect2)
-			zone_list.append(copy)
+	if spawner:
+		spawner.configure(random_seed, self)
+		spawner.generate_shelves(random_seed, rng)
+	var zone_list: Array[Dictionary] = spawner.zone_summaries() if spawner else []
 	if player:
 		player.cart.inventory_changed.connect(update_player_status)
 		player.stun_started.connect(update_player_status)
@@ -147,10 +119,6 @@ func _ready() -> void:
 	else:
 		get_viewport().size_changed.connect(fit_camera)
 		fit_camera()
-	if not carts:
-		carts = Node2D.new()
-		carts.name = "Carts"
-		add_child(carts)
 	var seats := SHOPPERS + int(player != null)
 	for index in seats:
 		var shopper: MarketCharacter
@@ -188,8 +156,9 @@ func _ready() -> void:
 	camera.make_current()
 	camera.force_update_scroll()
 	camera.reset_smoothing()
-	scatter_products()
-	scatter_free_carts()
+	if spawner:
+		spawner.scatter_products(rng, contestants[0].cart, floor_rect, obstacle_bounds)
+		spawner.scatter_free_carts(rng, floor_rect, obstacle_bounds, shoppers)
 	_warm_up_navigation()
 	update_player_status()
 	update_clock()
@@ -253,10 +222,6 @@ func spawn_area() -> Rect2:
 	return floor_rect.grow(-4)
 
 
-func scatter_grid_limits() -> Vector2i:
-	return Vector2i((spawn_area().size / item_cell.size).floor())
-
-
 func configure_obstacles() -> void:
 	obstacle_bounds.clear()
 	if not obstacles:
@@ -272,163 +237,18 @@ func configure_obstacles() -> void:
 			obstacle_bounds.append(bounds)
 
 
-func scatter_jitter(cell_size: Vector2) -> Vector2:
-	return (cell_size * 0.25).min((cell_size - item_cell.size) * 0.5)
-
-
-func free_scatter_cells(grid: Vector2i, stop_after := -1) -> Array[Vector2]:
-	var cells: Array[Vector2] = []
-	if grid.x == 0 or grid.y == 0:
-		return cells
-	var area := spawn_area()
-	var cell_size := area.size / Vector2(grid)
-	# 整个随机偏移范围都要能容下商品，选中这个格子后即可安全生成。
-	var half_extent := item_cell.size * 0.5 + scatter_jitter(cell_size)
-	for row in grid.y:
-		for column in grid.x:
-			var center := area.position + (Vector2(column, row) + Vector2(0.5, 0.5)) * cell_size
-			var envelope := Rect2(center - half_extent, half_extent * 2.0)
-			if obstacle_bounds.any(envelope.intersects):
-				continue
-			cells.append(center)
-			if cells.size() == stop_after:
-				return cells
-	return cells
-
-
 func setup_error() -> String:
 	var minimum_width := (SHOPPERS + int(player != null)) * 32
 	if arena_size.x < minimum_width or arena_size.y < 128:
 		return "场地至少需要 %d × 128 像素" % minimum_width
-	if not item_cell.has_area():
-		return "请为商品场景设置有效的碰撞形状"
-	var limits := scatter_grid_limits()
-	var capacity := limits.x * limits.y
-	if not obstacle_bounds.is_empty() and product_count != 0:
-		capacity = free_scatter_cells(limits, product_count).size()
-	if product_count < 0 or product_count > capacity:
-		return "此场地可放置 0～%d 件商品，请调整数量或场地尺寸" % capacity
+	if not spawner:
+		return "请为场地配置 MarketSpawner 节点"
+	var spawn_err := spawner.setup_error(floor_rect, obstacle_bounds)
+	if not spawn_err.is_empty():
+		return spawn_err
 	if profiles.size() != SHOPPERS or profiles.has(null):
 		return "请配置七份有效的 NPC 偏好"
-	if product_count > 0 and (products.is_empty() or products.has(null)):
-		return "请配置有效的商品列表"
 	return ""
-
-
-func scatter_products() -> void:
-	if product_count == 0:
-		return
-	var area := spawn_area()
-	var limits := scatter_grid_limits()
-	var candidates := mini(product_count * 3, limits.x * limits.y)
-	var min_columns := ceili(float(candidates) / limits.y)
-	var columns := clampi(roundi(sqrt(candidates * area.size.aspect())), min_columns, mini(candidates, limits.x))
-	var rows := ceili(float(candidates) / columns)
-	var grid := Vector2i(columns, rows)
-	var cells := free_scatter_cells(grid)
-	if cells.size() < product_count:
-		grid = limits
-		cells = free_scatter_cells(grid)
-	var jitter_limit := scatter_jitter(area.size / Vector2(grid))
-	for index in product_count:
-		var selected := rng.randi_range(index, cells.size() - 1)
-		var cell := cells[selected]
-		cells[selected] = cells[index]
-		var jitter := Vector2(rng.randf_range(-jitter_limit.x, jitter_limit.x), rng.randf_range(-jitter_limit.y, jitter_limit.y))
-		var product := products[rng.randi_range(0, products.size() - 1)]
-		contestants[0].cart.spawn_item(product, to_global(cell + jitter - item_cell.get_center()))
-
-
-func total_cart_count() -> int:
-	if not carts:
-		return 0
-	var count := 0
-	for child in carts.get_children():
-		if child is MarketCart and not child.is_queued_for_deletion():
-			count += 1
-	return count
-
-
-func free_cart_count() -> int:
-	if not carts:
-		return 0
-	var count := 0
-	for child in carts.get_children():
-		var sub_cart := child as MarketCart
-		if sub_cart and not sub_cart.is_queued_for_deletion() and not sub_cart.is_attached():
-			count += 1
-	return count
-
-
-func _can_spawn_more_carts() -> bool:
-	if not cart_scene or not carts or max_total_carts <= 0 or max_free_carts <= 0:
-		return false
-	return total_cart_count() < max_total_carts and free_cart_count() < max_free_carts
-
-
-func _cart_spawn_point_is_safe(local_point: Vector2) -> bool:
-	var clearance := Rect2(local_point - Vector2(20, 20), Vector2(40, 40))
-	if obstacle_bounds.any(clearance.intersects):
-		return false
-	var world_point := to_global(local_point)
-	var min_sq := cart_spawn_safe_radius * cart_spawn_safe_radius
-	for shopper in shoppers:
-		if is_instance_valid(shopper) and shopper.global_position.distance_squared_to(world_point) < min_sq:
-			return false
-	if carts:
-		for child in carts.get_children():
-			var sub_cart := child as MarketCart
-			if sub_cart and not sub_cart.is_queued_for_deletion() and sub_cart.global_position.distance_squared_to(world_point) < min_sq:
-				return false
-	return true
-
-
-func find_cart_spawn_point() -> Vector2:
-	var area := spawn_area().grow(-24.0)
-	if not area.has_area():
-		return Vector2.INF
-	for _attempt in 24:
-		var candidate := Vector2(
-			rng.randf_range(area.position.x, area.end.x),
-			rng.randf_range(area.position.y, area.end.y)
-		)
-		if _cart_spawn_point_is_safe(candidate):
-			return to_global(candidate)
-	return Vector2.INF
-
-
-func spawn_free_cart(world_position: Vector2) -> MarketCart:
-	if not cart_scene or not carts:
-		return null
-	var sub_cart: MarketCart = cart_scene.instantiate()
-	sub_cart.position = carts.to_local(world_position)
-	carts.add_child(sub_cart)
-	return sub_cart
-
-
-func scatter_free_carts() -> void:
-	if not _can_spawn_more_carts() or initial_free_carts <= 0:
-		return
-	var target_count := mini(initial_free_carts, mini(max_total_carts, max_free_carts))
-	for _index in target_count:
-		if not _can_spawn_more_carts():
-			break
-		var point := find_cart_spawn_point()
-		if point.is_finite():
-			spawn_free_cart(point)
-
-
-func _step_cart_spawner(delta: float) -> void:
-	if not _can_spawn_more_carts():
-		_cart_spawn_elapsed = 0.0
-		return
-	_cart_spawn_elapsed += delta
-	if _cart_spawn_elapsed < cart_spawn_interval:
-		return
-	_cart_spawn_elapsed = 0.0
-	var point := find_cart_spawn_point()
-	if point.is_finite():
-		spawn_free_cart(point)
 
 
 func _global_checkout_rect() -> Rect2:
@@ -450,7 +270,8 @@ func _physics_process(delta: float) -> void:
 	remaining -= delta
 	if phase == Phase.SHOPPING and remaining > 0.000001:
 		_sync_contestants_market_state()
-		_step_cart_spawner(delta)
+		if spawner:
+			spawner.step_cart_spawner(delta, rng, floor_rect, obstacle_bounds, shoppers)
 		_step_checkout()
 		_step_checkout_note(delta)
 	if remaining <= 0.000001:
@@ -573,15 +394,8 @@ func finish_round() -> void:
 		player.linear_velocity = Vector2.ZERO
 		player.cancel_charge()
 		player.cart.cancel_use()
-	for item: Item in items.get_children():
-		item.freeze = true
-		item.set_physics_process(false)
-	if carts:
-		for child in carts.get_children():
-			var sub_cart := child as MarketCart
-			if sub_cart:
-				sub_cart.freeze = true
-				sub_cart.linear_velocity = Vector2.ZERO
+	if spawner:
+		spawner.freeze_round_entities()
 	var sorted: Array[MarketCharacter] = shoppers.duplicate()
 	sorted.sort_custom(func(a: MarketCharacter, b: MarketCharacter) -> bool:
 		if a.settled_score_cents == b.settled_score_cents:

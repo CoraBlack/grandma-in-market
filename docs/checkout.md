@@ -40,7 +40,7 @@ bonus_total  = score_total - base_total
 | HUD | `update_player_status()` 显示累计收益与次数；`Hud/CheckoutNote` 短暂显示「收银 +¥X ×Y（Z 车）」 |
 | 测试 | `tests/market_demo/test_checkout.gd` |
 
-`checkout_rect` 默认值与 `resources/shelves/default_market_layout.tres` 的 `checkout_rect` 一致：`Rect2(3392, 1184, 414, 300)`。
+`checkout_rect` 默认值与 `resources/map/default_market_layout.tres` 的 `checkout_rect` 一致：`Rect2(3392, 1184, 414, 300)`。
 
 ## 局末数据
 

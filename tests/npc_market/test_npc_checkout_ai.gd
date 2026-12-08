@@ -28,13 +28,12 @@ func check(ok: bool, message: String) -> void:
 
 func _make_empty_arena(seed_value := 23) -> Arena:
 	var arena: Arena = ARENA.instantiate()
-	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
-	if gen:
-		gen.generate_on_ready = false
+	arena.spawner.enable_shelves = false
 	arena.random_seed = seed_value
-	arena.product_count = 0
-	arena.max_total_carts = 0
-	arena.initial_free_carts = 0
+	var cfg := arena.spawner.editable_config()
+	cfg.scatter_product_count = 0
+	cfg.max_total_carts = 0
+	cfg.initial_free_carts = 0
 	root.add_child(arena)
 	arena.set_physics_process(false)
 	for npc in arena.contestants:
@@ -77,7 +76,7 @@ func test_trip_cadence_and_post_checkout_trim() -> void:
 	far_apple.price = 10.0
 	far_apple.discount_percent = 50
 	prudent.cart.spawn_item(far_apple, Vector2(2150, 1280))
-	var free_cart := arena.spawn_free_cart(Vector2(2460, 1340))
+	var free_cart := arena.spawner.spawn_free_cart(Vector2(2460, 1340))
 	check(free_cart != null, "放置可供贪心 AI 串联的空副车")
 	for rival in arena.contestants:
 		if rival != prudent and rival != greedy:

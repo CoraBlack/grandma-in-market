@@ -3,8 +3,7 @@
 [ext_resource type="Script" uid="uid://cxu4vt8nnd6h4" path="res://scripts/characters/player.gd" id="1_player"]
 [ext_resource type="PackedScene" uid="uid://bkr52pbhq4jhf" path="res://scenes/characters/market_character.tscn" id="2_base"]
 [ext_resource type="Script" uid="uid://vn5rcv58tvmb" path="res://scripts/characters/shop_interaction/inventory_bar.gd" id="3_bar"]
-[ext_resource type="Script" path="res://scripts/characters/shop_interaction/cart_queue.gd" id="4_queue"]
-[ext_resource type="Texture2D" uid="uid://cw2kigiuwnne1" path="res://asserts/texture/charactor/parts/cart/cart_01_original.png" id="5_cart_tex"]
+[ext_resource type="Script" uid="uid://di8g6bdiglxxg" path="res://scripts/characters/shop_interaction/cart_queue.gd" id="4_queue"]
 
 [sub_resource type="StyleBoxFlat" id="Slot"]
 content_margin_left = 6.0
@@ -50,6 +49,7 @@ script = ExtResource("1_player")
 max_pull_length = 120.0
 pull_zoom = 0.9
 zoom_seconds = 0.15
+cut_all_hold_seconds = 0.4
 pull_indicator = NodePath("PullIndicator")
 camera = NodePath("Camera")
 
@@ -69,7 +69,7 @@ end_cap_mode = 2
 antialiased = true
 
 [node name="Camera" type="Camera2D" parent="." index="5" unique_id=164510824]
-zoom = Vector2(3, 3)
+zoom = Vector2(2.5, 2.5)
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0
 
@@ -94,7 +94,7 @@ theme = SubResource("BarTheme")
 script = ExtResource("3_bar")
 player = NodePath("../..")
 
-[node name="CartQueue" type="Control" parent="Hud" index="1" node_paths=PackedStringArray("player")]
+[node name="CartQueue" type="Control" parent="Hud" index="1" unique_id=1792104139 node_paths=PackedStringArray("player")]
 layout_mode = 3
 anchors_preset = 3
 anchor_left = 1.0
@@ -110,4 +110,3 @@ grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("4_queue")
 player = NodePath("../..")
-cart_texture = ExtResource("5_cart_tex")

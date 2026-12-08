@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://b4jhjwgolx44l"]
 
 [ext_resource type="Script" uid="uid://bqfadapyslixv" path="res://tests/shelves/shelf_market.gd" id="1_market"]
-[ext_resource type="Resource" uid="uid://c6sy5543lbub2" path="res://resources/shelves/default_market_layout.tres" id="2_layout"]
+[ext_resource type="Resource" uid="uid://c6sy5543lbub2" path="res://resources/map/default_market_layout.tres" id="2_layout"]
 [ext_resource type="Script" uid="uid://5s88uiw3hk1g" path="res://scripts/shelves/shelf_generator.gd" id="3_generator"]
 [ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="4_player"]
 

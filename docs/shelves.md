@@ -72,7 +72,7 @@
 
 **先改总数**：`ShelfGenerator` 节点的 `total_goods`（`market_demo.tscn` 里是 40）就是**全场商品总数参数**，两格家电算 1 件。0 = 空场；超过货架容量时按容量生成并打一条警告。
 
-**再改怎么分**：改 `resources/shelves/default_market_layout.tres`：
+**再改怎么分**：改 `resources/map/default_market_layout.tres`（以及共享总配置 `resources/map/default_market_spawn.tres`）：
 
 - `floor_rect` 可行走地板（商品落地也夹在这里）
 - `entry_point` 出生点（大门暂不生成，只用它的坐标）

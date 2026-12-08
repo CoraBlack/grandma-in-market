@@ -64,7 +64,7 @@
 
 ## 货架
 
-货架外观由货架场景 `scenes/shelves/shelf.tscn` 自带的 `Sprite2D` 负责（`shelf_vert_rack_empty` 前沿 32px 裁切、旋转 90°），地图不再画货架。排布仍由 `ShelfGenerator` 按 `resources/shelves/default_market_layout.tres` 计算。
+货架外观由货架场景 `scenes/shelves/shelf.tscn` 自带的 `Sprite2D` 负责（`shelf_vert_rack_empty` 前沿 32px 裁切、旋转 90°），地图不再画货架。排布仍由 `ShelfGenerator` 按 `resources/map/default_market_layout.tres` 计算。
 
 ## 出生点
 

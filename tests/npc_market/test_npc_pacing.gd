@@ -21,13 +21,12 @@ func check(ok: bool, description: String) -> void:
 
 func _make_open_arena(seed_value := 29) -> Arena:
 	var arena: Arena = ARENA.instantiate()
-	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
-	if gen:
-		gen.generate_on_ready = false
+	arena.spawner.enable_shelves = false
 	arena.random_seed = seed_value
-	arena.product_count = 0
-	arena.max_total_carts = 0
-	arena.initial_free_carts = 0
+	var cfg := arena.spawner.editable_config()
+	cfg.scatter_product_count = 0
+	cfg.max_total_carts = 0
+	cfg.initial_free_carts = 0
 	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	arena.set_physics_process(false)
@@ -228,7 +227,7 @@ func test_perception_memory_and_search_pacing() -> void:
 		"中短距普通寻货不触发赶路弹射")
 
 	# 5) 四区平均价值认知 + 跨区赶路冲刺 + 压哨冲收银冲刺。
-	var gen := arena.get_node("ShelfGenerator") as ShelfGenerator
+	var gen := arena.spawner.shelf_generator
 	var zones := gen.zone_summaries()
 	local_npc._seen_items.clear()
 	local_npc.market_zones = zones

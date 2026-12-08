@@ -7,7 +7,7 @@ extends Node2D
 const Interaction := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
 const ShelfScene := preload("res://scenes/shelves/shelf.tscn")
 const Catalog := preload("res://scripts/items/item_catalog.gd")
-const DEFAULT_LAYOUT := preload("res://resources/shelves/default_market_layout.tres")
+const DEFAULT_LAYOUT := preload("res://resources/map/default_market_layout.tres")
 
 ## 板块占地内缩这么多像素后再摆货架，避免货架贴墙。
 const ZONE_MARGIN := 64.0
@@ -29,7 +29,7 @@ class Slot:
 
 
 @export_group("布局与随机")
-## 货架布局资源。留空时使用 resources/shelves/default_market_layout.tres。
+## 货架布局资源。留空时使用 resources/map/default_market_layout.tres。
 @export var layout: MarketLayout
 ## 商品配表路径。策划更新 items.csv 后不用改代码。
 @export var catalog_path := Catalog.DEFAULT_CSV

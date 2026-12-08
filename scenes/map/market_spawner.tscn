@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/map/market_spawner.gd" id="1_43ags"]
+[ext_resource type="Resource" path="res://resources/map/default_market_spawn.tres" id="2_2nvc6"]
+[ext_resource type="Script" path="res://scripts/shelves/shelf_layout_preview.gd" id="3_mbds2"]
+[ext_resource type="Resource" path="res://resources/map/default_market_layout.tres" id="4_gui1m"]
+[ext_resource type="Script" path="res://scripts/shelves/shelf_generator.gd" id="5_2lhgq"]
+
+[node name="MarketSpawner" type="Node2D" unique_id=395457318 node_paths=PackedStringArray("shelves_parent", "shelf_preview", "shelf_generator", "items_parent", "carts_parent")]
+script = ExtResource("1_43ags")
+config = ExtResource("2_2nvc6")
+shelves_parent = NodePath("Shelves")
+shelf_preview = NodePath("ShelfPreview")
+shelf_generator = NodePath("ShelfGenerator")
+items_parent = NodePath("Items")
+carts_parent = NodePath("Carts")
+
+[node name="Shelves" type="Node2D" parent="." unique_id=741312853]
+
+[node name="ShelfPreview" type="Node2D" parent="." unique_id=1560572280]
+visible = false
+script = ExtResource("3_mbds2")
+layout = ExtResource("4_gui1m")
+
+[node name="ShelfGenerator" type="Node2D" parent="." unique_id=1708333500 node_paths=PackedStringArray("shelves_parent", "items_parent")]
+script = ExtResource("5_2lhgq")
+layout = ExtResource("4_gui1m")
+generate_on_ready = false
+shelves_parent = NodePath("../Shelves")
+items_parent = NodePath("../Items")
+draw_placeholders = false
+
+[node name="Items" type="Node2D" parent="." unique_id=145358476]
+
+[node name="Carts" type="Node2D" parent="." unique_id=739846143]

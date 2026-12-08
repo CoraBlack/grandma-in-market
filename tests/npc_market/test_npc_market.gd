@@ -25,14 +25,12 @@ func check(ok: bool, description: String) -> void:
 
 func make_arena(seed_value: int, field_size := Vector2i(3840, 2048), count := 0, with_shelves := true) -> Arena:
 	var arena: Arena = ARENA.instantiate()
-	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
-	if gen and not with_shelves:
-		gen.generate_on_ready = false
+	arena.spawner.enable_shelves = with_shelves
 	arena.random_seed = seed_value
 	arena.arena_size = field_size
 	if field_size != Vector2i(3840, 2048):
 		arena.spawn_rect = Rect2()
-	arena.product_count = count
+	arena.spawner.editable_config().scatter_product_count = count
 	root.add_child(arena)
 	return arena
 
@@ -83,7 +81,7 @@ func round_is_consistent(arena: Arena, expected_goods := -1) -> bool:
 				return false
 		if not is_equal_approx(own_weight, npc.mass) or slots > npc.cart.slot_limit or not ("%d/%d格 · 总重 %.2f kg" % [slots, npc.cart.slot_limit, total_weight]) in npc.caption.text:
 			return false
-	var expected := arena.product_count if expected_goods < 0 else expected_goods
+	var expected := arena.spawner.config.scatter_product_count if expected_goods < 0 else expected_goods
 	return total == expected
 
 
@@ -113,11 +111,18 @@ func test_arena_configuration() -> void:
 	check(arena.perimeter.polygon == PackedVector2Array([Vector2.ZERO, Vector2(3840, 0),
 		Vector2(3840, 2048), Vector2(0, 2048)]), "Align perimeter walls with the supermarket map")
 	check(arena.get_node_or_null("Map") != null, "Mount MarketMap as a child node")
-	var gen := arena.get_node("ShelfGenerator") as ShelfGenerator
-	var shelf_count := arena.get_node("Shelves").get_child_count()
-	check(shelf_count >= 12 and shelf_count <= 28 and gen.goods_count() > 0 and arena.items.get_child_count() == gen.goods_count(),
+	var gen := arena.spawner.shelf_generator
+	var shelves_node := arena.spawner.shelves_parent
+	var shelf_count := shelves_node.get_child_count()
+	var min_shelves := 0
+	var max_shelves := 0
+	for zone in gen.layout.zones:
+		var r := zone.shelf_count_range(ShelfGenerator.MAX_SHELVES_PER_ZONE)
+		min_shelves += r.x
+		max_shelves += r.y
+	check(shelf_count >= min_shelves and shelf_count <= max_shelves and gen.goods_count() > 0 and arena.items.get_child_count() == gen.goods_count(),
 		"Populate supermarket shelves and initial shelf stock")
-	check(arena.navigation_sources.has(arena.get_node("Map/Fixtures")) and arena.navigation_sources.has(arena.get_node("Shelves")),
+	check(arena.navigation_sources.has(arena.get_node("Map/Fixtures")) and arena.navigation_sources.has(shelves_node),
 		"Register checkout fixtures and generated shelves as navigation obstacles")
 	check(arena.visible_field().encloses(floor_rect), "Fit the full supermarket map inside the overhead camera")
 	for npc in arena.contestants:
@@ -1436,8 +1441,8 @@ func test_patrol() -> void:
 	arena.set_physics_process(false)
 	var shoppers := arena.contestants
 	# Use one-cell goods so all 20 fit, independently of the live product pool.
-	arena.product_count = 20
-	for index in arena.product_count:
+	var floor_goods_count := 20
+	for index in floor_goods_count:
 		check(give(shoppers[index % shoppers.size()], preload("res://resources/items/apple.res")), "Prepare a sold-out floor")
 	var shopper := shoppers[0]
 	shopper.active = true
@@ -1461,7 +1466,7 @@ func test_patrol() -> void:
 			break
 		await physics_frame
 	check(shopper.cart.held_items.size() > count, "Interrupt patrol to collect newly available goods")
-	check(round_is_consistent(arena), "Patrolling and returning to shopping conserve all goods")
+	check(round_is_consistent(arena, floor_goods_count), "Patrolling and returning to shopping conserve all goods")
 	arena.queue_free()
 	await process_frame
 	await process_frame
@@ -1517,7 +1522,7 @@ func run_tests() -> void:
 	await process_frame
 	await test_patrol()
 	var arena := make_arena(851)
-	var gen := arena.get_node("ShelfGenerator") as ShelfGenerator
+	var gen := arena.spawner.shelf_generator
 	var expected_goods := arena.items.get_child_count()
 	check(layout == spawn_signature(arena), "Same seed must reproduce all item types and positions")
 	check(arena.contestants.size() == 7 and expected_goods == gen.goods_count() and expected_goods > 0,

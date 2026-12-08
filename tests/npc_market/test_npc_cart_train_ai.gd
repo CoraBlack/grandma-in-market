@@ -20,16 +20,15 @@ func check(ok: bool, description: String) -> void:
 
 func make_arena(seed_value: int, max_carts := 0, initial_carts := 0, count := 0) -> Arena:
 	var arena: Arena = ARENA.instantiate()
-	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
-	if gen:
-		gen.generate_on_ready = false
+	arena.spawner.enable_shelves = false
 	arena.random_seed = seed_value
 	arena.arena_size = Vector2i(1112, 542)
 	arena.spawn_rect = Rect2()
-	arena.product_count = count
-	arena.max_total_carts = max_carts
-	arena.initial_free_carts = initial_carts
-	arena.max_free_carts = max_carts
+	var cfg := arena.spawner.editable_config()
+	cfg.scatter_product_count = count
+	cfg.max_total_carts = max_carts
+	cfg.initial_free_carts = initial_carts
+	cfg.max_free_carts = max_carts
 	root.add_child(arena)
 	return arena
 
@@ -45,17 +44,18 @@ func ticks(count: int) -> void:
 
 func test_arena_cart_spawning_limits() -> void:
 	var arena := make_arena(17, 5, 3, 0)
-	arena.cart_spawn_interval = 0.2
-	arena.cart_spawn_safe_radius = 40.0
+	var cfg := arena.spawner.editable_config()
+	cfg.cart_spawn_interval = 0.2
+	cfg.cart_spawn_safe_radius = 40.0
 	await ticks(2)
-	check(arena.total_cart_count() == 3 and arena.free_cart_count() == 3,
-		"Arena spawns initial_free_carts on startup (got %d)" % arena.total_cart_count())
+	check(arena.spawner.total_cart_count() == 3 and arena.spawner.free_cart_count() == 3,
+		"Arena spawns initial_free_carts on startup (got %d)" % arena.spawner.total_cart_count())
 	arena.phase = Arena.Phase.SHOPPING
 	arena.remaining = 60.0
 	for _i in 45:
 		await physics_frame
-	check(arena.total_cart_count() == 5 and arena.free_cart_count() == 5,
-		"Arena periodically tops up free carts up to max_total_carts (got %d)" % arena.total_cart_count())
+	check(arena.spawner.total_cart_count() == 5 and arena.spawner.free_cart_count() == 5,
+		"Arena periodically tops up free carts up to max_total_carts (got %d)" % arena.spawner.total_cart_count())
 	arena.free()
 
 
@@ -77,11 +77,11 @@ func test_personality_cart_chaining_and_reattach_cooldown() -> void:
 
 	# Place both with 1 full main cart + 1 full sub-cart, and leave a tempting rice + empty cart nearby.
 	conservative.position = Vector2(220, 260)
-	var c_sub := arena.spawn_free_cart(conservative.global_position + Vector2(-24, 0))
+	var c_sub := arena.spawner.spawn_free_cart(conservative.global_position + Vector2(-24, 0))
 	check(conservative.cart_train.try_attach_cart(c_sub), "Attach 1st cart to conservative NPC")
 	for _i in 4:
 		give(conservative, rice)
-	var c_empty := arena.spawn_free_cart(conservative.global_position + Vector2(60, 0))
+	var c_empty := arena.spawner.spawn_free_cart(conservative.global_position + Vector2(60, 0))
 	conservative.cart.spawn_item(rice, conservative.global_position + Vector2(180, 0))
 	conservative.decide()
 	check(conservative.action != Npc.Action.ATTACH_CART or conservative.target != c_empty,
@@ -89,11 +89,11 @@ func test_personality_cart_chaining_and_reattach_cooldown() -> void:
 
 	# Greedy NPC with 1 full sub-cart and ground rice available wants to chain a 2nd empty cart.
 	greedy.position = Vector2(560, 260)
-	var g_sub := arena.spawn_free_cart(greedy.global_position + Vector2(-24, 0))
+	var g_sub := arena.spawner.spawn_free_cart(greedy.global_position + Vector2(-24, 0))
 	check(greedy.cart_train.try_attach_cart(g_sub), "Attach 1st cart to greedy NPC")
 	for _i in 4:
 		give(greedy, rice)
-	var g_empty := arena.spawn_free_cart(greedy.global_position + Vector2(60, 0))
+	var g_empty := arena.spawner.spawn_free_cart(greedy.global_position + Vector2(60, 0))
 	greedy.cart.spawn_item(rice, greedy.global_position + Vector2(170, 0))
 	greedy.decide()
 	check(greedy.action == Npc.Action.ATTACH_CART and greedy.target == g_empty,
@@ -129,7 +129,7 @@ func test_trailer_cut_vs_head_ram_decision() -> void:
 	# Case 1: Heavy victim in recovery period (immune to head stun) with valuable cargo in sub-cart -> cut trailer!
 	victim.position = Vector2(440, 260)
 	victim.travel_heading = Vector2.RIGHT
-	var v_sub := arena.spawn_free_cart(victim.global_position + Vector2(-24, 0))
+	var v_sub := arena.spawner.spawn_free_cart(victim.global_position + Vector2(-24, 0))
 	check(victim.cart_train.try_attach_cart(v_sub), "Attach loaded trailer to victim")
 	v_sub.global_position = victim.global_position + Vector2(-42, 0)
 	v_sub._finish_reel_in(v_sub.link_max_length)
@@ -191,7 +191,7 @@ func test_safe_cargo_reorganization_and_jettison() -> void:
 	npc.active = true
 	threat.active = true
 	npc.position = Vector2(300, 260)
-	var sub := arena.spawn_free_cart(npc.global_position + Vector2(-24, 0))
+	var sub := arena.spawner.spawn_free_cart(npc.global_position + Vector2(-24, 0))
 	check(npc.cart_train.try_attach_cart(sub), "Attach sub-cart for cargo reorganization")
 	# Fill main cart with 4 cheap apples, put valuable rice in sub-cart.
 	for _i in 4:
@@ -207,7 +207,7 @@ func test_safe_cargo_reorganization_and_jettison() -> void:
 	# Active jettison never drops a sub-cart needed for current cargo, only surplus empty capacity.
 	check(not npc._try_jettison_empty_trailer() and npc.cart_train.sub_carts.size() == 1,
 		"NPC never jettisons a sub-cart needed to hold current 6-slot cargo")
-	var empty_tail := arena.spawn_free_cart(npc.global_position + Vector2(-24, 0))
+	var empty_tail := arena.spawner.spawn_free_cart(npc.global_position + Vector2(-24, 0))
 	check(npc.cart_train.try_attach_cart(empty_tail), "Attach extra empty trailing cart (12 slots total)")
 	check(npc._try_jettison_empty_trailer() and npc.cart_train.sub_carts.size() == 1 and not empty_tail.is_attached(),
 		"NPC can jettison surplus empty trailing sub-cart to shed weight without triggering 5.3 overflow")

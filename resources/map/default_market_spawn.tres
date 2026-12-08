@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="MarketSpawnConfig" format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/items/market_cart.tscn" id="1_nth44"]
+[ext_resource type="Resource" path="res://resources/map/default_market_layout.tres" id="2_dhj3k"]
+[ext_resource type="Script" path="res://scripts/items/shop_item/shop_item_data.gd" id="3_mex63"]
+[ext_resource type="Resource" path="res://resources/items/apple.res" id="4_7sgc4"]
+[ext_resource type="Resource" path="res://resources/items/rice.res" id="5_wa34k"]
+[ext_resource type="Resource" path="res://resources/items/watermelon.res" id="6_q4wvf"]
+[ext_resource type="Script" path="res://scripts/map/market_spawn_config.gd" id="7_bqttr"]
+
+[resource]
+script = ExtResource("7_bqttr")
+layout = ExtResource("2_dhj3k")
+scatter_products = Array[ExtResource("3_mex63")]([ExtResource("4_7sgc4"), ExtResource("5_wa34k"), ExtResource("6_q4wvf")])
+cart_scene = ExtResource("1_nth44")

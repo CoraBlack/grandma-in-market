@@ -61,7 +61,7 @@ func check_inventory(bar: InventoryBar, selected: int) -> void:
 
 func test_inventory_bar() -> void:
 	var arena: Arena = DEMO.instantiate()
-	arena.product_count = 0
+	arena.spawner.editable_config().scatter_product_count = 0
 	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	var bar: InventoryBar = arena.player.get_node("Hud/InventoryBar")
@@ -191,10 +191,8 @@ func check_facing(actor: MarketCharacter, right: bool, message: String) -> void:
 
 func test_facing() -> void:
 	var arena: Arena = DEMO.instantiate()
-	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
-	if gen:
-		gen.generate_on_ready = false
-	arena.product_count = 0
+	arena.spawner.enable_shelves = false
+	arena.spawner.editable_config().scatter_product_count = 0
 	arena.checkout_rect = Rect2()
 	root.add_child(arena)
 	arena.set_physics_process(false)
@@ -289,11 +287,11 @@ func run_tests() -> void:
 	standalone.free()
 	check(arena.contestants.size() == 7 and arena.shoppers.size() == 8 and player in arena.shoppers, "One player joins seven NPCs")
 	# 地图步骤先把货架生成关掉了，这里只在生成器开启时检查货架存货。
-	var generator := arena.get_node_or_null("ShelfGenerator")
+	var generator := arena.spawner.shelf_generator if arena.spawner else null
 	var shelf_goods: int = generator.goods_count() if generator else 0
-	if generator and generator.generate_on_ready:
+	if arena.spawner and arena.spawner.enable_shelves and generator:
 		check(shelf_goods > 0, "Stock the supermarket shelves at the start of the round")
-		check(arena.items.get_child_count() == arena.product_count + shelf_goods,
+		check(arena.items.get_child_count() == arena.spawner.config.scatter_product_count + shelf_goods,
 			"Scatter the configured goods on top of the shelf stock")
 	else:
 		check(shelf_goods == 0, "Keep the map scene free of shelf goods until shelves are re-enabled")

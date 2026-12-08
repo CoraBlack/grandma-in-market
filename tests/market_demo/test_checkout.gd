@@ -46,7 +46,7 @@ func give_item(player: MarketCharacter, data: ItemData) -> void:
 
 func run_tests() -> void:
 	var arena: Arena = DEMO.instantiate()
-	arena.product_count = 0
+	arena.spawner.editable_config().scatter_product_count = 0
 	arena.checkout_rect = TEST_REGISTER
 	arena.chain_bonus_rate = 0.1
 	root.add_child(arena)

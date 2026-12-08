@@ -12,7 +12,7 @@ const ShelfScene := preload("res://scenes/shelves/shelf.tscn")
 const ItemScene := preload("res://scenes/items/shop_item.tscn")
 
 const CSV := "res://resources/items/items.csv"
-const LAYOUT_PATH := "res://resources/shelves/default_market_layout.tres"
+const LAYOUT_PATH := "res://resources/map/default_market_layout.tres"
 const NPC_MARKET_SCENE := preload("res://tests/npc_market/npc_market.tscn")
 const MARKET_DEMO_SCENE := preload("res://tests/market_demo/market_demo.tscn")
 
@@ -165,26 +165,41 @@ func test_random_seed_zero_and_fixed_layout() -> void:
 
 func test_scene_random_seed_zero() -> void:
 	var seen_npc := {}
+	var npc_config_path := ""
 	for _i in 4:
 		var scene := NPC_MARKET_SCENE.instantiate()
 		root.add_child(scene)
-		var gen := scene.get_node("ShelfGenerator") as ShelfGenerator
-		check(gen != null and gen.random_seed == 0, "npc_market.tscn 的 ShelfGenerator 默认种子应为 0")
+		var spawner: MarketSpawner = scene.spawner
+		var gen := spawner.shelf_generator if spawner else null
+		if _i == 0 and spawner and spawner.config:
+			npc_config_path = spawner.config.resource_path
+		check(spawner != null and gen != null and gen.random_seed == 0, "npc_market.tscn 的 MarketSpawner/ShelfGenerator 默认种子应为 0")
 		if gen:
 			seen_npc[shelf_signature(gen)] = true
 		scene.free()
 	check(seen_npc.size() >= 2, "npc_market.tscn 在 random_seed 为 0 时应随机生成货架排布")
 
 	var seen_demo := {}
+	var demo_config_path := ""
 	for _i in 4:
 		var demo := MARKET_DEMO_SCENE.instantiate()
 		root.add_child(demo)
-		var gen := demo.get_node("ShelfGenerator") as ShelfGenerator
-		check(gen != null and gen.random_seed == 0, "market_demo.tscn 的 ShelfGenerator 默认种子应为 0")
+		var spawner: MarketSpawner = demo.spawner
+		var gen := spawner.shelf_generator if spawner else null
+		if _i == 0 and spawner and spawner.config:
+			demo_config_path = spawner.config.resource_path
+		check(spawner != null and gen != null and gen.random_seed == 0, "market_demo.tscn 的 MarketSpawner/ShelfGenerator 默认种子应为 0")
 		if gen:
 			seen_demo[shelf_signature(gen)] = true
 		demo.free()
 	check(seen_demo.size() >= 2, "market_demo.tscn 在 random_seed 为 0 时应随机生成货架排布")
+	var shared_npc := NPC_MARKET_SCENE.instantiate()
+	var shared_demo := MARKET_DEMO_SCENE.instantiate()
+	check(shared_npc.get_node("MarketSpawner").config == shared_demo.get_node("MarketSpawner").config
+		and shared_npc.get_node("MarketSpawner").config.resource_path == "res://resources/map/default_market_spawn.tres",
+		"market_demo 与 npc_market 共享同一份 resources/map/default_market_spawn.tres 生成配置")
+	shared_npc.free()
+	shared_demo.free()
 
 
 func test_two_slot_items() -> void:
