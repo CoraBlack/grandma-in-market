@@ -214,6 +214,24 @@ func test_impacts() -> void:
 	expect(npc_audio, [], "No second cue on a balanced contact")
 
 
+func test_move_loop() -> void:
+	var voice := npc_audio.get_node("MOVE_LOOP") as AudioStreamPlayer2D
+	check((voice.stream as AudioStreamOggVorbis).loop, "The cart roll sound loops")
+	npc_audio.set_motion(0.0)
+	check(not voice.playing, "A parked cart is silent")
+	npc_audio.set_motion(60.0)
+	check(voice.playing, "A rolling cart plays the loop")
+	var slow_db := voice.volume_db
+	npc_audio.set_motion(400.0)
+	check(voice.volume_db > slow_db, "A faster cart is louder")
+	npc_audio.set_motion(5.0)
+	check(not voice.playing, "Slowing to a stop ends the loop")
+	var player_voice := player_audio.get_node("MOVE_LOOP") as AudioStreamPlayer2D
+	player_audio.set_motion(400.0)
+	check(player_voice.volume_db > voice.volume_db, "The local cart is louder than NPCs at equal speed")
+	player_audio.set_motion(0.0)
+
+
 func run() -> void:
 	world = Node2D.new()
 	items = Node2D.new()
@@ -235,6 +253,7 @@ func run() -> void:
 	await test_inventory_and_charges()
 	test_npc_actions()
 	await test_impacts()
+	test_move_loop()
 	# Scene teardown must dispose of a live windup as well as the current listener.
 	npc_audio.set_charge(C.DRIVE_CHARGE, true)
 	var old_voice: WeakRef = weakref(npc_audio.get_node("DRIVE_CHARGE"))

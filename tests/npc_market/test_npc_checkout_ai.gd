@@ -9,6 +9,7 @@ const QUIET_PREF := preload("res://resources/npc_preferences/quiet.res")
 const LOCAL_PREF := preload("res://resources/npc_preferences/local.res")
 const BARGAIN_PREF := preload("res://resources/npc_preferences/bargain.res")
 const CROWD_PREF := preload("res://resources/npc_preferences/crowd.res")
+const OFF_PEAK_PREF := preload("res://resources/npc_preferences/off_peak.res")
 const APPLE := preload("res://resources/items/apple.res")
 const RICE := preload("res://resources/items/rice.res")
 
@@ -197,12 +198,83 @@ func test_survivor_escape_and_aggressor_intercept() -> void:
 	arena.free()
 
 
+func test_personality_crowd_and_checkout_divergence() -> void:
+	var arena := _make_empty_arena(61)
+	for rival in arena.contestants:
+		rival.position = Vector2(300, 300)
+
+	# 1) 避挤型见收银区拥堵且时间充裕时推迟收银、转去拿外围货错峰。
+	var off_peak := arena.contestants[0]
+	off_peak.preference = OFF_PEAK_PREF.duplicate()
+	off_peak.position = Vector2(2600, 1280)
+	off_peak.round_time_left = 40.0
+	_give_valuable_cargo(off_peak, 3) # 3/4 格
+	var alt_item := off_peak.cart.spawn_item(RICE, Vector2(2460, 1280))
+	for i in range(4, 7):
+		var jammer := arena.contestants[i]
+		jammer.position = Vector2(3420 + (i - 4) * 50, 1280)
+		jammer.set_action(Npc.Action.CHECKOUT)
+	off_peak.decide()
+	check(off_peak.action != Npc.Action.CHECKOUT,
+		"错峰型发现收银区拥堵且时间充裕时推迟收银避免扎堆 (got action=%d)" % off_peak.action)
+	alt_item.free()
+
+	# 2) 选货时避挤型会自动避开已有对手锁定的商品，分散到其他空闲货品。
+	var quiet := arena.contestants[1]
+	quiet.preference = QUIET_PREF.duplicate()
+	quiet.position = Vector2(1800, 1024)
+	var claimed := quiet.cart.spawn_item(APPLE, Vector2(1960, 1024))
+	var uncontested := quiet.cart.spawn_item(APPLE, Vector2(1630, 1024))
+	var claimer := arena.contestants[2]
+	claimer.freeze = false
+	claimer.position = Vector2(2150, 1024)
+	claimer.set_action(Npc.Action.PICK, claimed)
+	quiet.decide()
+	check(quiet.action == Npc.Action.PICK and quiet.target == uncontested,
+		"避挤型发现对手已锁定某商品时优先选空闲商品分散走位 (target=%s vs uncontested=%s)" % [quiet.target, uncontested])
+	claimed.free()
+	uncontested.free()
+
+	# 3) 好战型（爱凑热闹）即使自己满车且场上仍有余货，也会在收银/拥堵处主动攻击对手打破僵局。
+	var brawler := arena.contestants[3]
+	brawler.preference = CROWD_PREF.duplicate()
+	brawler.freeze = false
+	brawler.position = Vector2(3150, 1260)
+	brawler.round_time_left = 40.0
+	brawler.cooldown = 0.0
+	_give_valuable_cargo(brawler, 4)
+	var rush_victim := arena.contestants[4]
+	rush_victim.freeze = false
+	rush_victim.position = Vector2(3230, 1260)
+	rush_victim.linear_velocity = Vector2.RIGHT * 160.0
+	_give_valuable_cargo(rush_victim, 3)
+	var ground_apple := brawler.cart.spawn_item(APPLE, Vector2(2800, 1260))
+	brawler.decide()
+	check(brawler.action == Npc.Action.DASH and brawler.best_target == rush_victim,
+		"爱凑热闹型满车且有余货时也会主动截击奔赴收银或扎堆的对手 (action=%d)" % brawler.action)
+	ground_apple.free()
+
+	# 4) 偏静型在非压哨收银途中遇 crowd.stalled 拥堵时触发 DISPERSE 散开让路，不再原地死顶。
+	quiet.cart.clear_cargo()
+	_give_valuable_cargo(quiet, 4)
+	quiet.position = Vector2(2500, 1280)
+	quiet.round_time_left = 40.0
+	quiet.set_action(Npc.Action.CHECKOUT)
+	quiet.crowd.stalled = [arena.contestants[5]]
+	quiet.decide()
+	check(quiet.action == Npc.Action.DISPERSE,
+		"偏静型在收银遇拥堵僵持时触发 DISPERSE 主动避让 (action=%d)" % quiet.action)
+	arena.free()
+
+
 func run_tests() -> void:
 	test_trip_cadence_and_post_checkout_trim()
 	await process_frame
 	test_deadline_rush_and_scarce_checkout()
 	await process_frame
 	test_survivor_escape_and_aggressor_intercept()
+	await process_frame
+	test_personality_crowd_and_checkout_divergence()
 	if failures == 0:
 		print("npc_checkout_ai: trip cadence, deadline rush, survivor retreat and checkout interception passed")
 	await finish_suite(1 if failures > 0 else 0)

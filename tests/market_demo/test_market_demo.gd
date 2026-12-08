@@ -191,6 +191,9 @@ func check_facing(actor: MarketCharacter, right: bool, message: String) -> void:
 
 func test_facing() -> void:
 	var arena: Arena = DEMO.instantiate()
+	var gen := arena.get_node_or_null("ShelfGenerator") as ShelfGenerator
+	if gen:
+		gen.generate_on_ready = false
 	arena.product_count = 0
 	arena.checkout_rect = Rect2()
 	root.add_child(arena)
@@ -259,9 +262,9 @@ func run_tests() -> void:
 	var simulation: Arena = NPC_DEMO.instantiate()
 	root.add_child(simulation)
 	check_roster(simulation)
-	var track := simulation.round_music.stream as AudioStreamWAV
-	check(track != null and track.resource_path == "res://asserts/audio/bgm/bgm_battle.wav"
-		and track.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Use the looping battle track")
+	var track := simulation.round_music.stream as AudioStreamMP3
+	check(track != null and track.resource_path == "res://asserts/audio/bgm/bgm_battle.mp3"
+		and track.loop, "Use the looping battle track")
 	check(AudioServer.get_bus_index(&"BGM") > 0 and simulation.round_music.bus == &"BGM"
 		and not simulation.round_music.playing, "Keep the music bus silent during the countdown")
 	simulation._physics_process(simulation.remaining)

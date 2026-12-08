@@ -30,9 +30,10 @@ func committed() -> bool:
 func sample(npc: MarketGrandma) -> void:
 	if npc.drive_time < _next_sample:
 		return
-	_next_sample = npc.drive_time + npc.DECISION_INTERVAL - 0.000001
+	_next_sample = npc.drive_time + minf(0.2, npc.decision_interval) - 0.000001
 	var nearby: Dictionary[int, float] = {}
 	var values: Dictionary[int, int] = {}
+	var close_rivals: Array[MarketCharacter] = []
 	stalled.clear()
 	for rival in npc.rivals:
 		if rival == npc or not is_instance_valid(rival) or rival.freeze or npc.recently_fighting(rival):
@@ -43,11 +44,17 @@ func sample(npc: MarketGrandma) -> void:
 			continue
 		if rival is MarketGrandma and rival.crowd.committed():
 			continue
+		close_rivals.append(rival)
 		var id := rival.get_instance_id()
 		var value := rival.cart.savings_cents()
 		values[id] = value
 		nearby[id] = _since.get(id, npc.drive_time) if _values.get(id, -1) == value else npc.drive_time
-		if npc.drive_time - nearby[id] >= npc.crowd_delay - 0.000001:
+	var base_delay := npc.crowd_delay * lerpf(1.1, 0.55, npc.preference.guard_bias)
+	if close_rivals.size() >= 2:
+		base_delay *= 0.65
+	for rival in close_rivals:
+		var id := rival.get_instance_id()
+		if npc.drive_time - nearby[id] >= base_delay - 0.000001:
 			stalled.append(rival)
 	_since = nearby
 	_values = values

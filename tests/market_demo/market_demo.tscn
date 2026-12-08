@@ -13,14 +13,14 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="10_hud"]
 [ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="13_7qmsj"]
 [ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="apple"]
-[ext_resource type="AudioStream" uid="uid://b2c4keey5cens" path="res://asserts/audio/bgm/bgm_battle.wav" id="battle_music"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/local.res" id="p1"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/bargain.res" id="p2"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/quiet.res" id="p3"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/crowd.res" id="p4"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/quick.res" id="p5"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/steady.res" id="p6"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/off_peak.res" id="p7"]
+[ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="battle_music"]
+[ext_resource type="Resource" uid="uid://cti0rtj5htquc" path="res://resources/npc_preferences/local.res" id="p1"]
+[ext_resource type="Resource" uid="uid://ns5q5jf7yh05" path="res://resources/npc_preferences/bargain.res" id="p2"]
+[ext_resource type="Resource" uid="uid://ce5hy12j47yd1" path="res://resources/npc_preferences/quiet.res" id="p3"]
+[ext_resource type="Resource" uid="uid://d1u3qat17y1ue" path="res://resources/npc_preferences/crowd.res" id="p4"]
+[ext_resource type="Resource" uid="uid://cbx7disnjiwu3" path="res://resources/npc_preferences/quick.res" id="p5"]
+[ext_resource type="Resource" uid="uid://dlxu1yiylj77n" path="res://resources/npc_preferences/steady.res" id="p6"]
+[ext_resource type="Resource" uid="uid://dckeotdqbrh7q" path="res://resources/npc_preferences/off_peak.res" id="p7"]
 [ext_resource type="Resource" uid="uid://bxssif0y1srwa" path="res://resources/items/rice.res" id="rice"]
 
 [sub_resource type="StyleBoxFlat" id="ResultsPanel"]
@@ -36,12 +36,10 @@ corner_radius_bottom_left = 8
 
 [node name="MarketDemo" type="Node2D" unique_id=296664273 node_paths=PackedStringArray("perimeter", "navigation_sources", "items", "carts", "clock_label", "hud", "results", "camera", "round_music", "player", "player_status", "player_marker", "checkout_note")]
 script = ExtResource("1_market")
-arena_size = Vector2i(3840, 2048)
 product_count = 0
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
 products = Array[ExtResource("3_item")]([ExtResource("apple"), ExtResource("rice"), ExtResource("13_7qmsj")])
 perimeter = NodePath("Walls/Perimeter")
-obstacles_enabled = false
 navigation_sources = [NodePath("Map/Fixtures")]
 items = NodePath("Items")
 carts = NodePath("Carts")
@@ -53,8 +51,6 @@ round_music = NodePath("RoundMusic")
 player = NodePath("Player")
 player_status = NodePath("Hud/PlayerStatus")
 player_marker = NodePath("Player/Marker")
-spawn_rect = Rect2(3686, 896, 100, 256)
-checkout_rect = Rect2(3392, 1120, 416, 320)
 checkout_note = NodePath("Hud/CheckoutNote")
 result_scene = ExtResource("8_result")
 failure_scene = ExtResource("9_result_failure")
@@ -70,6 +66,7 @@ build_mode = 1
 [node name="Shelves" type="Node2D" parent="." unique_id=210849780]
 
 [node name="ShelfPreview" type="Node2D" parent="." unique_id=1044792371]
+visible = false
 script = ExtResource("6_preview")
 layout = ExtResource("5_layout")
 
@@ -89,6 +86,7 @@ draw_placeholders = false
 [node name="Player" parent="." unique_id=1350364533 instance=ExtResource("2_player")]
 freeze = true
 freeze_mode = 1
+cut_all_hold_seconds = 0.4
 
 [node name="Marker" type="Label" parent="Player" unique_id=201980182]
 z_index = 4
@@ -135,12 +133,11 @@ theme_override_font_sizes/font_size = 19
 theme_override_styles/normal = SubResource("ResultsPanel")
 horizontal_alignment = 1
 
-[node name="CheckoutNote" type="Label" parent="Hud"]
+[node name="CheckoutNote" type="Label" parent="Hud" unique_id=541741205]
 visible = false
+anchors_preset = 5
 anchor_left = 0.5
-anchor_top = 0.0
 anchor_right = 0.5
-anchor_bottom = 0.0
 offset_left = -220.0
 offset_top = 110.0
 offset_right = 220.0
