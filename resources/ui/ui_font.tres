@@ -1,6 +1,7 @@
-[gd_resource type="SystemFont" format=3]
+[gd_resource type="SystemFont" format=3 uid="uid://dbnqkwspndy"]
+
+[ext_resource type="FontFile" uid="uid://drqrunjlx53nu" path="res://asserts/fonts/SourceHanSansSC-Regular-2.otf" id="1_s0rdg"]
 
 [resource]
+fallbacks = Array[Font]([ExtResource("1_s0rdg")])
 font_names = PackedStringArray("Microsoft YaHei", "Microsoft YaHei UI", "Noto Sans SC", "SimHei")
-font_weight = 400
-allow_system_fallback = true

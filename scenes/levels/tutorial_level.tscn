@@ -1,16 +1,16 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://blrtd3pcxnw77"]
 
-[ext_resource type="Script" path="res://scripts/levels/tutorial_level.gd" id="1_tutorial"]
-[ext_resource type="PackedScene" path="res://scenes/characters/player.tscn" id="2_player"]
+[ext_resource type="Script" uid="uid://4iy5ojd4c5rn" path="res://scripts/levels/tutorial_level.gd" id="1_tutorial"]
+[ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/map/market_spawner.tscn" id="3_spawner"]
 [ext_resource type="PackedScene" path="res://scenes/map/tutorial_map.tscn" id="4_map"]
 [ext_resource type="PackedScene" path="res://scenes/ui/result_success.tscn" id="5_result"]
-[ext_resource type="PackedScene" path="res://scenes/ui/result_failure.tscn" id="6_failure"]
+[ext_resource type="PackedScene" uid="uid://dso6s2uhrqq4p" path="res://scenes/ui/result_failure.tscn" id="6_failure"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="7_hud"]
-[ext_resource type="AudioStream" path="res://asserts/audio/bgm/bgm_battle.mp3" id="8_music"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/local.res" id="9_profile"]
-[ext_resource type="Resource" path="res://resources/npc_preferences/quick.res" id="11_companion"]
+[ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="8_music"]
+[ext_resource type="Resource" uid="uid://kofgwvbc2wbt" path="res://resources/npc_preferences/local.res" id="9_profile"]
 [ext_resource type="Resource" path="res://resources/map/tutorial_spawn.tres" id="10_spawn_cfg"]
+[ext_resource type="Resource" uid="uid://cv8vnsscq1bqa" path="res://resources/npc_preferences/quick.res" id="11_companion"]
 
 [sub_resource type="StyleBoxFlat" id="ResultsPanel"]
 content_margin_left = 24.0
@@ -23,7 +23,7 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="TutorialLevel" type="Node2D" node_paths=PackedStringArray("spawner", "perimeter", "navigation_sources", "hud", "clock_label", "results", "camera", "round_music", "player", "player_status", "player_marker", "checkout_note")]
+[node name="TutorialLevel" type="Node2D" unique_id=336234970 node_paths=PackedStringArray("spawner", "perimeter", "navigation_sources", "hud", "clock_label", "results", "camera", "round_music", "player", "player_status", "player_marker", "checkout_note")]
 script = ExtResource("1_tutorial")
 npc_profile = ExtResource("9_profile")
 companion_profile = ExtResource("11_companion")
@@ -42,22 +42,20 @@ checkout_note = NodePath("Hud/CheckoutNote")
 result_scene = ExtResource("5_result")
 failure_scene = ExtResource("6_failure")
 
-[node name="Map" parent="." instance=ExtResource("4_map")]
+[node name="Map" parent="." unique_id=573877898 instance=ExtResource("4_map")]
 texture_repeat = 2
 
-[node name="Walls" type="StaticBody2D" parent="."]
+[node name="Walls" type="StaticBody2D" parent="." unique_id=1400872047]
 
-[node name="Perimeter" type="CollisionPolygon2D" parent="Walls"]
+[node name="Perimeter" type="CollisionPolygon2D" parent="Walls" unique_id=504963186]
 build_mode = 1
 
-[node name="MarketSpawner" parent="." instance=ExtResource("3_spawner")]
+[node name="MarketSpawner" parent="." unique_id=1762242578 instance=ExtResource("3_spawner")]
 config = ExtResource("10_spawn_cfg")
-navigation_owner = NodePath("..")
 
-[node name="Player" parent="." instance=ExtResource("2_player")]
-cut_all_hold_seconds = 0.4
+[node name="Player" parent="." unique_id=1745658727 instance=ExtResource("2_player")]
 
-[node name="Marker" type="Label" parent="Player"]
+[node name="Marker" type="Label" parent="Player" unique_id=889381631]
 z_index = 4
 theme_override_colors/font_color = Color(0.7, 1, 0.84, 1)
 theme_override_constants/outline_size = 4
@@ -65,10 +63,10 @@ theme_override_font_sizes/font_size = 17
 text = "你"
 horizontal_alignment = 1
 
-[node name="Hud" type="CanvasLayer" parent="."]
+[node name="Hud" type="CanvasLayer" parent="." unique_id=1151787048]
 layer = 5
 
-[node name="Clock" type="Label" parent="Hud"]
+[node name="Clock" type="Label" parent="Hud" unique_id=435477719]
 visible = false
 anchors_preset = 1
 anchor_left = 1.0
@@ -80,7 +78,7 @@ grow_horizontal = 0
 theme_override_font_sizes/font_size = 24
 horizontal_alignment = 2
 
-[node name="Results" type="Label" parent="Hud"]
+[node name="Results" type="Label" parent="Hud" unique_id=1338327913]
 visible = false
 anchors_preset = 8
 anchor_left = 0.5
@@ -95,7 +93,7 @@ theme_override_font_sizes/font_size = 19
 theme_override_styles/normal = SubResource("ResultsPanel")
 horizontal_alignment = 1
 
-[node name="CheckoutNote" type="Label" parent="Hud"]
+[node name="CheckoutNote" type="Label" parent="Hud" unique_id=1729857189]
 visible = false
 anchors_preset = 5
 anchor_left = 0.5
@@ -111,14 +109,14 @@ theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 
-[node name="PlayerStatus" type="Label" parent="Hud"]
+[node name="PlayerStatus" type="Label" parent="Hud" unique_id=2138402200]
 offset_left = 40.0
 offset_top = 900.0
 theme_override_colors/font_color = Color(0.7, 1, 0.84, 1)
 theme_override_font_sizes/font_size = 20
 
-[node name="GameHud" parent="Hud" instance=ExtResource("7_hud")]
+[node name="GameHud" parent="Hud" unique_id=2095767092 instance=ExtResource("7_hud")]
 
-[node name="RoundMusic" type="AudioStreamPlayer" parent="."]
+[node name="RoundMusic" type="AudioStreamPlayer" parent="." unique_id=345251449]
 stream = ExtResource("8_music")
 bus = &"BGM"
