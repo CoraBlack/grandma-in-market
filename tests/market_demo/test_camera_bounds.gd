@@ -35,8 +35,11 @@ func run() -> void:
 	]
 	for corner in corners:
 		demo.player.global_position = corner
+		demo.player.reset_physics_interpolation()
 		camera.force_update_scroll()
 		camera.reset_smoothing()
+		camera.reset_physics_interpolation()
+		await physics_frame
 		await process_frame
 		var visible_rect: Rect2 = demo.visible_field()
 		check(map_bounds.grow(0.5).encloses(visible_rect),

@@ -125,6 +125,7 @@ func _setup_player() -> void:
 	if not player:
 		return
 	player.position = player_spawn
+	player.reset_physics_interpolation()
 	player.freeze = false
 	player.allow_ready_charge = false
 	player.cart.items_parent = items

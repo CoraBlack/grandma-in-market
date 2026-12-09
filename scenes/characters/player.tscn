@@ -69,6 +69,7 @@ end_cap_mode = 2
 antialiased = true
 
 [node name="Camera" type="Camera2D" parent="." index="5" unique_id=164510824]
+process_callback = 0
 zoom = Vector2(2.5, 2.5)
 position_smoothing_enabled = true
 position_smoothing_speed = 8.0

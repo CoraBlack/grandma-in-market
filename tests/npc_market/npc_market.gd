@@ -139,6 +139,8 @@ func _ready() -> void:
 			contestants.append(npc)
 			shopper = npc
 		shopper.position = _spawn_position(index, seats)
+		if shopper == player:
+			player.reset_physics_interpolation()
 		shopper.cart.items_parent = items
 		shopper.cart.spill_rng = rng
 		shopper.cart.ground_bounds = global_transform * floor_rect.grow(-16)
