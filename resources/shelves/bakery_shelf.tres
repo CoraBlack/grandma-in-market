@@ -5,7 +5,8 @@
 [resource]
 script = ExtResource("1_data")
 category = 2
-slot_count = 5
-slot_size = Vector2(64, 32)
+slot_count = 6
+slot_size = Vector2(32, 36)
+is_low = true
 body_color = Color(0.42, 0.32, 0.26, 1)
 slot_color = Color(0.76, 0.62, 0.48, 1)

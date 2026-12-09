@@ -8,12 +8,12 @@ extends Resource
 @export var category: ShopItemData.Category = ShopItemData.Category.FRESH
 
 ## 一排货架的槽位数。策划案要求"每架固定 N 个商品槽位"，这里就是 N。
-@export_range(1, 32, 1) var slot_count := 8
+@export_range(1, 32, 1) var slot_count := 6
 
 ## 单个槽位的尺寸，单位像素。宽度决定货架总宽，高度决定货架纵深。
-@export var slot_size := Vector2(32, 32)
+@export var slot_size := Vector2(32, 48)
 
-## 低矮货柜：只阻挡移动，投掷物可以从上方飞越。默认布局四个区统一使用。
+## 低矮货柜：只阻挡移动，投掷物可以从上方飞越。默认仅烘焙区使用。
 @export var is_low := true
 
 ## 没有美术图时占位色块的颜色。

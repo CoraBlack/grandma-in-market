@@ -23,6 +23,7 @@ scene_cam = NodePath("Camera2D")
 script = ExtResource("3_generator")
 layout = ExtResource("2_layout")
 total_goods = 30
+draw_placeholders = false
 shelves_parent = NodePath("../Shelves")
 items_parent = NodePath("../Items")
 

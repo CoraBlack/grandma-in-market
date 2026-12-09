@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://tgnax7cehvka"
-path="res://.godot/imported/shelf_vert_lip.png-6d6dc1ff8d51c7abc5d613075c778586.ctex"
+uid="uid://cabpqmqbvykck"
+path="res://.godot/imported/shelf_daily_l.png-ce7261957d34f711d536990d25ebfbd5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://asserts/texture/market_tileset/shelf_vert_lip.png"
-dest_files=["res://.godot/imported/shelf_vert_lip.png-6d6dc1ff8d51c7abc5d613075c778586.ctex"]
+source_file="res://asserts/texture/shelves/shelf_daily_l.png"
+dest_files=["res://.godot/imported/shelf_daily_l.png-ce7261957d34f711d536990d25ebfbd5.ctex"]
 
 [params]
 

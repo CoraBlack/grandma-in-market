@@ -106,9 +106,22 @@ func test_default_layout() -> void:
 				check(not a.body_rect().intersects(b.body_rect().grow(ZonePlan.SAFE_AISLE - 0.5)),
 					"同区相邻货架间距必须不少于安全过道宽 %.0fpx" % ZonePlan.SAFE_AISLE)
 	for shelf in generator.shelves:
+		check(is_zero_approx(shelf.rotation), "3/4 俯视角货架应保持正面朝下（rotation = 0）")
+		var expected_low := shelf.data.category == ShopItemData.Category.BAKERY
+		check(shelf.data.is_low == expected_low, "仅烘焙区使用矮货柜，其余三区为高货架")
 		var art := shelf.get_node_or_null("Art")
 		check(art != null and art.get_child_count() == shelf.data.slot_count,
 			"货架 Art 子节点应与槽位数 %d 一致" % shelf.data.slot_count)
+		if art and art.get_child_count() == shelf.data.slot_count and shelf.data.slot_count >= 2:
+			var first_bay := art.get_child(0) as Sprite2D
+			var mid_bay := art.get_child(1) as Sprite2D
+			var last_bay := art.get_child(shelf.data.slot_count - 1) as Sprite2D
+			check(first_bay != null and first_bay.texture != null and first_bay.texture.resource_path.ends_with("_l.png"),
+				"首节货架应使用 _l.png 贴图")
+			check(mid_bay != null and mid_bay.texture != null and mid_bay.texture.resource_path.ends_with("_mid.png"),
+				"中间货架应使用 _mid.png 贴图")
+			check(last_bay != null and last_bay.texture != null and last_bay.texture.resource_path.ends_with("_r.png"),
+				"末节货架应使用 _r.png 贴图")
 		var slot_map := {}
 		for slot in generator.slots:
 			if slot.shelf == shelf and is_instance_valid(slot.item):
@@ -305,6 +318,33 @@ func test_collision_layers() -> void:
 	var rect := shape.shape as RectangleShape2D
 	check(rect != null and is_equal_approx(rect.size.y, Shelf.BACK_DEPTH), "靠背碎片厚度固定")
 	check(high.get_node("Blocker/Shape") is CollisionShape2D, "角色阻挡要有碰撞形状")
+
+	# 高于 32px 的货架应把超出部分放到 TopOverlay（z_index=1）以遮挡后方实体，且不阻挡上方 16px 区域。
+	var tall := ShelfScene.instantiate()
+	tall.data = load("res://resources/shelves/fresh_shelf.tres")
+	world.add_child(tall)
+	var top_overlay := tall.get_node_or_null("TopOverlay") as Node2D
+	check(top_overlay != null and top_overlay.z_index == 1 and top_overlay.get_child_count() == tall.data.slot_count,
+		"48px 货架应在 TopOverlay(z_index=1) 生成 %d 块遮挡顶片" % tall.data.slot_count)
+	var blocker_shape := tall.get_node("Blocker/Shape") as CollisionShape2D
+	var blocker_rect := blocker_shape.shape as RectangleShape2D
+	var blocker_top := blocker_shape.position.y - blocker_rect.size.y * 0.5
+	check(is_equal_approx(blocker_top, tall.data.footprint().y * 0.5 - Shelf.BASE_COLLISION_HEIGHT),
+		"48px 货架的碰撞体只覆盖底部 32px，上方 16px 不挡路")
+	var tall_bay := tall.get_node("Art").get_child(0) as Sprite2D
+	var tall_top := top_overlay.get_child(0) as Sprite2D
+	check(tall_bay.region_enabled and is_equal_approx(tall_bay.region_rect.size.y * tall_bay.scale.y, 32.0),
+		"货架底座贴图高度应为 32px")
+	check(tall_top.region_enabled and is_equal_approx(tall_top.region_rect.size.y * tall_top.scale.y, 16.0),
+		"货架超出 32px 的遮挡部分高度应为 16px")
+
+	var flat := ShelfScene.instantiate()
+	flat.data = make_shelf_data(ShopItemData.Category.BAKERY, 4, true)
+	flat.data.slot_size = Vector2(32, 32)
+	world.add_child(flat)
+	var flat_top := flat.get_node_or_null("TopOverlay") as Node2D
+	check(flat_top != null and flat_top.get_child_count() == 0,
+		"高度不超过 32px 的货架不生成额外遮挡层")
 
 
 func _layer_of(shelf: Shelf, body_name: String) -> int:

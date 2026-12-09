@@ -8,6 +8,8 @@ extends Node2D
 ##   Blocker（第 2 层，整块占地）：挡住角色。地面商品的遮罩不含第 2 层，所以货物能待在货架里。
 ##   ThrowWall（第 4 层，整块占地）：只在高货架启用，拦住投掷物；烘焙区矮货柜不启用，投掷物飞越。
 
+## 贴图底部参与碰撞的基准高度；超出此高度的上半部分不挡路，并遮挡后方实体。
+const BASE_COLLISION_HEIGHT := 32.0
 ## 靠背挡板厚度。
 const BACK_DEPTH := 6.0
 ## 货架前沿这一条不参与角色碰撞：商品就摆在这里，NPC 的可达性检查才认为它们能被拿到。
@@ -28,10 +30,28 @@ const TOP_COLOR := Color(0.42, 0.42, 0.42)
 const BACK_COLOR := Color(0.24, 0.24, 0.24)
 const LIP_COLOR := Color(0.3, 0.3, 0.3)
 const LINE_COLOR := Color(0.53, 0.53, 0.53)
-const ART_TOP := preload("res://asserts/texture/market_tileset/shelf_vert_top.png")
-const ART_MID := preload("res://asserts/texture/market_tileset/shelf_vert_mid.png")
-const ART_BOTTOM := preload("res://asserts/texture/market_tileset/shelf_vert_bottom.png")
-const ART_REGION := Rect2(32.0, 0.0, 32.0, 64.0)
+const CATEGORY_ART := {
+	ShopItemData.Category.FRESH: [
+		preload("res://asserts/texture/shelves/shelf_fresh_l.png"),
+		preload("res://asserts/texture/shelves/shelf_fresh_mid.png"),
+		preload("res://asserts/texture/shelves/shelf_fresh_r.png"),
+	],
+	ShopItemData.Category.DAILY: [
+		preload("res://asserts/texture/shelves/shelf_daily_l.png"),
+		preload("res://asserts/texture/shelves/shelf_daily_mid.png"),
+		preload("res://asserts/texture/shelves/shelf_daily_r.png"),
+	],
+	ShopItemData.Category.BAKERY: [
+		preload("res://asserts/texture/shelves/shelf_bakery_l.png"),
+		preload("res://asserts/texture/shelves/shelf_bakery_mid.png"),
+		preload("res://asserts/texture/shelves/shelf_bakery_r.png"),
+	],
+	ShopItemData.Category.APPLIANCE: [
+		preload("res://asserts/texture/shelves/shelf_appliance_l.png"),
+		preload("res://asserts/texture/shelves/shelf_appliance_mid.png"),
+		preload("res://asserts/texture/shelves/shelf_appliance_r.png"),
+	],
+}
 
 ## 货架规格。生成器会按板块覆盖这份数据。
 @export var data: ShelfData:
@@ -74,14 +94,16 @@ func rebuild() -> void:
 	if not data:
 		return
 	var size := data.footprint()
+	var base_depth := minf(size.y, BASE_COLLISION_HEIGHT)
+	var base_top := size.y * 0.5 - base_depth
 	_body("Back", ITEM_LAYER)
-	_set_shape("Back", Vector2(size.x, BACK_DEPTH), Vector2(0.0, -size.y * 0.5 + BACK_DEPTH * 0.5))
-	# 角色阻挡只盖住靠背到"商品线"之间，前沿留给商品，寻路才能把商品当成可接近的目标。
-	var solid_depth := maxf(1.0, size.y - FRONT_CLEARANCE)
+	_set_shape("Back", Vector2(size.x, BACK_DEPTH), Vector2(0.0, base_top + BACK_DEPTH * 0.5))
+	# 角色阻挡只盖住基准高度内从靠背到"商品线"之间，上方超出 32px 的部分允许实体走入并被遮挡。
+	var solid_depth := maxf(1.0, base_depth - FRONT_CLEARANCE)
 	_body("Blocker", CHARACTER_LAYER)
-	_set_shape("Blocker", Vector2(size.x, solid_depth), Vector2(0.0, -size.y * 0.5 + solid_depth * 0.5))
+	_set_shape("Blocker", Vector2(size.x, solid_depth), Vector2(0.0, base_top + solid_depth * 0.5))
 	_body("ThrowWall", 0 if data.is_low else THROW_LAYER)
-	_set_shape("ThrowWall", size, Vector2.ZERO)
+	_set_shape("ThrowWall", Vector2(size.x, base_depth), Vector2(0.0, base_top + base_depth * 0.5))
 	_rebuild_art()
 	_sync_art_visibility()
 	queue_redraw()
@@ -95,11 +117,13 @@ func slot_anchor(index: int) -> Vector2:
 	return Vector2(x, y)
 
 
-## 第 index 个槽位在货架上的视觉中心，本地坐标。
+## 第 index 个槽位在货架上的视觉中心，本地坐标（居中在底部 32px 货架展示面内）。
 func slot_center(index: int) -> Vector2:
 	var size := data.footprint()
+	var base_depth := minf(size.y, BASE_COLLISION_HEIGHT)
 	var x := (float(index) + 0.5) * data.slot_size.x - size.x * 0.5
-	return Vector2(x, 0.0)
+	var y := size.y * 0.5 - base_depth * 0.5
+	return Vector2(x, y)
 
 
 func _rebuild_art() -> void:
@@ -111,33 +135,64 @@ func _rebuild_art() -> void:
 	for child in art.get_children():
 		art.remove_child(child)
 		child.queue_free()
+	var top_overlay := get_node_or_null("TopOverlay") as Node2D
+	if not top_overlay:
+		top_overlay = Node2D.new()
+		top_overlay.name = "TopOverlay"
+		top_overlay.z_index = 1
+		add_child(top_overlay)
+	for child in top_overlay.get_children():
+		top_overlay.remove_child(child)
+		child.queue_free()
 	if not data or data.slot_count <= 0:
 		return
-	var piece_scale := Vector2(data.slot_size.y / ART_REGION.size.x, data.slot_size.x / ART_REGION.size.y)
+	var has_top_occlusion := data.slot_size.y > BASE_COLLISION_HEIGHT
+	var top_world_h := maxf(0.0, data.slot_size.y - BASE_COLLISION_HEIGHT)
 	for index in data.slot_count:
+		var tex := _art_texture(data.category, index, data.slot_count)
+		var tex_size := tex.get_size().max(Vector2.ONE)
+		var piece_scale := Vector2(data.slot_size.x / tex_size.x, data.slot_size.y / tex_size.y)
+		var center := slot_center(index)
 		var piece := Sprite2D.new()
 		piece.name = "Bay%d" % index
-		piece.texture = _art_texture(index, data.slot_count)
-		piece.region_enabled = true
-		piece.region_rect = ART_REGION
-		piece.rotation = PI * 0.5
-		piece.position = slot_center(index)
+		piece.texture = tex
+		piece.position = center
 		piece.scale = piece_scale
+		if has_top_occlusion:
+			var base_tex_h := clampf(BASE_COLLISION_HEIGHT / piece_scale.y, 1.0, tex_size.y)
+			var top_tex_h := maxf(0.0, tex_size.y - base_tex_h)
+			piece.region_enabled = true
+			piece.region_rect = Rect2(0.0, top_tex_h, tex_size.x, base_tex_h)
+			if top_tex_h > 0.0:
+				var top_piece := Sprite2D.new()
+				top_piece.name = "Top%d" % index
+				top_piece.texture = tex
+				top_piece.region_enabled = true
+				top_piece.region_rect = Rect2(0.0, 0.0, tex_size.x, top_tex_h)
+				top_piece.position = Vector2(center.x, -data.slot_size.y * 0.5 + top_world_h * 0.5)
+				top_piece.scale = piece_scale
+				top_overlay.add_child(top_piece)
 		art.add_child(piece)
 
 
-func _art_texture(index: int, count: int) -> Texture2D:
-	if count <= 1 or index == count - 1:
-		return ART_TOP
+func _art_texture(category: ShopItemData.Category, index: int, count: int) -> Texture2D:
+	var trio: Array = CATEGORY_ART.get(category, CATEGORY_ART[ShopItemData.Category.FRESH])
+	if count <= 1:
+		return trio[1]
 	if index == 0:
-		return ART_BOTTOM
-	return ART_MID
+		return trio[0]
+	if index == count - 1:
+		return trio[2]
+	return trio[1]
 
 
 func _sync_art_visibility() -> void:
 	var art := get_node_or_null("Art") as Node2D
 	if art:
 		art.visible = not draw_placeholder
+	var top_overlay := get_node_or_null("TopOverlay") as Node2D
+	if top_overlay:
+		top_overlay.visible = not draw_placeholder
 
 
 ## 货架占地在世界坐标下的轴对齐包围盒。

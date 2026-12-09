@@ -355,9 +355,7 @@ static func _fixed_placements(zone: ZonePlan, plan: MarketLayout, area: Rect2, c
 		if is_nan(center.x):
 			continue
 		placed_rects.append(Rect2(center - size * 0.5, size))
-		var parity := column if sideways else row
-		var angle := posmod(zone.facing + (180 if parity % 2 == 1 else 0), 360)
-		placements.append(Transform2D(deg_to_rad(float(angle)), center))
+		placements.append(Transform2D(deg_to_rad(float(posmod(zone.facing, 360))), center))
 	return placements
 
 
@@ -391,35 +389,36 @@ static func _formation_templates(
 		footprint: Vector2,
 		min_aisle: float) -> Array[Dictionary]:
 	var templates: Array[Dictionary] = []
-	for facing in [0, 180, 90, 270]:
-		var sideways := posmod(facing, 180) == 90
-		var size := Vector2(footprint.y, footprint.x) if sideways else footprint
-		if size.x > area.size.x or size.y > area.size.y:
+	# 3/4 俯视角货架美术均为正面朝下（+Y），固定横向正放，不旋转 90°/180°/270°。
+	var facing := 0
+	var sideways := false
+	var size := footprint
+	if size.x > area.size.x or size.y > area.size.y:
+		return templates
+	var primary_limit := mini(4, count)
+	for primary in range(1, primary_limit + 1):
+		var columns := ceili(float(count) / float(primary))
+		var rows := primary
+		var min_w := size.x * float(columns) + min_aisle * float(maxi(0, columns - 1))
+		var min_h := size.y * float(rows) + min_aisle * float(maxi(0, rows - 1))
+		if min_w > area.size.x or min_h > area.size.y:
 			continue
-		var primary_limit := mini(3, count)
-		for primary in range(1, primary_limit + 1):
-			var columns := ceili(float(count) / float(primary)) if sideways else primary
-			var rows := primary if sideways else ceili(float(count) / float(primary))
-			var min_w := size.x * float(columns) + min_aisle * float(maxi(0, columns - 1))
-			var min_h := size.y * float(rows) + min_aisle * float(maxi(0, rows - 1))
-			if min_w > area.size.x or min_h > area.size.y:
-				continue
+		templates.append({
+			"facing": facing,
+			"sideways": sideways,
+			"columns": columns,
+			"rows": rows,
+			"stagger": 0.0,
+		})
+		var can_stagger := rows > 1 and area.size.x - min_w >= size.x * 0.25
+		if can_stagger:
 			templates.append({
 				"facing": facing,
 				"sideways": sideways,
 				"columns": columns,
 				"rows": rows,
-				"stagger": 0.0,
+				"stagger": 0.35,
 			})
-			var can_stagger := (columns > 1 and area.size.y - min_h >= size.y * 0.25) if sideways else (rows > 1 and area.size.x - min_w >= size.x * 0.25)
-			if can_stagger:
-				templates.append({
-					"facing": facing,
-					"sideways": sideways,
-					"columns": columns,
-					"rows": rows,
-					"stagger": 0.35,
-				})
 	return templates
 
 
@@ -526,12 +525,14 @@ static func _build_candidate_grid(
 			float(row) * (size.y + gap_y) + size.y * 0.5 + shift_y)
 		var rect := Rect2(center - size * 0.5, size)
 		if not bounds.encloses(rect) or _blocked(rect, reserved_areas, placed_rects, min_aisle):
-			var empty: Array[Transform2D] = []
-			return empty
+			var nudged := _resolve_center(center, size, area, reserved_areas, placed_rects, sideways, min_aisle)
+			if is_nan(nudged.x):
+				var empty: Array[Transform2D] = []
+				return empty
+			center = nudged
+			rect = Rect2(center - size * 0.5, size)
 		placed_rects.append(rect)
-		var parity := column if sideways else row
-		var angle := posmod(facing + (180 if parity % 2 == 1 else 0), 360)
-		placements.append(Transform2D(deg_to_rad(float(angle)), center))
+		placements.append(Transform2D(deg_to_rad(float(posmod(facing, 360))), center))
 	return placements
 
 
@@ -564,7 +565,8 @@ static func _resolve_center(
 		area: Rect2,
 		reserved_areas: Array[Rect2],
 		placed_rects: Array[Rect2],
-		sideways: bool) -> Vector2:
+		sideways: bool,
+		min_aisle := ZonePlan.MIN_AISLE) -> Vector2:
 	var half := size * 0.5
 	var min_x := area.position.x + half.x
 	var max_x := area.end.x - half.x
@@ -573,7 +575,7 @@ static func _resolve_center(
 	if min_x > max_x or min_y > max_y:
 		return Vector2(NAN, NAN)
 	var base := Vector2(clampf(center.x, min_x, max_x), clampf(center.y, min_y, max_y))
-	if not _blocked(Rect2(base - half, size), reserved_areas, placed_rects):
+	if not _blocked(Rect2(base - half, size), reserved_areas, placed_rects, min_aisle):
 		return base
 	const STEP := 16.0
 	var primary_span := (max_y - min_y) if sideways else (max_x - min_x)
@@ -585,7 +587,7 @@ static func _resolve_center(
 			var candidate := base + offset
 			if candidate.x < min_x or candidate.x > max_x or candidate.y < min_y or candidate.y > max_y:
 				continue
-			if not _blocked(Rect2(candidate - half, size), reserved_areas, placed_rects):
+			if not _blocked(Rect2(candidate - half, size), reserved_areas, placed_rects, min_aisle):
 				return candidate
 	return Vector2(NAN, NAN)
 

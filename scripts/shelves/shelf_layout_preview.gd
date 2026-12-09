@@ -142,9 +142,10 @@ func _draw() -> void:
 				var x := local.position.x + float(index) * data.slot_size.x
 				draw_line(Vector2(x, local.position.y),
 					Vector2(x, local.end.y - lip), SHELF_LINE, 1.5)
+			var slot_y := footprint.y * 0.5 - minf(footprint.y, Shelf.BASE_COLLISION_HEIGHT) * 0.5
 			for index in data.slot_count:
 				var slot_x := local.position.x + (float(index) + 0.5) * data.slot_size.x
-				var slot_pos := Vector2(slot_x, 0.0)
+				var slot_pos := Vector2(slot_x, slot_y)
 				draw_circle(slot_pos, 4.5, SLOT_HALO)
 				draw_circle(slot_pos, 3.0, SLOT_CENTER)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
