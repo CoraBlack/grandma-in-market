@@ -1,11 +1,11 @@
 [gd_scene format=3 uid="uid://bkr52pbhq4jhf"]
 
 [ext_resource type="Script" uid="uid://cxu4iy2lslsq3" path="res://scripts/characters/market_character.gd" id="1_character"]
-[ext_resource type="Script" uid="uid://sntitg2bijeb" path="res://scripts/characters/character_audio.gd" id="audio"]
 [ext_resource type="Script" uid="uid://buge7uamedn6o" path="res://scripts/characters/shop_interaction/shop_interaction.gd" id="3_interaction"]
-[ext_resource type="Script" path="res://scripts/characters/cart_train/cart_train.gd" id="6_train"]
 [ext_resource type="Script" uid="uid://86t6kaa4geji" path="res://scripts/characters/cart_ram_rules.gd" id="4_rules"]
 [ext_resource type="Script" uid="uid://dpnqox7tlpb8o" path="res://scripts/characters/shop_interaction/throw_rules.gd" id="5_throw"]
+[ext_resource type="Script" uid="uid://hx4spl3rvtim" path="res://scripts/characters/cart_train/cart_train.gd" id="6_train"]
+[ext_resource type="Script" uid="uid://sntitg2bijeb" path="res://scripts/characters/character_audio.gd" id="audio"]
 [ext_resource type="Texture2D" uid="uid://cw2kigiuwnne1" path="res://asserts/texture/charactor/parts/cart/cart_01_original.png" id="cart"]
 [ext_resource type="Texture2D" uid="uid://cdy67orceccmr" path="res://asserts/texture/charactor/parts/shared/hands.png" id="hands"]
 [ext_resource type="Texture2D" uid="uid://cc5fb1fjetged" path="res://asserts/texture/charactor/parts/shared/head.png" id="head"]
@@ -21,7 +21,6 @@ radius = 13.0
 [sub_resource type="Resource" id="ThrowRules"]
 resource_name = "商品投掷规则"
 script = ExtResource("5_throw")
-hold_seconds = 0.15
 charge_seconds = 0.8
 
 [node name="MarketCharacter" type="RigidBody2D" unique_id=1189121186 node_paths=PackedStringArray("visual_root", "icon", "outfit_sprite", "head_sprite", "cart", "cart_train", "body_shape")]
@@ -71,9 +70,9 @@ throw_rules = SubResource("ThrowRules")
 sfx = NodePath("ActionAudio")
 cart_train = NodePath("../CartTrain")
 
-[node name="ActionAudio" type="Node2D" parent="Interaction"]
+[node name="ActionAudio" type="Node2D" parent="Interaction" unique_id=189540937]
 script = ExtResource("audio")
 
-[node name="CartTrain" type="Node2D" parent="." node_paths=PackedStringArray("character")]
+[node name="CartTrain" type="Node2D" parent="." unique_id=1098438324 node_paths=PackedStringArray("character")]
 script = ExtResource("6_train")
 character = NodePath("..")
