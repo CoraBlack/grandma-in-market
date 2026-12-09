@@ -153,6 +153,12 @@ func _ready() -> void:
 			if block.visible and not sources.has(block):
 				sources.append(block)
 	navigation.build(global_transform * floor_rect, contestants[0].cart_radius(), sources, contestants[0].collision_mask)
+	if player and camera:
+		camera.limit_left = -96
+		camera.limit_top = -96
+		camera.limit_right = arena_size.x + 96
+		camera.limit_bottom = arena_size.y + 96
+		camera.limit_smoothed = true
 	camera.make_current()
 	camera.force_update_scroll()
 	camera.reset_smoothing()
