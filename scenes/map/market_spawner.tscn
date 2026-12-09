@@ -1,10 +1,10 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://b3ej5ihvdkpgr"]
 
-[ext_resource type="Script" path="res://scripts/map/market_spawner.gd" id="1_43ags"]
+[ext_resource type="Script" uid="uid://dxivrk6qwo5pk" path="res://scripts/map/market_spawner.gd" id="1_43ags"]
 [ext_resource type="Resource" path="res://resources/map/default_market_spawn.tres" id="2_2nvc6"]
-[ext_resource type="Script" path="res://scripts/shelves/shelf_layout_preview.gd" id="3_mbds2"]
-[ext_resource type="Resource" path="res://resources/map/default_market_layout.tres" id="4_gui1m"]
-[ext_resource type="Script" path="res://scripts/shelves/shelf_generator.gd" id="5_2lhgq"]
+[ext_resource type="Script" uid="uid://dh1j64a7mawwh" path="res://scripts/shelves/shelf_layout_preview.gd" id="3_mbds2"]
+[ext_resource type="Resource" uid="uid://c6sy5543lbub2" path="res://resources/map/default_market_layout.tres" id="4_gui1m"]
+[ext_resource type="Script" uid="uid://5s88uiw3hk1g" path="res://scripts/shelves/shelf_generator.gd" id="5_2lhgq"]
 
 [node name="MarketSpawner" type="Node2D" unique_id=395457318 node_paths=PackedStringArray("shelves_parent", "shelf_preview", "shelf_generator", "items_parent", "carts_parent")]
 script = ExtResource("1_43ags")
@@ -25,6 +25,7 @@ layout = ExtResource("4_gui1m")
 [node name="ShelfGenerator" type="Node2D" parent="." unique_id=1708333500 node_paths=PackedStringArray("shelves_parent", "items_parent")]
 script = ExtResource("5_2lhgq")
 layout = ExtResource("4_gui1m")
+total_goods = 100
 generate_on_ready = false
 shelves_parent = NodePath("../Shelves")
 items_parent = NodePath("../Items")
