@@ -60,6 +60,8 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var checkout_note: Label
 
 @export_group("局末结算")
+## 回合结束先弹出的出票小票展示界面。
+@export var receipt_scene: PackedScene = preload("res://scenes/ui/checkout_receipt.tscn")
 ## 玩家局末的个人结算界面（如 result_success.tscn）。留空时只显示排名文本。
 @export var result_scene: PackedScene
 ## 玩家局末失败（没在规定时间内结账）时的结算界面（如 result_failure.tscn）。
@@ -339,9 +341,10 @@ func settle_cart(shopper: MarketCharacter) -> Dictionary:
 	var cart_count := 1 + (shopper.cart_train.sub_carts.size() if shopper.cart_train else 0)
 	var multiplier := checkout_multiplier(cart_count)
 	var score := roundi(float(base) * multiplier)
-	var item_count := shopper.cart.all_held_items().size()
+	var cargo := shopper.cart.all_held_items()
+	var item_count := cargo.size()
 	shopper.cart.clear_cargo()
-	shopper.add_settlement(base, score, item_count)
+	shopper.add_settlement(base, score, item_count, cargo)
 	if shopper is Npc:
 		(shopper as Npc).on_checkout_settled()
 	if shopper == player:
@@ -427,7 +430,17 @@ func finish_round() -> void:
 	arrange_captions()
 	if player:
 		var score := player.settled_score_cents
-		if score > 0 and result_scene:
+		var has_next := (score > 0 and result_scene != null) or (score <= 0 and failure_scene != null)
+		if receipt_scene and has_next:
+			var receipt := receipt_scene.instantiate()
+			receipt.apply_summary_from_character(player)
+			receipt.next_scene = result_scene if score > 0 else failure_scene
+			if score > 0:
+				var record: Dictionary = RecordStore.submit(score)
+				receipt.best_cents = int(record.get("best", score))
+				receipt.new_record = bool(record.get("new_record", false))
+			_show_result_overlay(receipt)
+		elif score > 0 and result_scene:
 			var record: Dictionary = RecordStore.submit(score)
 			var success := result_scene.instantiate()
 			success.score_cents = score

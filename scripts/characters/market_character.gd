@@ -87,6 +87,7 @@ var settled_base_cents := 0
 var settled_score_cents := 0
 var settled_item_count := 0
 var checkout_count := 0
+var settled_items: Array[ItemData] = []
 var _previous_contacts: Array[int] = []
 var _shoved_goods: Dictionary[int, bool] = {}
 var _next_center_side := 1.0
@@ -117,12 +118,39 @@ func set_appearance(outfit_texture: Texture2D = null, cart_texture: Texture2D = 
 		icon.texture = cart_texture
 
 
-## 记一次有效收银：累计基础价值、最终收益、件数与次数。
-func add_settlement(base_cents: int, score_cents: int, item_count: int) -> void:
+## 记一次有效收银：累计基础价值、最终收益、件数、次数与商品明细。
+func add_settlement(base_cents: int, score_cents: int, item_count: int, items: Array[ItemData] = []) -> void:
 	settled_base_cents += base_cents
 	settled_score_cents += score_cents
 	settled_item_count += item_count
 	checkout_count += 1
+	for data in items:
+		if data:
+			settled_items.append(data)
+
+
+## 按商品名汇总已收银商品明细，保留首次出现顺序，供小票展示。
+func settled_item_summary() -> Array[Dictionary]:
+	var order: Array[String] = []
+	var grouped: Dictionary = {}
+	for data in settled_items:
+		if not data:
+			continue
+		var key := data.item_name
+		var cents := data.savings_cents()
+		if not grouped.has(key):
+			order.append(key)
+			grouped[key] = {
+				"name": key,
+				"count": 0,
+				"total_cents": 0,
+			}
+		grouped[key]["count"] = int(grouped[key]["count"]) + 1
+		grouped[key]["total_cents"] = int(grouped[key]["total_cents"]) + cents
+	var summary: Array[Dictionary] = []
+	for key in order:
+		summary.append(grouped[key])
+	return summary
 
 
 ## 局末/联机使用的结算记录，字段与策划案 §2.4.3 对齐。

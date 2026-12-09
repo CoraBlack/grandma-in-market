@@ -57,6 +57,7 @@ const TUTORIAL_SCENE_PATH := "res://scenes/levels/tutorial_level.tscn"
 @export var checkout_note: Label
 
 @export_group("结算界面")
+@export var receipt_scene: PackedScene = preload("res://scenes/ui/checkout_receipt.tscn")
 @export var result_scene: PackedScene
 @export var failure_scene: PackedScene
 
@@ -583,9 +584,10 @@ func settle_cart(shopper: MarketCharacter) -> Dictionary:
 	var cart_count := 1 + (shopper.cart_train.sub_carts.size() if shopper.cart_train else 0)
 	var multiplier := checkout_multiplier(cart_count)
 	var score := roundi(float(base) * multiplier)
-	var item_count := shopper.cart.all_held_items().size()
+	var cargo := shopper.cart.all_held_items()
+	var item_count := cargo.size()
 	shopper.cart.clear_cargo()
-	shopper.add_settlement(base, score, item_count)
+	shopper.add_settlement(base, score, item_count, cargo)
 	if shopper is Npc:
 		(shopper as Npc).on_checkout_settled()
 	if shopper == player:
@@ -662,7 +664,16 @@ func finish_round() -> void:
 	_refresh_prompt()
 	if player:
 		var score := player.settled_score_cents
-		if score > 0 and result_scene:
+		var has_next := (score > 0 and result_scene != null) or (score <= 0 and failure_scene != null)
+		if receipt_scene and has_next:
+			var receipt := receipt_scene.instantiate()
+			receipt.apply_summary_from_character(player)
+			receipt.best_cents = score
+			receipt.new_record = false
+			receipt.replay_scene = TUTORIAL_SCENE_PATH
+			receipt.next_scene = result_scene if score > 0 else failure_scene
+			_show_result_overlay(receipt)
+		elif score > 0 and result_scene:
 			var success := result_scene.instantiate()
 			success.score_cents = score
 			success.best_cents = score
