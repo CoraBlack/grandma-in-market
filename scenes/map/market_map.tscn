@@ -2,6 +2,8 @@
 
 [ext_resource type="TileSet" uid="uid://bdnyehq2xygmi" path="res://resources/map/market_tileset.tres" id="1_tiles"]
 [ext_resource type="Texture2D" uid="uid://c7l2eopx2jmsg" path="res://asserts/texture/market_tileset/fixtures.png" id="2_fixtures"]
+[ext_resource type="Texture2D" uid="uid://pvrgko3hyhbi" path="res://asserts/texture/props/prop_promo_edg_title.png" id="3_trg5m"]
+[ext_resource type="Texture2D" uid="uid://jtyntjx50rbu" path="res://asserts/texture/props/prop_promo_gesture.png" id="4_khxd5"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_fx40c"]
 size = Vector2(64, 58)
@@ -84,3 +86,13 @@ shape = SubResource("RectangleShape2D_qic87")
 [node name="Camera2D" type="Camera2D" parent="." unique_id=902527707]
 position = Vector2(1920, 1024)
 zoom = Vector2(0.5, 0.5)
+
+[node name="PropPromoEdgTitle" type="Sprite2D" parent="." unique_id=33554319]
+position = Vector2(1917, 901)
+scale = Vector2(3, 3)
+texture = ExtResource("3_trg5m")
+
+[node name="PropPromoGesture" type="Sprite2D" parent="." unique_id=1650962238]
+position = Vector2(1920, 1088)
+scale = Vector2(3, 3)
+texture = ExtResource("4_khxd5")
