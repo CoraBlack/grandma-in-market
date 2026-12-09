@@ -24,7 +24,7 @@ script = ExtResource("5_throw")
 hold_seconds = 0.15
 charge_seconds = 0.8
 
-[node name="MarketCharacter" type="RigidBody2D" unique_id=1189121186 node_paths=PackedStringArray("visual_root", "icon", "outfit_sprite", "cart", "cart_train", "body_shape")]
+[node name="MarketCharacter" type="RigidBody2D" unique_id=1189121186 node_paths=PackedStringArray("visual_root", "icon", "outfit_sprite", "head_sprite", "cart", "cart_train", "body_shape")]
 collision_layer = 4
 collision_mask = 21
 gravity_scale = 0.0
@@ -37,6 +37,7 @@ script = ExtResource("1_character")
 visual_root = NodePath("Icon")
 icon = NodePath("Icon/Cart")
 outfit_sprite = NodePath("Icon/Outfit")
+head_sprite = NodePath("Icon/Head")
 cart = NodePath("Interaction")
 cart_train = NodePath("CartTrain")
 body_shape = NodePath("CollisionShape2D")

@@ -16,12 +16,20 @@ const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const RamRules := preload("res://scripts/characters/cart_ram_rules.gd")
 const CRUISE_RESPONSE_SECONDS := 0.12
 const HEADING_TURN_SPEED := 18.0
+const STUNNED_HEAD_FRAMES: Array[Texture2D] = [
+	preload("res://asserts/texture/charactor/parts/shared/stunned/head_stunned_01.png"),
+	preload("res://asserts/texture/charactor/parts/shared/stunned/head_stunned_02.png"),
+	preload("res://asserts/texture/charactor/parts/shared/stunned/head_stunned_03.png"),
+	preload("res://asserts/texture/charactor/parts/shared/stunned/head_stunned_04.png"),
+]
 
 ## 四层共用的镜像中心。
 @export var visual_root: Node2D
 ## 购物车是最底层，它的 32 × 32 画布也用于定位头顶标记。
 @export var icon: Sprite2D
 @export var outfit_sprite: Sprite2D
+## 共享头部精灵：正常时显示原画，眩晕期间循环切换 4 帧晕眩贴图。
+@export var head_sprite: Sprite2D
 ## 角色自带的物品交互组件。空车和车内商品的总重就是这个角色的物理质量。
 @export var cart: Interaction
 ## 角色身后的链式购物车车厢组件，玩家与 NPC 共用。
@@ -68,6 +76,8 @@ const HEADING_TURN_SPEED := 18.0
 @export var allow_item_stun := true
 ## 是否允许被其他角色冲撞撞晕（教学分步防误触用，默认开启）。
 @export var allow_ram_stun := true
+## 眩晕期间头部四帧动画的播放帧率。
+@export_range(1.0, 30.0, 0.5, "or_greater", "suffix:fps") var stun_anim_fps := 8.0
 
 var stun_left := 0.0
 var recovery_left := 0.0
@@ -83,11 +93,16 @@ var _next_center_side := 1.0
 var _previous_center := Vector2.INF
 var _previous_speed := 0.0
 var _goods_query := PhysicsShapeQueryParameters2D.new()
+var _normal_head_texture: Texture2D
+var _stun_anim_elapsed := 0.0
+var _stun_frame_index := -1
 
 
 func _ready() -> void:
 	_goods_query.collision_mask = 2 # 地面商品层
 	_goods_query.shape = body_shape.shape
+	if head_sprite:
+		_normal_head_texture = head_sprite.texture
 	if cart_train and not cart.cart_train:
 		cart.cart_train = cart_train
 	cart.inventory_changed.connect(_update_mass)
@@ -383,8 +398,24 @@ func _start_stun(seconds: float) -> bool:
 	if seconds <= 0.0 or not vulnerable():
 		return false
 	stun_left = seconds
+	_stun_anim_elapsed = 0.0
+	_apply_stun_head_visual(true)
 	stun_started.emit()
 	return true
+
+
+func _apply_stun_head_visual(stunned: bool) -> void:
+	if not head_sprite:
+		return
+	if not stunned:
+		if _stun_frame_index != -1:
+			head_sprite.texture = _normal_head_texture
+			_stun_frame_index = -1
+		return
+	var frame := posmod(int(floor(_stun_anim_elapsed * stun_anim_fps)), STUNNED_HEAD_FRAMES.size())
+	if frame != _stun_frame_index:
+		_stun_frame_index = frame
+		head_sprite.texture = STUNNED_HEAD_FRAMES[frame]
 
 
 func _physics_process(delta: float) -> void:
@@ -397,8 +428,12 @@ func _physics_process(delta: float) -> void:
 	if stun_left > 0.0:
 		stun_left = maxf(0.0, stun_left - delta)
 		if stun_left == 0.0:
+			_apply_stun_head_visual(false)
 			recovery_left = recovery_seconds
 			stun_ended.emit()
+		else:
+			_stun_anim_elapsed += delta
+			_apply_stun_head_visual(true)
 	elif recovery_left > 0.0:
 		recovery_left = maxf(0.0, recovery_left - delta)
 		if recovery_left == 0.0:

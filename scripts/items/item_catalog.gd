@@ -37,7 +37,7 @@ static func load_items(csv_path := DEFAULT_CSV) -> Array[ShopItemData]:
 		item.slots = int(row[columns["slots"]])
 		if columns.has("texture") and row.size() > columns["texture"]:
 			var texture_path := row[columns["texture"]].strip_edges()
-			if not texture_path.is_empty():
+			if not texture_path.is_empty() and ResourceLoader.exists(texture_path):
 				item.texture = load(texture_path)
 		items.append(item)
 		row = _read_line(file)

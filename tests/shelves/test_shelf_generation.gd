@@ -54,7 +54,7 @@ func run_tests() -> void:
 
 func test_catalog() -> void:
 	var items := Catalog.load_items(CSV)
-	check(items.size() == 34, "商品配表应有 34 种商品，实际 %d" % items.size())
+	check(items.size() == 41, "商品配表应有 41 种商品，实际 %d" % items.size())
 	var categories := {}
 	for item in items:
 		categories[item.category] = true
