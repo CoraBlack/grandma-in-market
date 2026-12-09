@@ -44,7 +44,7 @@ const TUTORIAL_SCENE_PATH := "res://scenes/levels/tutorial_level.tscn"
 
 @export_group("场景节点")
 @export var spawner: MarketSpawner
-@export var perimeter: CollisionPolygon2D
+@export var walls: ArenaWalls
 @export var navigation_sources: Array[Node2D]
 @export var hud: Control
 @export var clock_label: Label
@@ -98,12 +98,8 @@ func _ready() -> void:
 		map_camera.enabled = false
 	if not spawner:
 		spawner = get_node_or_null("MarketSpawner") as MarketSpawner
-	perimeter.polygon = PackedVector2Array([
-		floor_rect.position,
-		Vector2(floor_rect.end.x, floor_rect.position.y),
-		floor_rect.end,
-		Vector2(floor_rect.position.x, floor_rect.end.y),
-	])
+	if walls:
+		walls.fit_rect(floor_rect)
 	if random_seed == 0:
 		rng.randomize()
 	else:

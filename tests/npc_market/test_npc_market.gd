@@ -108,8 +108,8 @@ func test_arena_configuration() -> void:
 	var arena := make_arena(23)
 	var floor_rect := Rect2(Vector2.ZERO, Vector2(3840, 2048))
 	check(arena.floor_rect == floor_rect, "Apply the full 3840x2048 supermarket play area")
-	check(arena.perimeter.polygon == PackedVector2Array([Vector2.ZERO, Vector2(3840, 0),
-		Vector2(3840, 2048), Vector2(0, 2048)]), "Align perimeter walls with the supermarket map")
+	check(arena.walls != null and _walls_match_rect(arena.walls, floor_rect),
+		"Align perimeter walls with the supermarket map")
 	check(arena.get_node_or_null("Map") != null, "Mount MarketMap as a child node")
 	var gen := arena.spawner.shelf_generator
 	var shelves_node := arena.spawner.shelves_parent
@@ -137,6 +137,24 @@ func test_arena_configuration() -> void:
 	arena = make_arena(23)
 	check(spawn_signature(arena) == layout, "Reproduce supermarket layouts with the same seed")
 	arena.free()
+
+
+func _walls_match_rect(walls: ArenaWalls, rect: Rect2) -> bool:
+	var expected := {
+		"Top": [Vector2(0.0, rect.position.y), Vector2.DOWN],
+		"Bottom": [Vector2(0.0, rect.end.y), Vector2.UP],
+		"Left": [Vector2(rect.position.x, 0.0), Vector2.RIGHT],
+		"Right": [Vector2(rect.end.x, 0.0), Vector2.LEFT],
+	}
+	for wall_name in expected:
+		var collider := walls.get_node_or_null(wall_name) as CollisionShape2D
+		if not collider or not (collider.shape is WorldBoundaryShape2D):
+			return false
+		var boundary := collider.shape as WorldBoundaryShape2D
+		var spec: Array = expected[wall_name]
+		if collider.position != spec[0] or boundary.normal != spec[1] or boundary.distance != 0.0:
+			return false
+	return true
 
 
 func give(npc: Character, product: Data) -> bool:

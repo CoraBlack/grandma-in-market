@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
 [ext_resource type="PackedScene" path="res://scenes/map/market_spawner.tscn" id="spawner_scene"]
 [ext_resource type="PackedScene" uid="uid://jqp4njxdsdyt" path="res://scenes/map/market_map.tscn" id="7_map"]
+[ext_resource type="Script" path="res://scripts/map/arena_walls.gd" id="walls_script"]
 [ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="battle_music"]
 [ext_resource type="Resource" uid="uid://byaldo4wexxe0" path="res://resources/npc_preferences/local.res" id="p1"]
 [ext_resource type="Resource" uid="uid://d2hhptb6ccsqc" path="res://resources/npc_preferences/bargain.res" id="p2"]
@@ -24,11 +25,11 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("spawner", "perimeter", "navigation_sources", "clock_label", "results", "camera", "round_music", "checkout_note")]
+[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("spawner", "walls", "navigation_sources", "clock_label", "results", "camera", "round_music", "checkout_note")]
 script = ExtResource("1_market")
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
 spawner = NodePath("MarketSpawner")
-perimeter = NodePath("Walls/Perimeter")
+walls = NodePath("Walls")
 navigation_sources = [NodePath("Map/Fixtures")]
 clock_label = NodePath("Hud/Clock")
 results = NodePath("Hud/Results")
@@ -42,9 +43,7 @@ texture_repeat = 2
 [node name="Camera" type="Camera2D" parent="." unique_id=551675379]
 
 [node name="Walls" type="StaticBody2D" parent="." unique_id=1689710638]
-
-[node name="Perimeter" type="CollisionPolygon2D" parent="Walls" unique_id=855406038]
-build_mode = 1
+script = ExtResource("walls_script")
 
 [node name="MarketSpawner" parent="." instance=ExtResource("spawner_scene")]
 navigation_owner = NodePath("..")

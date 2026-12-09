@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/map/market_spawner.tscn" id="3_spawner"]
 [ext_resource type="PackedScene" path="res://scenes/map/tutorial_map.tscn" id="4_map"]
+[ext_resource type="Script" path="res://scripts/map/arena_walls.gd" id="walls_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/result_success.tscn" id="5_result"]
 [ext_resource type="PackedScene" uid="uid://dso6s2uhrqq4p" path="res://scenes/ui/result_failure.tscn" id="6_failure"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="7_hud"]
@@ -23,12 +24,12 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="TutorialLevel" type="Node2D" unique_id=336234970 node_paths=PackedStringArray("spawner", "perimeter", "navigation_sources", "hud", "clock_label", "results", "camera", "round_music", "player", "player_status", "player_marker", "checkout_note")]
+[node name="TutorialLevel" type="Node2D" unique_id=336234970 node_paths=PackedStringArray("spawner", "walls", "navigation_sources", "hud", "clock_label", "results", "camera", "round_music", "player", "player_status", "player_marker", "checkout_note")]
 script = ExtResource("1_tutorial")
 npc_profile = ExtResource("9_profile")
 companion_profile = ExtResource("11_companion")
 spawner = NodePath("MarketSpawner")
-perimeter = NodePath("Walls/Perimeter")
+walls = NodePath("Walls")
 navigation_sources = [NodePath("Map/Fixtures")]
 hud = NodePath("Hud/GameHud")
 clock_label = NodePath("Hud/Clock")
@@ -46,9 +47,7 @@ failure_scene = ExtResource("6_failure")
 texture_repeat = 2
 
 [node name="Walls" type="StaticBody2D" parent="." unique_id=1400872047]
-
-[node name="Perimeter" type="CollisionPolygon2D" parent="Walls" unique_id=504963186]
-build_mode = 1
+script = ExtResource("walls_script")
 
 [node name="MarketSpawner" parent="." unique_id=1762242578 instance=ExtResource("3_spawner")]
 config = ExtResource("10_spawn_cfg")

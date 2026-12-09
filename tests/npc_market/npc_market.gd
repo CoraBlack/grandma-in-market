@@ -24,7 +24,7 @@ enum Phase { READY, SHOPPING, FINISHED }
 ## 独立生成的货架、货物与购物车管理器（挂载 scenes/map/market_spawner.tscn）。
 @export var spawner: MarketSpawner
 ## 包围可行走区域的物理边界，会按场地尺寸生成。
-@export var perimeter: CollisionPolygon2D
+@export var walls: ArenaWalls
 ## 场内静态障碍物的父节点。可在编辑器中移动方块，越界或进入底部出发区的方块在开局时停用。
 @export var obstacles: Node2D
 ## 是否启用上面那些静态方块。改用超市地图与货架后默认关闭。
@@ -101,8 +101,8 @@ func _ready() -> void:
 		set_physics_process(false)
 		set_process(false)
 		return
-	perimeter.polygon = PackedVector2Array([floor_rect.position, Vector2(floor_rect.end.x, floor_rect.position.y),
-		floor_rect.end, Vector2(floor_rect.position.x, floor_rect.end.y)])
+	if walls:
+		walls.fit_rect(floor_rect)
 	if random_seed == 0:
 		rng.randomize()
 	else:
