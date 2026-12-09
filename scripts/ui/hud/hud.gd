@@ -22,6 +22,8 @@ const COLOR_URGENT := Color(0.95, 0.30, 0.25)
 @export var settings_button: BaseButton
 @export var chain_label: Label
 @export var edge_glow: TextureRect
+## 是否允许通过 ESC / Start 打开局内暂停设置界面；局末结算阶段关闭。
+@export var pause_enabled := true
 
 var _seconds_left := 60.0
 var _early_closing := false
@@ -37,6 +39,18 @@ func _ready() -> void:
 	set_income(0)
 	set_cart_chain(0)
 	set_early_closing(false)
+
+
+func set_pause_enabled(enabled: bool) -> void:
+	pause_enabled = enabled
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not pause_enabled or not is_visible_in_tree():
+		return
+	if event.is_action_pressed(&"pause_menu") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		_on_settings_pressed()
 
 
 func set_time(seconds: float) -> void:
@@ -184,7 +198,7 @@ func _float_delta(delta_cents: int) -> void:
 
 func _on_settings_pressed() -> void:
 	settings_pressed.emit()
-	if _settings_overlay != null and is_instance_valid(_settings_overlay):
+	if _settings_overlay != null and is_instance_valid(_settings_overlay) and not _settings_overlay.is_queued_for_deletion():
 		return
 	var packed := load(SETTINGS_SCENE) as PackedScene
 	if packed == null:

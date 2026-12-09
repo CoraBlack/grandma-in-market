@@ -393,6 +393,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func finish_round() -> void:
 	phase = Phase.FINISHED
+	if hud and hud.has_method("set_pause_enabled"):
+		hud.set_pause_enabled(false)
 	round_music.stop()
 	remaining = 0
 	set_physics_process(false)

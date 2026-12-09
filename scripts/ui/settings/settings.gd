@@ -56,6 +56,12 @@ func _process(delta: float) -> void:
 			toast.hide()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if overlay_mode and event.is_action_pressed(&"pause_menu") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		_on_back_pressed()
+
+
 ## 刷新选中态、分辨率文字，以及全屏时禁用的分辨率按钮。
 func _refresh() -> void:
 	var fullscreen: bool = bool(_settings.get("fullscreen", false))

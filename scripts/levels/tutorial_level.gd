@@ -642,6 +642,8 @@ func finish_round() -> void:
 	phase = Phase.FINISHED
 	step = Step.DONE
 	remaining = 0.0
+	if hud and hud.has_method("set_pause_enabled"):
+		hud.set_pause_enabled(false)
 	if round_music:
 		round_music.stop()
 	set_physics_process(false)
