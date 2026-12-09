@@ -24,6 +24,7 @@ const STAR_STRIP_WIDTH := 350.0
 @export var new_record_badge: Control
 ## 裁剪星级条的控件，宽度随星数变化。
 @export var stars_clip: Control
+@export var menu_music: AudioStreamPlayer
 
 var _new_record := false
 var _star_count := 0
@@ -34,6 +35,8 @@ func _ready() -> void:
 		replay_button.pressed.connect(_on_replay_pressed)
 	if menu_button:
 		menu_button.pressed.connect(_on_menu_pressed)
+	if menu_music and menu_music.stream and not menu_music.playing:
+		menu_music.play()
 	apply_result()
 
 

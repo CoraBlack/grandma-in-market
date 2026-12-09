@@ -15,6 +15,7 @@ const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @export var menu_button: BaseButton
 @export var score_label: Label
 @export var unscored_label: Label
+@export var menu_music: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -22,6 +23,8 @@ func _ready() -> void:
 		replay_button.pressed.connect(_on_replay_pressed)
 	if menu_button:
 		menu_button.pressed.connect(_on_menu_pressed)
+	if menu_music and menu_music.stream and not menu_music.playing:
+		menu_music.play()
 	apply_result()
 
 

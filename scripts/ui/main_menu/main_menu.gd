@@ -10,6 +10,7 @@ const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
 @export var start_button: BaseButton
 @export var settings_button: BaseButton
 @export var quit_button: BaseButton
+@export var menu_music: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -19,6 +20,8 @@ func _ready() -> void:
 		settings_button.pressed.connect(_on_settings_pressed)
 	if quit_button:
 		quit_button.pressed.connect(_on_quit_pressed)
+	if menu_music and menu_music.stream and not menu_music.playing:
+		menu_music.play()
 
 
 func _on_start_pressed() -> void:

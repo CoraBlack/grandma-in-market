@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/result_success/result_success.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/result_success/result_success_bg.png" id="2_bg"]
@@ -16,6 +16,7 @@
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_hover.png" id="14_secondary_hover"]
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_pressed.png" id="15_secondary_pressed"]
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="16_secondary_disabled"]
+[ext_resource type="AudioStream" uid="uid://c6iwsiae2qlx6" path="res://asserts/audio/bgm/bgm_menu.mp3" id="17_menu_music"]
 
 [sub_resource type="StyleBoxFlat" id="CircleStyle"]
 bg_color = Color(0.101961, 0.211765, 0.454902, 1)
@@ -48,7 +49,7 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="ResultSuccess" type="Control" node_paths=PackedStringArray("replay_button", "menu_button", "score_label", "best_label", "new_record_badge", "stars_clip")]
+[node name="ResultSuccess" type="Control" node_paths=PackedStringArray("replay_button", "menu_button", "score_label", "best_label", "new_record_badge", "stars_clip", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -66,6 +67,7 @@ score_label = NodePath("Receipt/Content/VBox/Score")
 best_label = NodePath("Receipt/Content/VBox/Best")
 new_record_badge = NodePath("NewRecord")
 stars_clip = NodePath("StarsClip")
+menu_music = NodePath("MenuMusic")
 
 [node name="Background" type="TextureRect" parent="."]
 texture_filter = 1
@@ -366,3 +368,8 @@ theme_override_font_sizes/font_size = 40
 text = "返回主菜单"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="MenuMusic" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("17_menu_music")
+autoplay = true
+bus = &"BGM"

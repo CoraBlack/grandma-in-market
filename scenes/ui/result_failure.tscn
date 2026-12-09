@@ -17,6 +17,7 @@
 [ext_resource type="Texture2D" uid="uid://brryjtajj5ax7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_hover.png" id="15_secondary_hover"]
 [ext_resource type="Texture2D" uid="uid://doen3251fmqt7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_pressed.png" id="16_secondary_pressed"]
 [ext_resource type="Texture2D" uid="uid://bdvc5jkirpw1n" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="17_secondary_disabled"]
+[ext_resource type="AudioStream" uid="uid://c6iwsiae2qlx6" path="res://asserts/audio/bgm/bgm_menu.mp3" id="18_menu_music"]
 
 [sub_resource type="StyleBoxFlat" id="IconStyle"]
 bg_color = Color(0.141176, 0.278431, 0.627451, 1)
@@ -42,7 +43,7 @@ corner_radius_top_right = 285
 corner_radius_bottom_right = 285
 corner_radius_bottom_left = 285
 
-[node name="ResultFailure" type="Control" unique_id=763075583 node_paths=PackedStringArray("replay_button", "menu_button", "score_label", "unscored_label")]
+[node name="ResultFailure" type="Control" unique_id=763075583 node_paths=PackedStringArray("replay_button", "menu_button", "score_label", "unscored_label", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -54,6 +55,7 @@ replay_button = NodePath("Buttons/ReplayButton")
 menu_button = NodePath("Buttons/MenuButton")
 score_label = NodePath("Receipt/Content/VBox/Score")
 unscored_label = NodePath("Receipt/Content/VBox/Unscored")
+menu_music = NodePath("MenuMusic")
 
 [node name="Background" type="TextureRect" parent="." unique_id=1356773992]
 texture_filter = 1
@@ -339,3 +341,8 @@ theme_override_font_sizes/font_size = 45
 text = "返回主菜单"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="MenuMusic" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("18_menu_music")
+autoplay = true
+bus = &"BGM"

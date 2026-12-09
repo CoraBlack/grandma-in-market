@@ -42,6 +42,13 @@ func run() -> void:
 	var consts: Dictionary = scene.get_script().get_script_constant_map()
 	check(consts.get("LOADING_SCENE") == "res://scenes/ui/loading.tscn",
 		"Replay enters the loading screen before the next round")
+	var music: AudioStreamPlayer = scene.get("menu_music")
+	var track := music.stream as AudioStreamMP3 if music else null
+	check(music != null and track != null
+		and track.resource_path == "res://asserts/audio/bgm/bgm_menu.mp3" and track.loop,
+		"Result failure uses the looping bgm_menu track")
+	check(music != null and music.bus == &"BGM" and music.autoplay and music.playing,
+		"Result failure BGM plays automatically on the BGM bus")
 	scene.free()
 	if failures == 0:
 		print("result_failure: title, zero score, unscored cart and buttons passed")

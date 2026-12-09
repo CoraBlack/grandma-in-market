@@ -46,6 +46,13 @@ func run() -> void:
 		"Version sits in the menu column")
 	check(menu.get_node_or_null("Shadows") != null, "Shadows ship with the menu")
 	check(menu.get_node_or_null("Grandma") != null, "Grandma ships with the menu")
+	var music: AudioStreamPlayer = menu.get("menu_music")
+	var track := music.stream as AudioStreamMP3 if music else null
+	check(music != null and track != null
+		and track.resource_path == "res://asserts/audio/bgm/bgm_menu.mp3" and track.loop,
+		"Main menu uses the looping bgm_menu track")
+	check(music != null and music.bus == &"BGM" and music.autoplay and music.playing,
+		"Main menu BGM plays automatically on the BGM bus")
 	var consts: Dictionary = menu.get_script().get_script_constant_map()
 	check(consts.get("LOADING_SCENE") == "res://scenes/ui/loading.tscn",
 		"Start enters the loading screen before the game")

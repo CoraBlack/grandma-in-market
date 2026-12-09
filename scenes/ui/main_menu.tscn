@@ -13,8 +13,9 @@
 [ext_resource type="Texture2D" uid="uid://doen3251fmqt7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_pressed.png" id="11_secondary_pressed"]
 [ext_resource type="Texture2D" uid="uid://bdvc5jkirpw1n" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="12_secondary_disabled"]
 [ext_resource type="Texture2D" uid="uid://b4vp0bor2jbiw" path="res://asserts/texture/ui/main_menu/menu_shadows.png" id="13_shadows"]
+[ext_resource type="AudioStream" uid="uid://c6iwsiae2qlx6" path="res://asserts/audio/bgm/bgm_menu.mp3" id="14_menu_music"]
 
-[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "settings_button", "quit_button")]
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "settings_button", "quit_button", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -25,6 +26,7 @@ script = ExtResource("1_script")
 start_button = NodePath("Content/BoxContainer/MenuColumn/StartButton")
 settings_button = NodePath("Content/BoxContainer/MenuColumn/SettingsButton")
 quit_button = NodePath("Content/BoxContainer/MenuColumn/QuitButton")
+menu_music = NodePath("MenuMusic")
 
 [node name="Background" type="TextureRect" parent="." unique_id=1789766953]
 texture_filter = 1
@@ -215,3 +217,8 @@ text = "v2.0 · 60 秒一局 · 8 位老奶"
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+
+[node name="MenuMusic" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("14_menu_music")
+autoplay = true
+bus = &"BGM"
