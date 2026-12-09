@@ -13,7 +13,7 @@
 [ext_resource type="Texture2D" uid="uid://doen3251fmqt7" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_pressed.png" id="10_secondary_pressed"]
 [ext_resource type="Texture2D" uid="uid://bdvc5jkirpw1n" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="11_secondary_disabled"]
 
-[node name="Settings" type="Control" unique_id=962561147 node_paths=PackedStringArray("window_button", "fullscreen_button", "resolution_button", "audio_button", "help_button", "reset_button", "back_button", "toast")]
+[node name="Settings" type="Control" unique_id=962561147 node_paths=PackedStringArray("window_button", "fullscreen_button", "resolution_button", "audio_button", "help_button", "reset_button", "menu_button", "back_button", "toast")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -27,6 +27,7 @@ resolution_button = NodePath("Panel/Content/VBox/Rows/ResolutionButton")
 audio_button = NodePath("Panel/Content/VBox/Rows/AudioButton")
 help_button = NodePath("Panel/Content/VBox/Rows/HelpButton")
 reset_button = NodePath("Panel/Content/VBox/Bottom/ResetButton")
+menu_button = NodePath("Panel/Content/VBox/Bottom/MenuButton")
 back_button = NodePath("Panel/Content/VBox/Bottom/BackButton")
 toast = NodePath("Panel/Content/VBox/Toast")
 
@@ -294,6 +295,36 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Spacer2" type="Control" parent="Panel/Content/VBox/Bottom" unique_id=948652379]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="MenuButton" type="TextureButton" parent="Panel/Content/VBox/Bottom" unique_id=1842764601]
+visible = false
+custom_minimum_size = Vector2(360, 72)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("8_secondary_normal")
+texture_pressed = ExtResource("10_secondary_pressed")
+texture_hover = ExtResource("9_secondary_hover")
+texture_disabled = ExtResource("11_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Panel/Content/VBox/Bottom/MenuButton" unique_id=1842764602]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 40
+text = "返回主菜单"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Spacer3" type="Control" parent="Panel/Content/VBox/Bottom" unique_id=1842764603]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2

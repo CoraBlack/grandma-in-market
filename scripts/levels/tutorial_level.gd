@@ -8,6 +8,7 @@ const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const Catalog := preload("res://scripts/items/item_catalog.gd")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
+const RecordStore := preload("res://scripts/data/records.gd")
 const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
 
 enum Phase { TUTORIAL, SHOPPING, FINISHED }
@@ -642,6 +643,7 @@ func finish_round() -> void:
 	phase = Phase.FINISHED
 	step = Step.DONE
 	remaining = 0.0
+	RecordStore.mark_tutorial_completed()
 	if hud and hud.has_method("set_pause_enabled"):
 		hud.set_pause_enabled(false)
 	if round_music:

@@ -1,39 +1,116 @@
 extends Control
 ## 主菜单（开始界面）：窗口缩放交给项目拉伸设置（viewport + keep）等比缩放留边，画面不变形。
 
-## 开始抢购后先进加载界面，由它预加载并进入对局；换正式对局场景时只改 loading.gd 的 NEXT_SCENE。
 const LOADING_SCENE := "res://scenes/ui/loading.tscn"
-## 设置界面（键位/声音）。做好后放到这个路径，按钮会自动跳转。
 const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
+const TUTORIAL_SCENE := "res://scenes/levels/tutorial_level.tscn"
+const MARKET_SCENE := "res://tests/market_demo/market_demo.tscn"
+const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
+const RecordStore := preload("res://scripts/data/records.gd")
 
-## 三个按钮由场景注入，便于美术/策划在编辑器里调整布局而不改代码。
+const CREDITS_TITLE := "制作成员"
+const CREDITS_BODY := "《老奶抢超市》制作团队\n\n策划：E3、呱呱呱\n程序：Cora、Signal^\n美术：Lux\n音效：E3"
+const GROUP_TITLE := "游戏开发群"
+const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群！\n\nQQ 群：1104658424\n欢迎反馈手感、数值与 Bug 建议！"
+
+## 首次启动（未完成新手教程时）是否自动跳转至教学关。
+@export var auto_redirect_tutorial := true
+
+## 按钮与节点由场景注入，便于美术/策划在编辑器里调整布局而不改代码。
 @export var start_button: BaseButton
+@export var tutorial_button: BaseButton
+@export var multiplayer_button: BaseButton
 @export var settings_button: BaseButton
 @export var quit_button: BaseButton
+@export var credits_button: BaseButton
+@export var group_button: BaseButton
+@export var info_popup: Control
+@export var info_title: Label
+@export var info_body: Label
+@export var info_close_button: BaseButton
 @export var menu_music: AudioStreamPlayer
 
 
 func _ready() -> void:
+	if _should_auto_start_tutorial():
+		_enter_via_loading.call_deferred(TUTORIAL_SCENE)
+		return
 	if start_button:
 		start_button.pressed.connect(_on_start_pressed)
+	if tutorial_button:
+		tutorial_button.pressed.connect(_on_tutorial_pressed)
+	if multiplayer_button:
+		multiplayer_button.disabled = true
 	if settings_button:
 		settings_button.pressed.connect(_on_settings_pressed)
 	if quit_button:
 		quit_button.pressed.connect(_on_quit_pressed)
+	if credits_button:
+		credits_button.pressed.connect(_on_credits_pressed)
+	if group_button:
+		group_button.pressed.connect(_on_group_pressed)
+	if info_close_button:
+		info_close_button.pressed.connect(close_info_popup)
+	if info_popup:
+		info_popup.hide()
 	if menu_music and menu_music.stream and not menu_music.playing:
 		menu_music.play()
 
 
+func _should_auto_start_tutorial() -> bool:
+	if not auto_redirect_tutorial:
+		return false
+	var tree := get_tree()
+	if tree == null or tree.current_scene != self:
+		return false
+	return not RecordStore.is_tutorial_completed()
+
+
+func _enter_via_loading(target_scene: String) -> void:
+	LoadingScreen.open_scene(get_tree(), target_scene)
+
+
 func _on_start_pressed() -> void:
-	get_tree().change_scene_to_file(LOADING_SCENE)
+	_enter_via_loading(MARKET_SCENE)
 
 
-## 设置界面（键位/声音）还没实装：做好 settings.tscn 后这里会自动跳转，暂未实装时只给提示。
+func _on_tutorial_pressed() -> void:
+	_enter_via_loading(TUTORIAL_SCENE)
+
+
 func _on_settings_pressed() -> void:
 	if ResourceLoader.exists(SETTINGS_SCENE):
 		get_tree().change_scene_to_file(SETTINGS_SCENE)
 	else:
 		push_warning("设置界面尚未实装：%s" % SETTINGS_SCENE)
+
+
+func _on_credits_pressed() -> void:
+	show_info_popup(CREDITS_TITLE, CREDITS_BODY)
+
+
+func _on_group_pressed() -> void:
+	show_info_popup(GROUP_TITLE, GROUP_BODY)
+
+
+func show_info_popup(title_text: String, body_text: String) -> void:
+	if info_title:
+		info_title.text = title_text
+	if info_body:
+		info_body.text = body_text
+	if info_popup:
+		info_popup.show()
+
+
+func close_info_popup() -> void:
+	if info_popup:
+		info_popup.hide()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if info_popup and info_popup.visible and (event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_menu")):
+		get_viewport().set_input_as_handled()
+		close_info_popup()
 
 
 func _on_quit_pressed() -> void:

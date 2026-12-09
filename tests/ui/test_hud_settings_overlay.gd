@@ -43,6 +43,8 @@ func run() -> void:
 	check(settings != null and settings.overlay_mode, "Settings runs in overlay mode")
 	check(settings != null and settings.audio_button.disabled and settings.help_button.disabled,
 		"Scene-changing sub-pages are disabled in-game")
+	check(settings != null and settings.menu_button != null and settings.menu_button.visible,
+		"In-game pause overlay shows return-to-menu button")
 	check(settings != null and settings.get_node("Panel/Title").text == "游戏设置", "Shows the settings panel")
 	settings.back_button.pressed.emit()
 	await process_frame

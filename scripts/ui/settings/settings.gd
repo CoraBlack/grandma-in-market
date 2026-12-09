@@ -4,7 +4,9 @@ extends Control
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 const AUDIO_SCENE := "res://scenes/ui/audio_settings.tscn"
 const HELP_SCENE := "res://scenes/ui/controls_help.tscn"
+const TUTORIAL_SCENE := "res://scenes/levels/tutorial_level.tscn"
 const AppSettings := preload("res://scripts/data/app_settings.gd")
+const RecordStore := preload("res://scripts/data/records.gd")
 const DIMMED := Color(0.62, 0.68, 0.8)
 
 @export var window_button: BaseButton
@@ -13,6 +15,7 @@ const DIMMED := Color(0.62, 0.68, 0.8)
 @export var audio_button: BaseButton
 @export var help_button: BaseButton
 @export var reset_button: BaseButton
+@export var menu_button: BaseButton
 @export var back_button: BaseButton
 @export var toast: Label
 ## true 表示对局内以暂停覆盖层打开：返回只关闭设置并恢复游戏，不切场景。
@@ -36,6 +39,15 @@ func _ready() -> void:
 		help_button.pressed.connect(_on_help_pressed)
 	if reset_button:
 		reset_button.pressed.connect(_on_reset_pressed)
+	if menu_button:
+		menu_button.pressed.connect(_on_menu_pressed)
+		menu_button.visible = overlay_mode
+		if overlay_mode:
+			if reset_button:
+				reset_button.custom_minimum_size.x = 360.0
+			menu_button.custom_minimum_size.x = 360.0
+			if back_button:
+				back_button.custom_minimum_size.x = 360.0
 	if back_button:
 		back_button.pressed.connect(_on_back_pressed)
 	if toast:
@@ -113,6 +125,16 @@ func _on_audio_pressed() -> void:
 
 func _on_help_pressed() -> void:
 	_open_or_toast(HELP_SCENE, "操作说明界面制作中…")
+
+
+func _on_menu_pressed() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	if tree.current_scene and tree.current_scene.scene_file_path == TUTORIAL_SCENE:
+		RecordStore.mark_tutorial_completed()
+	tree.paused = false
+	tree.change_scene_to_file(MENU_SCENE)
 
 
 func _on_back_pressed() -> void:

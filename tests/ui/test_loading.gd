@@ -44,6 +44,14 @@ func run() -> void:
 	check(percent.text.ends_with("%"), "Percent label keeps a percent format")
 	ResourceLoader.load_threaded_get(scene.next_scene)
 	scene.free()
+	var LoadingScript := preload("res://scripts/ui/loading/loading.gd")
+	LoadingScript.pending_next_scene = "res://scenes/levels/tutorial_level.tscn"
+	var routed: Control = LOADING.instantiate()
+	root.add_child(routed)
+	check(routed.next_scene == "res://scenes/levels/tutorial_level.tscn",
+		"Loading screen consumes pending_next_scene override")
+	check(LoadingScript.pending_next_scene.is_empty(), "pending_next_scene clears after _ready")
+	routed.free()
 	if failures == 0:
 		print("loading: progress bar, percent, tip and no clickable buttons passed")
 	quit(1 if failures else 0)

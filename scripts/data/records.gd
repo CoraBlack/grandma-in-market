@@ -4,6 +4,8 @@ extends RefCounted
 const SAVE_PATH := "user://grandma_record.cfg"
 const SECTION := "record"
 const KEY := "best_cents"
+const TUTORIAL_SECTION := "tutorial"
+const TUTORIAL_KEY := "completed"
 
 
 static func load_best(path := SAVE_PATH) -> int:
@@ -17,6 +19,22 @@ static func save_best(cents: int, path := SAVE_PATH) -> void:
 	var config := ConfigFile.new()
 	config.load(path)
 	config.set_value(SECTION, KEY, cents)
+	config.save(path)
+
+
+## 读取新手教程是否已完成（首次启动用于判断是否自动进入教学关）。
+static func is_tutorial_completed(path := SAVE_PATH) -> bool:
+	var config := ConfigFile.new()
+	if config.load(path) != OK:
+		return false
+	return bool(config.get_value(TUTORIAL_SECTION, TUTORIAL_KEY, false))
+
+
+## 写入新手教程完成标记；写入失败时静默忽略以免阻塞流程。
+static func mark_tutorial_completed(completed := true, path := SAVE_PATH) -> void:
+	var config := ConfigFile.new()
+	config.load(path)
+	config.set_value(TUTORIAL_SECTION, TUTORIAL_KEY, completed)
 	config.save(path)
 
 

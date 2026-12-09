@@ -46,6 +46,9 @@ func run() -> void:
 		check(Records.load_best(TEST_PATH) == 1000, "The record round-trips through the save file")
 		Records.submit(800, TEST_PATH)
 		check(Records.load_best(TEST_PATH) == 1000, "A lower submission keeps the saved record")
+		check(not Records.is_tutorial_completed(TEST_PATH), "Tutorial starts uncompleted")
+		Records.mark_tutorial_completed(true, TEST_PATH)
+		check(Records.is_tutorial_completed(TEST_PATH), "Tutorial completion persists")
 		clear()
 	if failures == 0:
 		print("records: decision logic and persistence passed")

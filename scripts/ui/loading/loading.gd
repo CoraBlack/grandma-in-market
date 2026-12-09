@@ -2,6 +2,10 @@ extends Control
 ## 加载界面：从主菜单点「开始抢购」后进入，进度条走完后加载并进入对局。本界面没有可点击的按钮。
 
 const NEXT_SCENE := "res://tests/market_demo/market_demo.tscn"
+const LOADING_SCENE_PATH := "res://scenes/ui/loading.tscn"
+
+## 由跳转方（如主菜单）在进入 loading 前写入，进入 _ready 后消费并清空。
+static var pending_next_scene := ""
 
 ## 进度条与百分比文字由场景注入。
 @export var progress_bar: ProgressBar
@@ -16,7 +20,18 @@ var _requested := false
 var _completed := false
 
 
+## 通过加载界面跳转到指定目标场景。
+static func open_scene(tree: SceneTree, target_scene: String = NEXT_SCENE) -> void:
+	if tree == null:
+		return
+	pending_next_scene = target_scene if not target_scene.is_empty() else NEXT_SCENE
+	tree.change_scene_to_file(LOADING_SCENE_PATH)
+
+
 func _ready() -> void:
+	if not pending_next_scene.is_empty():
+		next_scene = pending_next_scene
+		pending_next_scene = ""
 	_requested = ResourceLoader.load_threaded_request(next_scene) == OK
 	if not _requested:
 		_set_progress(1.0)

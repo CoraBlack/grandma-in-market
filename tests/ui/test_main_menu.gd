@@ -21,6 +21,8 @@ func run() -> void:
 		"Keep the window stretch aspect so resizing never distorts the picture")
 	check(ProjectSettings.get_setting("display/window/stretch/mode") == "viewport",
 		"Keep the 1920x1080 viewport stretch mode")
+	check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/ui/main_menu.tscn",
+		"Main scene starts at the main menu")
 	var menu: Control = MENU.instantiate()
 	root.add_child(menu)
 	check(is_equal_approx(menu.anchor_right, 1.0) and is_equal_approx(menu.anchor_bottom, 1.0),
@@ -34,7 +36,8 @@ func run() -> void:
 	check(column != null, "MenuColumn is a VBoxContainer inside the BoxContainer")
 	var buttons := {
 		"StartButton": Vector2(620, 90),
-		"SettingsButton": Vector2(620, 90),
+		"TutorialButton": Vector2(620, 90),
+		"MultiplayerButton": Vector2(620, 90),
 		"QuitButton": Vector2(620, 90),
 	}
 	for button_name in buttons:
@@ -42,6 +45,25 @@ func run() -> void:
 		check(button != null and button.custom_minimum_size == buttons[button_name],
 			"%s uses the container size instead of fixed offsets" % button_name)
 		check(button is TextureButton, "%s is a TextureButton like the button kit" % button_name)
+	var mp_btn: BaseButton = column.get_node_or_null("MultiplayerButton") if column else null
+	check(mp_btn != null and mp_btn.disabled, "MultiplayerButton is disabled")
+	var settings_btn: BaseButton = menu.get_node_or_null("TopRight/SettingsButton")
+	check(settings_btn != null and settings_btn is TextureButton, "Settings icon button sits in top-right")
+	var credits_btn: BaseButton = menu.get_node_or_null("BottomRight/CreditsButton")
+	var group_btn: BaseButton = menu.get_node_or_null("BottomRight/GroupButton")
+	check(credits_btn != null and group_btn != null, "Credits and group buttons sit in bottom-right")
+	var popup: Control = menu.get_node_or_null("InfoPopup")
+	check(popup != null and not popup.visible, "InfoPopup is hidden initially")
+	if credits_btn and popup:
+		credits_btn.pressed.emit()
+		check(popup.visible and menu.info_title.text == "制作成员", "Credits button opens credits popup")
+		menu.info_close_button.pressed.emit()
+		check(not popup.visible, "Close button hides popup")
+	if group_btn and popup:
+		group_btn.pressed.emit()
+		check(popup.visible and menu.info_title.text == "游戏开发群", "Group button opens group popup")
+		menu.close_info_popup()
+		check(not popup.visible, "close_info_popup hides popup")
 	check(menu.get_node_or_null("Content/BoxContainer/MenuColumn/Version") != null,
 		"Version sits in the menu column")
 	check(menu.get_node_or_null("Shadows") != null, "Shadows ship with the menu")

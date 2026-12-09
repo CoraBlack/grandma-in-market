@@ -14,8 +14,14 @@
 [ext_resource type="Texture2D" uid="uid://bdvc5jkirpw1n" path="res://asserts/texture/ui/common/buttons/ui_btn_secondary_disabled.png" id="12_secondary_disabled"]
 [ext_resource type="Texture2D" uid="uid://b4vp0bor2jbiw" path="res://asserts/texture/ui/main_menu/menu_shadows.png" id="13_shadows"]
 [ext_resource type="AudioStream" uid="uid://c6iwsiae2qlx6" path="res://asserts/audio/bgm/bgm_menu.mp3" id="14_menu_music"]
+[ext_resource type="Texture2D" uid="uid://bvuyjgyygiyfk" path="res://asserts/texture/ui/common/buttons/ui_btn_icon_normal.png" id="15_icon_normal"]
+[ext_resource type="Texture2D" uid="uid://b24tvdkorv6o4" path="res://asserts/texture/ui/common/buttons/ui_btn_icon_hover.png" id="16_icon_hover"]
+[ext_resource type="Texture2D" uid="uid://yai1kbpwohlh" path="res://asserts/texture/ui/common/buttons/ui_btn_icon_pressed.png" id="17_icon_pressed"]
+[ext_resource type="Texture2D" uid="uid://edq4yfp156ij" path="res://asserts/texture/ui/common/buttons/ui_btn_icon_disabled.png" id="18_icon_disabled"]
+[ext_resource type="Texture2D" uid="uid://cp31modobfsq3" path="res://asserts/texture/ui/common/icons/ui_icon_gear.png" id="19_gear"]
+[ext_resource type="Texture2D" uid="uid://bana8my7qwxyi" path="res://asserts/texture/ui/common/panels/ui_panel_settings.png" id="20_panel"]
 
-[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "settings_button", "quit_button", "menu_music")]
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "multiplayer_button", "settings_button", "quit_button", "credits_button", "group_button", "info_popup", "info_title", "info_body", "info_close_button", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -24,8 +30,16 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_script")
 start_button = NodePath("Content/BoxContainer/MenuColumn/StartButton")
-settings_button = NodePath("Content/BoxContainer/MenuColumn/SettingsButton")
+tutorial_button = NodePath("Content/BoxContainer/MenuColumn/TutorialButton")
+multiplayer_button = NodePath("Content/BoxContainer/MenuColumn/MultiplayerButton")
+settings_button = NodePath("TopRight/SettingsButton")
 quit_button = NodePath("Content/BoxContainer/MenuColumn/QuitButton")
+credits_button = NodePath("BottomRight/CreditsButton")
+group_button = NodePath("BottomRight/GroupButton")
+info_popup = NodePath("InfoPopup")
+info_title = NodePath("InfoPopup/Panel/Title")
+info_body = NodePath("InfoPopup/Panel/Content/VBox/Body")
+info_close_button = NodePath("InfoPopup/Panel/Content/VBox/CloseButton")
 menu_music = NodePath("MenuMusic")
 
 [node name="Background" type="TextureRect" parent="." unique_id=1789766953]
@@ -71,7 +85,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 150
-theme_override_constants/margin_top = 150
+theme_override_constants/margin_top = 130
 theme_override_constants/margin_right = 100
 theme_override_constants/margin_bottom = 40
 
@@ -103,7 +117,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="GapA" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=79487148]
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
 mouse_filter = 2
 
@@ -116,7 +130,7 @@ theme_override_font_sizes/font_size = 50
 text = "手慢无，车慢输！"
 
 [node name="GapB" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=1807590325]
-custom_minimum_size = Vector2(0, 66)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 mouse_filter = 2
 
@@ -145,11 +159,11 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="GapC" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=955999511]
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="SettingsButton" type="TextureButton" parent="Content/BoxContainer/MenuColumn" unique_id=1624576684]
+[node name="TutorialButton" type="TextureButton" parent="Content/BoxContainer/MenuColumn" unique_id=1842764501]
 custom_minimum_size = Vector2(620, 90)
 layout_mode = 2
 focus_mode = 0
@@ -160,7 +174,7 @@ texture_disabled = ExtResource("12_secondary_disabled")
 ignore_texture_size = true
 stretch_mode = 0
 
-[node name="Text" type="Label" parent="Content/BoxContainer/MenuColumn/SettingsButton" unique_id=938481634]
+[node name="Text" type="Label" parent="Content/BoxContainer/MenuColumn/TutorialButton" unique_id=1842764502]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -169,12 +183,42 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
 theme_override_font_sizes/font_size = 45
-text = "游戏设置"
+text = "新手教程"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="GapD" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=32218632]
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="MultiplayerButton" type="TextureButton" parent="Content/BoxContainer/MenuColumn" unique_id=1842764503]
+custom_minimum_size = Vector2(620, 90)
+layout_mode = 2
+focus_mode = 0
+disabled = true
+texture_normal = ExtResource("9_secondary_normal")
+texture_pressed = ExtResource("11_secondary_pressed")
+texture_hover = ExtResource("10_secondary_hover")
+texture_disabled = ExtResource("12_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="Content/BoxContainer/MenuColumn/MultiplayerButton" unique_id=1842764504]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.62, 0.68, 0.76, 1)
+theme_override_font_sizes/font_size = 40
+text = "联机模式（暂未开放）"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GapE" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=1842764505]
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
 mouse_filter = 2
 
@@ -218,7 +262,214 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="MenuMusic" type="AudioStreamPlayer" parent="."]
+[node name="TopRight" type="Control" parent="." unique_id=1842764506]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -124.0
+offset_top = 36.0
+offset_right = -40.0
+offset_bottom = 120.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="SettingsButton" type="TextureButton" parent="TopRight" unique_id=1624576684]
+custom_minimum_size = Vector2(84, 84)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+tooltip_text = "游戏设置"
+focus_mode = 0
+texture_normal = ExtResource("15_icon_normal")
+texture_pressed = ExtResource("17_icon_pressed")
+texture_hover = ExtResource("16_icon_hover")
+texture_disabled = ExtResource("18_icon_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Icon" type="TextureRect" parent="TopRight/SettingsButton" unique_id=1842764507]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -24.0
+offset_top = -24.0
+offset_right = 24.0
+offset_bottom = 24.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("19_gear")
+expand_mode = 1
+
+[node name="BottomRight" type="HBoxContainer" parent="." unique_id=1842764508]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -460.0
+offset_top = -104.0
+offset_right = -44.0
+offset_bottom = -40.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 24
+alignment = 2
+
+[node name="CreditsButton" type="TextureButton" parent="BottomRight" unique_id=1842764509]
+custom_minimum_size = Vector2(196, 64)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("9_secondary_normal")
+texture_pressed = ExtResource("11_secondary_pressed")
+texture_hover = ExtResource("10_secondary_hover")
+texture_disabled = ExtResource("12_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="BottomRight/CreditsButton" unique_id=1842764510]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 28
+text = "制作成员"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GroupButton" type="TextureButton" parent="BottomRight" unique_id=1842764511]
+custom_minimum_size = Vector2(196, 64)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("9_secondary_normal")
+texture_pressed = ExtResource("11_secondary_pressed")
+texture_hover = ExtResource("10_secondary_hover")
+texture_disabled = ExtResource("12_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="BottomRight/GroupButton" unique_id=1842764512]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 28
+text = "开发群"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="InfoPopup" type="Control" parent="." unique_id=1842764513]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="InfoPopup" unique_id=1842764514]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.05, 0.09, 0.72)
+
+[node name="Panel" type="TextureRect" parent="InfoPopup" unique_id=1842764515]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -460.0
+offset_top = -280.0
+offset_right = 460.0
+offset_bottom = 280.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("20_panel")
+expand_mode = 1
+
+[node name="Title" type="Label" parent="InfoPopup/Panel" unique_id=1842764516]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 90.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.0862745, 0.164706, 0.270588, 1)
+theme_override_font_sizes/font_size = 50
+text = "制作成员"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Content" type="MarginContainer" parent="InfoPopup/Panel" unique_id=1842764517]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 72
+theme_override_constants/margin_top = 120
+theme_override_constants/margin_right = 72
+theme_override_constants/margin_bottom = 48
+
+[node name="VBox" type="VBoxContainer" parent="InfoPopup/Panel/Content" unique_id=1842764518]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Body" type="Label" parent="InfoPopup/Panel/Content/VBox" unique_id=1842764519]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_font_sizes/font_size = 30
+text = "占位内容"
+autowrap_mode = 3
+
+[node name="CloseButton" type="TextureButton" parent="InfoPopup/Panel/Content/VBox" unique_id=1842764520]
+custom_minimum_size = Vector2(320, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 0
+texture_normal = ExtResource("5_primary_normal")
+texture_pressed = ExtResource("7_primary_pressed")
+texture_hover = ExtResource("6_primary_hover")
+texture_disabled = ExtResource("8_primary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="InfoPopup/Panel/Content/VBox/CloseButton" unique_id=1842764521]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.0431373, 0.0705882, 0.109804, 1)
+theme_override_font_sizes/font_size = 36
+text = "关闭"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MenuMusic" type="AudioStreamPlayer" parent="." unique_id=1842764522]
 stream = ExtResource("14_menu_music")
 autoplay = true
 bus = &"BGM"
