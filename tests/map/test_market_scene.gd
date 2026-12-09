@@ -4,6 +4,7 @@ extends SceneTree
 ##       --script res://tests/map/test_market_scene.gd
 
 const MAP_SCENE := preload("res://scenes/map/market_map.tscn")
+const Puddles := preload("res://scripts/map/puddles.gd")
 
 var checks := 0
 var failures := 0
@@ -54,9 +55,12 @@ func run() -> void:
 		check(plaza.get_cell_atlas_coords(Vector2i(65, 26)) == Vector2i(6, 0), "鸡蛋区右上角要覆盖到日用区")
 		check(plaza.get_cell_atlas_coords(Vector2i(53, 38)) == Vector2i(6, 0), "鸡蛋区左下角要覆盖到家电区")
 		check(plaza.get_cell_atlas_coords(Vector2i(65, 38)) == Vector2i(6, 0), "鸡蛋区右下角要覆盖到烘焙区")
-	for layer_name in ["Aisles", "Plaza", "Functions", "Door"]:
+	for layer_name in ["Aisles", "Plaza", "Functions", "Door", "Puddles"]:
 		var layer: TileMapLayer = layers.get(layer_name)
 		check(layer != null and layer.get_used_cells().size() > 0, "%s 层要有格子" % layer_name)
+	var puddles: Puddles = layers.get("Puddles") as Puddles
+	check(puddles != null and puddles.is_in_group(Puddles.GROUP_NAME), "Puddles 层挂载积水脚本并加入 puddles 组")
+	check(puddles != null and puddles.contains_point(Vector2(1104, 368)), "生鲜区积水格子包含世界坐标点")
 	check(map.get_node_or_null("Camera2D") != null, "保留预览相机")
 	finish()
 

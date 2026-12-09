@@ -1,7 +1,7 @@
 extends Node2D
 ## 每辆车自带声源。长按声各占独立声道，以便弹射与投掷分别取消。
 
-enum Cue { PICKUP, DROP, DASH, THROW, RAM_HIT, SIDE_PUSH, STUN, DRIVE_CHARGE, THROW_CHARGE, CHECKOUT, MOVE_LOOP }
+enum Cue { PICKUP, DROP, DASH, THROW, RAM_HIT, SIDE_PUSH, STUN, DRIVE_CHARGE, THROW_CHARGE, CHECKOUT, MOVE_LOOP, SPLASH }
 const CHARGE := preload("res://asserts/audio/sfx/sfx_charge.ogg")
 const STREAMS := {
 	Cue.PICKUP: preload("res://asserts/audio/sfx/sfx_pickup.ogg"),
@@ -15,6 +15,7 @@ const STREAMS := {
 	Cue.THROW_CHARGE: CHARGE,
 	Cue.CHECKOUT: preload("res://asserts/audio/sfx/sfx_checkout.ogg"),
 	Cue.MOVE_LOOP: preload("res://asserts/audio/sfx/sfx_cart_move_loop.ogg"),
+	Cue.SPLASH: preload("res://asserts/audio/sfx/sfx_splash.ogg"),
 }
 ## 车速超过此值才播放滚动声，达到巡航速度参考值时音量最大。
 const MOVE_MIN_SPEED := 30.0

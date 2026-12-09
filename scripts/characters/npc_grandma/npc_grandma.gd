@@ -615,7 +615,7 @@ func steer(point: Vector2, travel_speed: float, arrival_radius: float, delta: fl
 		fine_speed = minf(fine_speed, sqrt(2.0 * acceleration * WAYPOINT_RADIUS))
 	# 按当前车重提前刹车，进入微调区时已经降到接近速度。
 	var safe_speed := sqrt(fine_speed * fine_speed + 2.0 * acceleration * braking_distance)
-	var speed_limit := minf(cruise_speed, speed_at_current_load(travel_speed))
+	var speed_limit := minf(effective_cruise_speed(), speed_at_current_load(travel_speed) * puddle_speed_factor())
 	var heading := offset.normalized()
 	var urgent_deadline := not is_inf(round_time_left) and _deadline_slack(braking_distance / maxf(speed_limit, 35.0)) < maxf(6.0, preference.deadline_margin() + 4.0)
 	var in_transit_patrol := (action == Action.PATROL and target_zone_index >= 0 and target_zone_index < market_zones.size()

@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://c7l2eopx2jmsg" path="res://asserts/texture/market_tileset/fixtures.png" id="2_fixtures"]
 [ext_resource type="Texture2D" uid="uid://pvrgko3hyhbi" path="res://asserts/texture/props/prop_promo_edg_title.png" id="3_trg5m"]
 [ext_resource type="Texture2D" uid="uid://jtyntjx50rbu" path="res://asserts/texture/props/prop_promo_gesture.png" id="4_khxd5"]
+[ext_resource type="Script" path="res://scripts/map/puddles.gd" id="5_puddles"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_fx40c"]
 size = Vector2(64, 58)
@@ -44,6 +45,7 @@ tile_set = ExtResource("1_tiles")
 [node name="Puddles" type="TileMapLayer" parent="." unique_id=1101625104]
 tile_map_data = PackedByteArray("AAASABAAAgABAAEAAAATAA8AAgACAAAAAAATABAAAgAEAAAAAAAUAA8AAgAGAAAAAAAUABAAAgAHAAAAAAAVAA8AAgABAAAAAAAVABAAAgADAAAAAAAiAAsAAgACAAAAAAAiAAwAAgAEAAAAAAAjAAsAAgAGAAAAAAAjAAwAAgAHAAAAAAAjABMAAgACAAAAAAAjABQAAgAEAAAAAAAkAAsAAgABAAAAAAAkAAwAAgADAAAAAAAkABMAAgAGAAAAAAAkABQAAgAHAAAAAAAlAAsAAgABAAEAAAAlABMAAgAGAAAAAAAlABQAAgAHAAAAAAAmABMAAgABAAAAAAAmABQAAgADAAAAAAAnABQAAgABAAEAAAA=")
 tile_set = ExtResource("1_tiles")
+script = ExtResource("5_puddles")
 
 [node name="Fixtures" type="Node2D" parent="." unique_id=1721068505]
 

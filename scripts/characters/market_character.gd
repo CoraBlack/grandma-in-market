@@ -7,6 +7,7 @@ signal recovery_ended
 signal launched(direction: Vector2, strength: float)
 signal hit_stunned(data: ItemData)
 signal ram_stunned(rammer: MarketCharacter)
+signal puddle_slipped
 
 const Sound := preload("res://scripts/characters/character_audio.gd")
 const Interaction := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
@@ -14,6 +15,7 @@ const Train := preload("res://scripts/characters/cart_train/cart_train.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const RamRules := preload("res://scripts/characters/cart_ram_rules.gd")
+const Puddles := preload("res://scripts/map/puddles.gd")
 const CRUISE_RESPONSE_SECONDS := 0.12
 const HEADING_TURN_SPEED := 18.0
 const STUNNED_HEAD_FRAMES: Array[Texture2D] = [
@@ -79,8 +81,25 @@ const STUNNED_HEAD_FRAMES: Array[Texture2D] = [
 ## 眩晕期间头部四帧动画的播放帧率。
 @export_range(1.0, 30.0, 0.5, "or_greater", "suffix:fps") var stun_anim_fps := 8.0
 
+@export_group("生鲜区积水")
+## 触发积水踩水加速所需的已占背包格数阈值（< 此值进水按低载判定滑倒）。
+@export_range(1, 32, 1) var puddle_high_load_slots := 5
+## 高载踩水时的移速与推力倍率。
+@export_range(1.0, 3.0, 0.05) var puddle_speed_multiplier := 1.35
+## 低载进水时每次经过的滑倒概率（0..1）。
+@export_range(0.0, 1.0, 0.05) var puddle_slip_chance := 0.2
+## 低载进水滑倒的眩晕秒数。
+@export_range(0.0, 5.0, 0.1, "or_greater", "suffix:s") var puddle_slip_stun_seconds := 1.0
+## 低载进水滑倒掉落的背包商品件数。
+@export_range(0, 8, 1) var puddle_slip_drop_count := 1
+## 滑倒后的免滑倒冷却秒数。
+@export_range(0.0, 15.0, 0.5, "or_greater", "suffix:s") var puddle_slip_cooldown := 5.0
+
 var stun_left := 0.0
 var recovery_left := 0.0
+var in_puddle := false
+var puddle_slip_cooldown_left := 0.0
+var puddle_rng := RandomNumberGenerator.new()
 var travel_heading := Vector2.LEFT
 ## 收银台结算累计（局内可多次收银，金额单位：分）。
 var settled_base_cents := 0
@@ -97,9 +116,12 @@ var _goods_query := PhysicsShapeQueryParameters2D.new()
 var _normal_head_texture: Texture2D
 var _stun_anim_elapsed := 0.0
 var _stun_frame_index := -1
+var _puddle_roll_done := false
+var _splash_sfx_cooldown := 0.0
 
 
 func _ready() -> void:
+	puddle_rng.randomize()
 	_goods_query.collision_mask = 2 # 地面商品层
 	_goods_query.shape = body_shape.shape
 	if head_sprite:
@@ -173,11 +195,19 @@ func total_train_weight() -> float:
 	return cart.cart_weight()
 
 
+func is_puddle_high_load() -> bool:
+	return cart != null and cart.used_slots() >= puddle_high_load_slots
+
+
+func puddle_speed_factor() -> float:
+	return puddle_speed_multiplier if (in_puddle and is_puddle_high_load()) else 1.0
+
+
 func effective_cruise_speed() -> float:
 	var base := maxf(cart.empty_cart_weight, 0.1)
 	var extra_ratio := maxf(0.0, total_train_weight() - base) / base
 	var ratio := maxf(min_load_speed_ratio, 1.0 / (1.0 + load_slowdown_factor * extra_ratio))
-	return cruise_speed * ratio
+	return cruise_speed * ratio * puddle_speed_factor()
 
 
 func speed_at_current_load(empty_cart_speed: float) -> float:
@@ -271,8 +301,9 @@ func drive(input: Vector2, delta: float, target_speed := INF) -> void:
 	travel_heading = Vector2.from_angle(
 		rotate_toward(travel_heading.angle(), desired_angle, HEADING_TURN_SPEED * delta)
 	)
+	var boost := puddle_speed_factor()
 	var compensation := maxf(0.0, mass - cart.empty_cart_weight) * deceleration
-	var force := input.limit_length(1.0) * (drive_force + compensation)
+	var force := input.limit_length(1.0) * (drive_force * boost + compensation)
 	var speed := linear_velocity.length()
 	var speed_gain := (linear_velocity + force * (delta / mass)).length() - speed
 	# 巡航时只补偿滑行阻力；反向制动仍可用满推力。
@@ -452,6 +483,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		cart.sfx.set_motion(linear_velocity.length())
 	if freeze:
+		in_puddle = false
+		_puddle_roll_done = false
 		return
 	if stun_left > 0.0:
 		stun_left = maxf(0.0, stun_left - delta)
@@ -466,3 +499,45 @@ func _physics_process(delta: float) -> void:
 		recovery_left = maxf(0.0, recovery_left - delta)
 		if recovery_left == 0.0:
 			recovery_ended.emit()
+	_update_puddle(delta)
+
+
+func _is_touching_puddle() -> bool:
+	if not is_inside_tree():
+		return false
+	var radius := cart_radius()
+	for node in get_tree().get_nodes_in_group(Puddles.GROUP_NAME):
+		var puddle := node as Puddles
+		if puddle and puddle.is_visible_in_tree() and puddle.contains_circle(global_position, radius):
+			return true
+	return false
+
+
+func _update_puddle(delta: float) -> void:
+	if _splash_sfx_cooldown > 0.0:
+		_splash_sfx_cooldown = maxf(0.0, _splash_sfx_cooldown - delta)
+	if puddle_slip_cooldown_left > 0.0:
+		puddle_slip_cooldown_left = maxf(0.0, puddle_slip_cooldown_left - delta)
+		if puddle_slip_cooldown_left == 0.0:
+			_puddle_roll_done = false
+	var was_in_puddle := in_puddle
+	in_puddle = _is_touching_puddle()
+	if not in_puddle:
+		_puddle_roll_done = false
+		return
+	if not was_in_puddle and _splash_sfx_cooldown <= 0.0:
+		cart.sfx.play(Sound.Cue.SPLASH)
+		_splash_sfx_cooldown = 0.25
+	if is_puddle_high_load():
+		return
+	if not _puddle_roll_done and puddle_slip_cooldown_left <= 0.0 and vulnerable():
+		_puddle_roll_done = true
+		var slips := puddle_slip_chance >= 1.0 or (puddle_slip_chance > 0.0 and puddle_rng.randf() < puddle_slip_chance)
+		if slips and _start_stun(puddle_slip_stun_seconds):
+			if puddle_slip_drop_count > 0:
+				cart.spill_items(puddle_slip_drop_count)
+			puddle_slip_cooldown_left = puddle_slip_cooldown
+			if _splash_sfx_cooldown <= 0.0:
+				cart.sfx.play(Sound.Cue.SPLASH)
+				_splash_sfx_cooldown = 0.25
+			puddle_slipped.emit()
