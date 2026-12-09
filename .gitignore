@@ -6,8 +6,7 @@
 addons/.godot_ai_update
 
 # pack
-bin/
-output/
+build/
 
 # Agents
 AGENTS.md
