@@ -1,43 +1,49 @@
-# 商品配表
+# 商品配表（同步自飞书表格：items_飞书导入版）
 # 以 # 开头的行是注释，策划可以直接改这个文件，生成器每次开局都会重新读取。
 # category: 家电 / 生鲜 / 日用 / 烘焙
-# price: 促销前单价（元）　discount: 折扣百分比（30 表示省 30%）
+# price: 促销前单价（元）　discount: 折扣百分比（20 表示省 20%）
 # weight: 重量（千克，同时是刚体质量）　slots: 占用的购物车格数
-# texture: 贴图路径（都在 res://asserts/texture/items/ 下），留空时用 Godot 图标并按 category 染色
-#
-# 注意：下面的价格、折扣、重量是占位数值，等策划的正式 items.csv 出来后直接替换本文件。
-category,name,price,discount,weight,slots,texture
-家电,电视机,2999,30,32,2,res://asserts/texture/items/item_appl_tv.png
-家电,洗衣机,2199,35,42,2,res://asserts/texture/items/item_appl_washer.png
-家电,空调,2699,25,45,2,res://asserts/texture/items/item_appl_ac.png
-家电,音响,1299,40,18,2,res://asserts/texture/items/item_appl_speaker.png
-家电,烤箱,899,30,14,2,res://asserts/texture/items/item_appl_oven.png
-家电,电饭锅,399,25,3.5,1,res://asserts/texture/items/item_appl_ricecooker.png
-家电,电熨斗,199,35,1.5,1,res://asserts/texture/items/item_appl_iron.png
-家电,电吹风,129,30,0.6,1,res://asserts/texture/items/item_appl_hairdryer.png
-家电,小风扇,59,40,1.2,1,res://asserts/texture/items/item_appl_fan.png
-生鲜,帝王蟹,299,20,2.5,1,res://asserts/texture/items/item_fresh_crab.png
-生鲜,鳗鱼,88,25,1.2,1,res://asserts/texture/items/item_fresh_eel.png
-生鲜,肉,36,30,1.0,1,res://asserts/texture/items/item_fresh_meat.png
-生鲜,臭咸鱼,18,50,0.8,1,res://asserts/texture/items/item_fresh_saltedfish.png
-生鲜,生菜,6.5,20,0.3,1,res://asserts/texture/items/item_fresh_lettuce.png
-生鲜,辣椒,12,15,0.2,1,res://asserts/texture/items/item_fresh_chili.png
-生鲜,西瓜,28,35,4.0,1,res://asserts/texture/items/item_fresh_watermelon.png
-生鲜,蛋,15,25,0.6,1,res://asserts/texture/items/item_fresh_egg.png
-日用,吸尘器,299,30,8.0,1,res://asserts/texture/items/item_daily_vacuum.png
-日用,拖鞋,25,40,0.4,1,res://asserts/texture/items/item_daily_slipper.png
-日用,马桶刷,19,25,0.3,1,res://asserts/texture/items/item_daily_brush.png
-日用,衣架,9,35,0.2,1,res://asserts/texture/items/item_daily_hanger.png
-日用,捕鼠夹,6,25,0.1,1,res://asserts/texture/items/item_daily_trap.png
-日用,剪刀,15,30,0.2,1,res://asserts/texture/items/item_daily_scissors.png
-日用,肥皂,8,20,0.15,1,res://asserts/texture/items/item_daily_soap.png
-日用,抹布,5,30,0.1,1,res://asserts/texture/items/item_daily_rag.png
-烘焙,千层蛋糕,68,25,1.2,1,res://asserts/texture/items/item_bakery_crepe.png
-烘焙,慕斯蛋糕,52,30,0.8,1,res://asserts/texture/items/item_bakery_mousse.png
-烘焙,虎皮面包,18,20,0.5,1,res://asserts/texture/items/item_bakery_tigerbread.png
-烘焙,大列巴,32,25,0.9,1,res://asserts/texture/items/item_bakery_rye.png
-烘焙,法棍,15,20,0.4,1,res://asserts/texture/items/item_bakery_baguette.png
-烘焙,芥末蛋糕,26,45,0.7,1,res://asserts/texture/items/item_bakery_mustard.png
-烘焙,麻薯,22,30,0.3,1,res://asserts/texture/items/item_bakery_mochi.png
-烘焙,吐司,12,25,0.5,1,res://asserts/texture/items/item_bakery_toast.png
-烘焙,三明治,16,30,0.4,1,res://asserts/texture/items/item_bakery_sandwich.png
+# texture: 贴图路径（都在 res://asserts/texture/items/ 下），缺失或留空时用 Godot 图标并按 category 染色
+# 其余列（item_id / canvas_px / stun_mult / base_value / note）供策划与美术参考，程序自动忽略。
+category,name,price,discount,weight,slots,texture,item_id,canvas_px,stun_mult,base_value,note
+家电,电视机,1300,20,12,2,res://asserts/texture/items/item_appl_tv.png,101,32,2,260,家电最高价值重物；投掷眩晕×2
+家电,洗衣机,1200,20,15,2,res://asserts/texture/items/item_appl_washer.png,102,32,2,240,全场最重高价值物；投掷眩晕×2
+家电,空调,1100,20,13.5,2,res://asserts/texture/items/item_appl_ac.png,103,32,2,220,高价值重物；投掷眩晕×2
+家电,音响,760,25,8,2,res://asserts/texture/items/item_appl_speaker.png,104,32,2,190,中高价值重物；投掷眩晕×2
+家电,烤箱,680,25,10,2,res://asserts/texture/items/item_appl_oven.png,105,32,2,170,中高价值重物；投掷眩晕×2
+家电,电饭锅,500,30,5.5,2,res://asserts/texture/items/item_appl_ricecooker.png,106,32,2,150,稳定价值大件；投掷眩晕×2
+家电,电熨斗,200,35,2,1,res://asserts/texture/items/item_appl_iron.png,107,24,1,70,轻小家电1格；单格价值平滑衔接
+家电,电吹风,150,40,1.2,1,res://asserts/texture/items/item_appl_hairdryer.png,108,16,1,60,轻小家电1格；灵活填充
+家电,小风扇,100,50,2.5,1,res://asserts/texture/items/item_appl_fan.png,109,24,1,50,便宜家电1格；人机高概率爆出
+家电,串联电灯,50,40,1,1,res://asserts/texture/items/item_appl_lightchain.png,110,16,1,20,串主题便宜家电1格；人机高概率爆出
+生鲜,帝王蟹,450,40,3,1,res://asserts/texture/items/item_fresh_crab.png,201,24,1,180,生鲜最高价值；稀有高单格收益
+生鲜,鳗鱼,300,40,1.8,1,res://asserts/texture/items/item_fresh_eel.png,202,24,1,120,生鲜高价值
+生鲜,酱味大鸡,150,50,1.6,1,res://asserts/texture/items/item_fresh_chicken.png,203,24,1,75,生鲜中高价值；熟食酱鸡
+生鲜,羊肉串,120,50,1.5,1,res://asserts/texture/items/item_fresh_lambskewer.png,204,16,1,60,串主题生鲜中较高价值
+生鲜,西瓜,110,50,5,1,res://asserts/texture/items/item_fresh_watermelon.png,205,24,1,55,1格高重量压舱石；适合补车重
+生鲜,掌中宝,100,40,1,1,res://asserts/texture/items/item_fresh_cartilage.png,206,16,1,40,串主题普通价值
+生鲜,鸭蛋,60,50,1,1,res://asserts/texture/items/item_fresh_egg.png,207,16,1,30,普通价值；外观需与中央特价EDG蛋区分
+生鲜,生菜,70,40,0.8,1,res://asserts/texture/items/item_fresh_lettuce.png,208,16,1,28,低价值轻物
+生鲜,辣椒,50,40,0.6,1,res://asserts/texture/items/item_fresh_chili.png,209,16,1,20,低价值轻物
+生鲜,臭咸鱼,30,40,1.2,1,res://asserts/texture/items/item_fresh_saltedfish.png,210,16,1,12,低价值；可附加臭味减速（待设计）
+日用,吸尘器,380,25,4,1,res://asserts/texture/items/item_daily_vacuum.png,301,24,1,95,日用最高价值；近门压舱重物
+日用,手串,200,30,0.5,1,res://asserts/texture/items/item_daily_bracelet.png,302,16,1,60,串主题日用较高价值；低重量高价值
+日用,剪刀,70,50,0.7,1,res://asserts/texture/items/item_daily_scissors.png,303,16,1,35,中低价值
+日用,串子修炼手册,60,50,0.5,1,res://asserts/texture/items/item_daily_trollbook.png,304,16,1,30,串主题中低价值
+日用,捕鼠夹,70,40,0.9,1,res://asserts/texture/items/item_daily_trap.png,305,16,1,28,中低价值；可附加短暂定身（待设计）
+日用,马桶刷,55,40,1,1,res://asserts/texture/items/item_daily_brush.png,306,16,1,22,低价值投掷物
+日用,肥皂,45,40,0.6,1,res://asserts/texture/items/item_daily_soap.png,307,16,1,18,轻物；投掷后地面可滑（待设计）
+日用,拖鞋,50,30,0.8,1,res://asserts/texture/items/item_daily_slipper.png,308,16,1,15,低价值轻物
+日用,竹签,30,40,0.5,1,res://asserts/texture/items/item_daily_bambooskewer.png,309,16,1,12,串主题低价值轻物
+日用,衣架,25,40,0.6,1,res://asserts/texture/items/item_daily_hanger.png,310,16,1,10,廉价填充物
+日用,抹布,20,40,0.5,1,res://asserts/texture/items/item_daily_rag.png,311,16,1,8,全场最低价值与最轻物
+烘焙,千层蛋糕,250,40,1.8,1,res://asserts/texture/items/item_bakery_crepe.png,401,24,1,100,烘焙最高价值
+烘焙,慕斯蛋糕,200,40,1.5,1,res://asserts/texture/items/item_bakery_mousse.png,402,24,1,80,烘焙高价值
+烘焙,虎皮面包,110,50,1,1,res://asserts/texture/items/item_bakery_tigerbread.png,403,16,1,55,烘焙中高价值
+烘焙,三明治,90,50,0.8,1,res://asserts/texture/items/item_bakery_sandwich.png,404,16,1,45,烘焙中价值
+烘焙,大列巴,95,40,2.2,1,res://asserts/texture/items/item_bakery_rye.png,405,24,1,38,烘焙偏重物；适合低柜越投砸人
+烘焙,法棍,80,40,1,1,res://asserts/texture/items/item_bakery_baguette.png,406,16,1,32,中低价值
+烘焙,吐司,65,40,1,1,res://asserts/texture/items/item_bakery_toast.png,407,16,1,26,低价值
+烘焙,麻薯,55,40,0.7,1,res://asserts/texture/items/item_bakery_mochi.png,408,16,1,22,低价值轻物
+烘焙,芥末蛋糕,30,40,1.4,1,res://asserts/texture/items/item_bakery_mustard.png,409,16,1,12,低价值；可附加视野模糊/减速（待设计）
+烘焙,炸串面包,25,40,1,1,res://asserts/texture/items/item_bakery_skewerbread.png,410,24,1,10,串主题低价值烘焙物
