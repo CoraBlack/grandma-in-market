@@ -1,6 +1,6 @@
 # 新版超市地图
 
-主菜单通过加载页进入 `scenes/levels/market_demo.tscn`。有玩家的对局和纯 NPC 观战场景 `tests/npc_market/npc_market.tscn` 都使用 `scenes/map/market_map.tscn` 和 `scripts/levels/market_round.gd`。要俯瞰整张地图，可打开纯 NPC 观战场景后按 F6。
+主菜单的单人抢购通过加载页进入 `scenes/levels/market_demo.tscn`。斗蛐蛐模式在 `scenes/levels/npc_market.tscn` 内选角，然后开始观战。两个对局共用 `scenes/map/market_map.tscn` 和 `scripts/levels/market_round.gd` 的基础规则。
 
 ## 场景和布局
 

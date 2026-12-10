@@ -51,7 +51,7 @@
 
 ## 接进对局场景（market_demo 的接法）
 
-`scenes/levels/market_demo.tscn` 和 `tests/npc_market/npc_market.tscn` 共用 `scripts/levels/market_round.gd` 和 `scenes/map/new_market_spawner.tscn`。开局时生成器将货架加入寻路障碍，NPC 会绕开货架。
+`scenes/levels/market_demo.tscn` 和 `scenes/levels/npc_market.tscn` 共用 `scripts/levels/market_round.gd` 的基础规则和 `scenes/map/new_market_spawner.tscn`。开局时生成器将货架加入寻路障碍，NPC 会绕开货架。
 
 正式刷货配置的 `scatter_product_count` 为 0，开场商品都来自货架。用 `ShelfGenerator.goods_count()` 查看实际件数。
 

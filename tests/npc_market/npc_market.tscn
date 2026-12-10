@@ -1,17 +1,17 @@
-[gd_scene format=3 uid="uid://lft2rs56hs7p"]
+[gd_scene format=3 uid="uid://cq4gsmksripdu"]
 
 [ext_resource type="Script" uid="uid://df7f547ag4r5y" path="res://scripts/levels/market_round.gd" id="1_market"]
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
-[ext_resource type="PackedScene" path="res://scenes/map/new_market_spawner.tscn" id="spawner_scene"]
-[ext_resource type="PackedScene" path="res://scenes/map/market_map.tscn" id="7_map"]
+[ext_resource type="PackedScene" uid="uid://bbjkx11tkk1v8" path="res://scenes/map/market_map.tscn" id="7_map"]
 [ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="battle_music"]
-[ext_resource type="Resource" uid="uid://byaldo4wexxe0" path="res://resources/npc_preferences/local.res" id="p1"]
-[ext_resource type="Resource" uid="uid://d2hhptb6ccsqc" path="res://resources/npc_preferences/bargain.res" id="p2"]
-[ext_resource type="Resource" uid="uid://cjbw3n4831otx" path="res://resources/npc_preferences/quiet.res" id="p3"]
-[ext_resource type="Resource" uid="uid://py5rdpf27hm" path="res://resources/npc_preferences/crowd.res" id="p4"]
-[ext_resource type="Resource" uid="uid://boh7blpjwgxm" path="res://resources/npc_preferences/quick.res" id="p5"]
-[ext_resource type="Resource" uid="uid://bdouu321otopg" path="res://resources/npc_preferences/steady.res" id="p6"]
-[ext_resource type="Resource" uid="uid://cknoawfumfr75" path="res://resources/npc_preferences/off_peak.res" id="p7"]
+[ext_resource type="Resource" uid="uid://uttkodsmahdn" path="res://resources/npc_preferences/local.res" id="p1"]
+[ext_resource type="Resource" uid="uid://6v5l8lbs5l7t" path="res://resources/npc_preferences/bargain.res" id="p2"]
+[ext_resource type="Resource" uid="uid://d27gterjaw1g7" path="res://resources/npc_preferences/quiet.res" id="p3"]
+[ext_resource type="Resource" uid="uid://camlxmolk2tqk" path="res://resources/npc_preferences/crowd.res" id="p4"]
+[ext_resource type="Resource" uid="uid://c8jodfxjne4og" path="res://resources/npc_preferences/quick.res" id="p5"]
+[ext_resource type="Resource" uid="uid://fy7fxxj2ui4l" path="res://resources/npc_preferences/steady.res" id="p6"]
+[ext_resource type="Resource" uid="uid://vaeqjdw6705y" path="res://resources/npc_preferences/off_peak.res" id="p7"]
+[ext_resource type="PackedScene" path="res://scenes/map/new_market_spawner.tscn" id="spawner_scene"]
 
 [sub_resource type="StyleBoxFlat" id="ResultsPanel"]
 content_margin_left = 24.0
@@ -44,8 +44,7 @@ texture_repeat = 2
 physics_interpolation_mode = 2
 process_callback = 0
 
-[node name="MarketSpawner" parent="." instance=ExtResource("spawner_scene")]
-navigation_owner = NodePath("..")
+[node name="MarketSpawner" parent="." unique_id=2073137948 instance=ExtResource("spawner_scene")]
 
 [node name="Hud" type="CanvasLayer" parent="." unique_id=1981729570]
 

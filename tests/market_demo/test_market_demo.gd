@@ -1,7 +1,7 @@
 extends "res://tests/gameplay_test.gd"
 
 const DEMO := preload("res://scenes/levels/market_demo.tscn")
-const NPC_DEMO := preload("res://tests/npc_market/npc_market.tscn")
+const NPC_DEMO := preload("res://scenes/levels/npc_market.tscn")
 const PLAYER := preload("res://scenes/characters/player.tscn")
 const Arena := preload("res://scripts/levels/market_round.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")

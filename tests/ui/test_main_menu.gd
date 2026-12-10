@@ -79,9 +79,9 @@ func run() -> void:
 		"Solo is available with its round duration shown")
 	var spectator: BaseButton = menu.mode_options.get_node("SpectatorButton")
 	var multiplayer: BaseButton = menu.mode_options.get_node("MultiplayerButton")
-	check(spectator.disabled and "敬请期待" in spectator.get_node("Text").text
+	check(not spectator.disabled and "观看 AI 自主抢购" in spectator.get_node("Text").text
 		and multiplayer.disabled and "暂未开放" in multiplayer.get_node("Text").text,
-		"Spectator and multiplayer are disabled with their availability shown")
+		"Spectator is available while multiplayer remains disabled")
 	check(multiplayer.get_global_rect().end.y <= menu.info_close_button.get_global_rect().position.y,
 		"All mode buttons fit above Back")
 	for mode_button: BaseButton in menu.mode_options.get_children():

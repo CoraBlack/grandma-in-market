@@ -16,7 +16,6 @@ shelf_count = 5
 shelf_count_min = 7
 shelf_count_max = 10
 row_offsets = PackedVector2Array()
-fixed_shelf_overrides = null
 aisle = 112.0
 density = 0.85
 reserved_rects = Array[Rect2]([Rect2(1088, 352, 96, 64), Rect2(608, 480, 96, 64), Rect2(1120, 608, 128, 64)])
@@ -29,7 +28,6 @@ shelf_count = 5
 shelf_count_min = 10
 shelf_count_max = 15
 row_offsets = PackedVector2Array()
-fixed_shelf_overrides = null
 density = 1.0
 
 [sub_resource type="Resource" id="ZoneAppliance"]
@@ -40,7 +38,6 @@ shelf_count = 5
 shelf_count_min = 4
 shelf_count_max = 7
 row_offsets = PackedVector2Array()
-fixed_shelf_overrides = null
 aisle = 300.0
 density = 0.45
 
@@ -52,7 +49,6 @@ shelf_count = 5
 shelf_count_min = 9
 shelf_count_max = 16
 row_offsets = PackedVector2Array()
-fixed_shelf_overrides = null
 density = 0.7
 
 [resource]

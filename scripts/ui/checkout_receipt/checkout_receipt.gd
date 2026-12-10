@@ -86,6 +86,8 @@ var _active_tween: Tween
 var _ranking_records: Array[Dictionary] = []
 var _local_player_id := -1
 var _showing_rankings := false
+var _ranking_outcome := ""
+var _ranking_return_scene := ""
 
 var _backdrop_target_alpha := 0.86
 var _counter_rest_top := 32.0
@@ -161,6 +163,14 @@ func set_rankings(records: Array[Dictionary], player_id: int) -> void:
 	_local_player_id = player_id
 
 
+func configure_final_rankings(records: Array[Dictionary], highlighted_id: int, outcome: String, return_scene: String) -> void:
+	set_rankings(records, highlighted_id)
+	_showing_rankings = true
+	_ranking_outcome = outcome
+	_ranking_return_scene = return_scene
+	animate_on_ready = false
+
+
 func rebuild_receipt() -> void:
 	if items_box:
 		for child in items_box.get_children():
@@ -168,8 +178,8 @@ func rebuild_receipt() -> void:
 			child.queue_free()
 	_item_rows.clear()
 	if _showing_rankings:
-		receipt_title.text = "老奶超市 · 全场排名"
-		checkout_count_label.text = "最终金额"
+		receipt_title.text = "老奶超市 · 全场排名" if _ranking_outcome.is_empty() else "老奶超市 · 商品价值榜"
+		checkout_count_label.text = "最终金额" if _ranking_outcome.is_empty() else _ranking_outcome
 		for index in _ranking_records.size():
 			var row := _make_rank_row(_ranking_records[index])
 			row.name = "RankRow%d" % (index + 1)
@@ -276,6 +286,8 @@ func _show_continue_button(animate: bool) -> void:
 
 
 func _continue_text() -> String:
+	if not _ranking_return_scene.is_empty():
+		return "返回主菜单"
 	if _showing_rankings:
 		return "查看最终结算"
 	return "查看结算" if _ranking_records.is_empty() else "查看排名"
@@ -354,6 +366,9 @@ func proceed(animate := true) -> void:
 
 
 func _finish_proceed() -> void:
+	if not _ranking_return_scene.is_empty():
+		get_tree().change_scene_to_file(_ranking_return_scene)
+		return
 	if not _showing_rankings and not _ranking_records.is_empty():
 		_showing_rankings = true
 		_proceeded = false

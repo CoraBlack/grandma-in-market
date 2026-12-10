@@ -1,0 +1,203 @@
+[gd_scene format=3 uid="uid://lft2rs56hs7p"]
+
+[ext_resource type="Script" path="res://scripts/levels/npc_market.gd" id="1_market"]
+[ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
+[ext_resource type="PackedScene" path="res://scenes/map/new_market_spawner.tscn" id="spawner_scene"]
+[ext_resource type="PackedScene" path="res://scenes/map/market_map.tscn" id="7_map"]
+[ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="battle_music"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/local.res" id="p1"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/bargain.res" id="p2"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/quiet.res" id="p3"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/crowd.res" id="p4"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/quick.res" id="p5"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/steady.res" id="p6"]
+[ext_resource type="Resource" path="res://resources/npc_preferences/off_peak.res" id="p7"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/panels/ui_panel_settings.png" id="selection_bg"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="spectator_hud"]
+[ext_resource type="Resource" path="res://resources/map/new_market_layout.tres" id="minimap_layout"]
+[ext_resource type="Script" path="res://scripts/ui/market_minimap/market_minimap.gd" id="minimap_script"]
+
+[sub_resource type="StyleBoxFlat" id="ResultsPanel"]
+content_margin_left = 24.0
+content_margin_top = 16.0
+content_margin_right = 24.0
+content_margin_bottom = 16.0
+bg_color = Color(0.1, 0.14, 0.16, 0.97)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="NpcMarket" type="Node2D" unique_id=2050775799 node_paths=PackedStringArray("spawner", "walls", "navigation_sources", "clock_label", "results", "camera", "round_music", "checkout_note", "spectator_title", "spectator_hud", "minimap", "selection_panel", "top_row", "bottom_row", "selection_back")]
+y_sort_enabled = true
+script = ExtResource("1_market")
+profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
+spawner = NodePath("MarketSpawner")
+walls = NodePath("Map/Walls")
+navigation_sources = [NodePath("Map/Fixtures"), NodePath("Map/PromoDisplay")]
+clock_label = NodePath("Hud/Clock")
+results = NodePath("Hud/Results")
+camera = NodePath("Camera")
+round_music = NodePath("RoundMusic")
+checkout_note = NodePath("Hud/CheckoutNote")
+spectator_title = NodePath("Hud/Title")
+spectator_hud = NodePath("Hud/GameHud")
+minimap = NodePath("MinimapLayer/MarketMinimap")
+selection_panel = NodePath("Hud/Selection")
+top_row = NodePath("Hud/Selection/Panel/TopRow")
+bottom_row = NodePath("Hud/Selection/Panel/BottomRow")
+selection_back = NodePath("Hud/Selection/Panel/Back")
+
+[node name="Map" parent="." unique_id=589087700 instance=ExtResource("7_map")]
+texture_repeat = 2
+
+[node name="Camera" type="Camera2D" parent="." unique_id=551675379]
+physics_interpolation_mode = 2
+process_callback = 0
+
+[node name="MarketSpawner" parent="." instance=ExtResource("spawner_scene")]
+navigation_owner = NodePath("..")
+
+[node name="Hud" type="CanvasLayer" parent="." unique_id=1981729570]
+layer = 5
+
+[node name="Title" type="Label" parent="Hud" unique_id=899115838]
+offset_left = 24.0
+offset_top = 14.0
+theme_override_font_sizes/font_size = 24
+text = "超市抢购"
+
+[node name="Clock" type="Label" parent="Hud" unique_id=265798858]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -302.0
+offset_top = 14.0
+offset_right = -24.0
+grow_horizontal = 0
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 2
+
+[node name="Results" type="Label" parent="Hud" unique_id=1232934628]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_right = 150.0
+grow_vertical = 2
+theme_override_constants/line_spacing = 6
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("ResultsPanel")
+horizontal_alignment = 1
+
+[node name="CheckoutNote" type="Label" parent="Hud" unique_id=2044969100]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 58.0
+offset_right = 220.0
+offset_bottom = 86.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.854902, 0.415686, 1)
+theme_override_colors/font_outline_color = Color(0.0509804, 0.105882, 0.164706, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+
+[node name="GameHud" parent="Hud" instance=ExtResource("spectator_hud")]
+visible = false
+
+[node name="RoundMusic" type="AudioStreamPlayer" parent="." unique_id=949634696]
+stream = ExtResource("battle_music")
+bus = &"BGM"
+
+[node name="Selection" type="ColorRect" parent="Hud"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.03, 0.05, 0.09, 0.76)
+
+[node name="Panel" type="TextureRect" parent="Hud/Selection"]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -548.0
+offset_right = 548.0
+offset_top = -365.0
+offset_bottom = 365.0
+texture = ExtResource("selection_bg")
+expand_mode = 1
+
+[node name="Title" type="Label" parent="Hud/Selection/Panel"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 98.0
+theme_override_colors/font_color = Color(0.086, 0.165, 0.271, 1)
+theme_override_font_sizes/font_size = 46
+text = "选择你的老奶"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TopRow" type="HBoxContainer" parent="Hud/Selection/Panel"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 138.0
+offset_bottom = 348.0
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="BottomRow" type="HBoxContainer" parent="Hud/Selection/Panel"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 372.0
+offset_bottom = 582.0
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="Back" type="Button" parent="Hud/Selection/Panel"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -124.0
+offset_right = 124.0
+offset_top = -103.0
+offset_bottom = -46.0
+theme_override_font_sizes/font_size = 28
+text = "返回主菜单"
+
+[node name="MinimapLayer" type="CanvasLayer" parent="."]
+layer = 6
+
+[node name="MarketMinimap" type="Control" parent="MinimapLayer" node_paths=PackedStringArray("map_space", "checkout_counters")]
+visible = false
+texture_filter = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_top = -236.0
+offset_right = 356.0
+offset_bottom = -40.0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("minimap_script")
+layout = ExtResource("minimap_layout")
+map_space = NodePath("../..")
+checkout_counters = [NodePath("../../Map/Fixtures/CounterLeft"), NodePath("../../Map/Fixtures/CounterRight")]
+background_opacity = 0.8
