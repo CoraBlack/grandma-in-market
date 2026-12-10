@@ -63,6 +63,33 @@ func ticks(count: int) -> void:
 		await physics_frame
 
 
+func test_mouse_click_assist() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	scene.player.camera.position_smoothing_enabled = false
+	root.add_child(scene)
+	await ticks(2)
+	var player := scene.player
+	var origin := player.cart.global_position
+	var farther_item := player.cart.spawn_item(scene.samples[1], origin + Vector2(-4, 0))
+	var closer_item := player.cart.spawn_item(scene.samples[1], origin + Vector2(10, 0))
+	var empty_cart := scene.spawn_cart(origin + Vector2(35, 26))
+	var click := origin + Vector2(35, 0)
+	check(not closer_item.contains_point(click) and not empty_cart.contains_point(click),
+		"The cursor misses both the item and cart hit boxes")
+	tap_mouse(click)
+	check(closer_item.is_queued_for_deletion() and not farther_item.is_queued_for_deletion() and not empty_cart.is_attached(),
+		"Click assist picks the item closest to the cursor across both target types")
+	tap_mouse(origin + Vector2(100, 26))
+	check(not empty_cart.is_attached(), "Click assist ignores a reachable cart more than 42 px from the cursor")
+	tap_mouse(origin + Vector2(52, 40))
+	check(empty_cart.is_attached(), "Click assist can attach a reachable cart when the cursor misses its icon")
+	var out_of_range := player.cart.spawn_item(scene.samples[1], origin + Vector2(0, 76))
+	tap_mouse(origin + Vector2(0, 50))
+	check(not out_of_range.is_queued_for_deletion() and not farther_item.is_queued_for_deletion(),
+		"A nearby cursor cannot collect an item outside the player's pickup radius")
+	scene.free()
+
+
 func test_spawn_and_attachment_rules() -> void:
 	var scene: ShopTest = FIXTURE.instantiate()
 	scene.player.camera.position_smoothing_enabled = false
@@ -913,6 +940,7 @@ func test_cart_cutting_and_cart_queue_ui() -> void:
 
 
 func run_tests() -> void:
+	await test_mouse_click_assist()
 	await test_spawn_and_attachment_rules()
 	await test_capacity_expansion_bundled_cargo_and_hud()
 	await test_train_weight_slowdown_player_and_npc()

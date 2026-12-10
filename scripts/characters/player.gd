@@ -3,6 +3,7 @@ extends "res://scripts/characters/market_character.gd"
 signal world_clicked(world_position: Vector2)
 
 const AIM_ACTIONS := [&"aim_left", &"aim_right", &"aim_up", &"aim_down"]
+const CLICK_ASSIST_RADIUS := 42.0
 
 @export_group("蓄力弹射")
 ## 满力时方向指示条的屏幕长度。
@@ -203,17 +204,19 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 
 func _on_world_clicked(world_position: Vector2) -> void:
-	if not cart_train.try_attach_cart_at(world_position):
-		cart.try_pick_up_at(world_position)
+	if cart_train.try_attach_cart_at(world_position) or cart.try_pick_up_at(world_position):
+		return
+	try_interact_nearest(world_position, CLICK_ASSIST_RADIUS)
 
 
-## 手柄 A / X 与范围内最近的商品或空车交互，车链已满时只拾取商品。
-func try_interact_nearest() -> bool:
-	var nearest_cart := cart_train.nearest_attachable_cart()
-	var nearest_item := cart.nearest_pickable_item()
+## 手柄从车头查找最近目标，鼠标点空时从落点查找。
+func try_interact_nearest(search_from := Vector2.INF, search_radius := INF) -> bool:
+	var origin := search_from if search_from.is_finite() else cart.global_position
+	var nearest_cart := cart_train.nearest_attachable_cart(origin, search_radius)
+	var nearest_item := cart.nearest_pickable_item(origin, search_radius)
 	if nearest_cart and nearest_item:
-		var cart_dist := cart.global_position.distance_squared_to(nearest_cart.global_position)
-		var item_dist := cart.global_position.distance_squared_to(nearest_item.global_position)
+		var cart_dist := origin.distance_squared_to(nearest_cart.global_position)
+		var item_dist := origin.distance_squared_to(nearest_item.global_position)
 		if cart_dist <= item_dist:
 			return cart_train.try_attach_cart(nearest_cart)
 		return cart.try_pick_up(nearest_item)

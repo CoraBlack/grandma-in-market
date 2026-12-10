@@ -122,16 +122,18 @@ func try_pick_up_at(world_position: Vector2) -> bool:
 	return false
 
 
-func nearest_pickable_item() -> Item:
+func nearest_pickable_item(search_from := Vector2.INF, search_radius := INF) -> Item:
 	if not items_parent:
 		return null
+	var origin := search_from if search_from.is_finite() else global_position
+	var radius_squared := search_radius * search_radius
 	var nearest: Item
 	var best_distance := INF
 	for item: Item in items_parent.get_children():
-		if not item.can_pick_up(global_position, pickup_radius, get_parent()) or not can_fit(item.data):
+		var distance := origin.distance_squared_to(item.global_position)
+		if distance > radius_squared or distance >= best_distance:
 			continue
-		var distance := global_position.distance_squared_to(item.global_position)
-		if distance < best_distance:
+		if item.can_pick_up(global_position, pickup_radius, get_parent()) and can_fit(item.data):
 			nearest = item
 			best_distance = distance
 	return nearest

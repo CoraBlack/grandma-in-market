@@ -136,17 +136,19 @@ func try_attach_cart_at(world_position: Vector2) -> bool:
 	return false
 
 
-func nearest_attachable_cart() -> MarketCart:
+func nearest_attachable_cart(search_from := Vector2.INF, search_radius := INF) -> MarketCart:
 	if not can_attach_more_carts():
 		return null
 	var origin := _interaction_origin()
+	var search_origin := search_from if search_from.is_finite() else origin
+	var radius_squared := search_radius * search_radius
 	var nearest: MarketCart
 	var best_distance := INF
 	for candidate in _available_ground_carts():
-		if not candidate.can_attach_for(character) or not candidate.can_interact(origin, _interaction_radius()):
+		var distance := search_origin.distance_squared_to(candidate.global_position)
+		if distance > radius_squared or distance >= best_distance:
 			continue
-		var distance := origin.distance_squared_to(candidate.global_position)
-		if distance < best_distance:
+		if candidate.can_attach_for(character) and candidate.can_interact(origin, _interaction_radius()):
 			nearest = candidate
 			best_distance = distance
 	return nearest
