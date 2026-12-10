@@ -260,7 +260,7 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
 theme_override_font_sizes/font_size = 22
-text = "正在打印小票… 点击左键或按空格立即展开"
+text = "正在打印小票… 鼠标左键或按空格 / A 展开"
 horizontal_alignment = 1
 vertical_alignment = 1
 

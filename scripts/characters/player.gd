@@ -13,7 +13,7 @@ const AIM_ACTIONS := [&"aim_left", &"aim_right", &"aim_up", &"aim_down"]
 @export_range(0.01, 1.0, 0.01, "suffix:s") var zoom_seconds := 0.15
 
 @export_group("切车")
-## 长按切车键触发“断开全部副车”（规则二）所需的按住秒数；在此之前松手触发规则一。
+## 按住切车键达到此时长时断开全部副车，提前松手时只断开最后一节副车。
 @export_range(0.05, 2.0, 0.05, "or_greater", "suffix:s") var cut_all_hold_seconds := 0.4
 
 @export_group("场景节点")
@@ -94,7 +94,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif _cutting and _released(event, &"cut_cart", _cut_input):
 		if not event.is_canceled() and not freeze and stun_left <= 0.0 and cart_train:
-			cart_train.cut_selected_cart_trailing()
+			cart_train.cut_last_sub_cart()
 		cancel_cut()
 		get_viewport().set_input_as_handled()
 
@@ -144,12 +144,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			cart.begin_use()
 			if cart.press_started_ms >= 0:
 				_item_input = event
-	elif event.is_action_pressed(&"cart_previous"):
-		if cart_train:
-			cart_train.cycle_selected_cart(-1)
-	elif event.is_action_pressed(&"cart_next"):
-		if cart_train:
-			cart_train.cycle_selected_cart(1)
 	elif event.is_action_pressed(&"cut_cart"):
 		if not _cutting:
 			_cutting = true
@@ -189,6 +183,8 @@ func _notification(what: int) -> void:
 			cancel_charge()
 		cancel_cut()
 		_item_input = null
+	elif what == NOTIFICATION_PAUSED:
+		cancel_cut()
 
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
@@ -211,7 +207,7 @@ func _on_world_clicked(world_position: Vector2) -> void:
 		cart.try_pick_up_at(world_position)
 
 
-## 手柄 A：在拾取范围内最近的商品与散落车厢之间择近交互，车链已满时只拾取商品。
+## 手柄 A / X 与范围内最近的商品或空车交互，车链已满时只拾取商品。
 func try_interact_nearest() -> bool:
 	var nearest_cart := cart_train.nearest_attachable_cart()
 	var nearest_item := cart.nearest_pickable_item()

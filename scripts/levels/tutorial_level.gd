@@ -136,7 +136,6 @@ func _setup_player() -> void:
 	if player.cart_train:
 		player.cart_train.carts_parent = carts
 		player.cart_train.sub_carts_changed.connect(_on_player_carts_changed)
-		player.cart_train.cart_selection_changed.connect(_on_player_cart_selection_changed)
 		player.cart_train.cut_all_triggered.connect(_on_player_cut_all)
 		player.cart_train.cut_trailing_triggered.connect(_on_player_cut_trailing)
 	player.cart.inventory_changed.connect(update_player_status)
@@ -222,30 +221,30 @@ func _refresh_prompt() -> void:
 	var text := ""
 	match step:
 		Step.MOVE:
-			text = "欢迎来到超市！使用 WASD（手柄：左摇杆）移动购物车"
+			text = "欢迎来到超市！用 WASD / 左摇杆移动购物车，按 ESC / Start 暂停"
 		Step.DASH:
 			if _dash_warning:
-				text = "蓄力不足！请长按空格 + 鼠标瞄准（手柄：LT + 右摇杆），蓄力后再松手冲刺"
+				text = "蓄力不足！长按空格 / LT 蓄力，用鼠标 / 右摇杆瞄准，松手冲刺"
 			else:
-				text = "长按空格 + 鼠标瞄准（手柄：LT + 右摇杆），松手向前冲刺！"
+				text = "长按空格 / LT 蓄力，用鼠标 / 右摇杆瞄准，松手冲刺！"
 		Step.PICK_LETTUCE:
 			text = "地上出现了一颗生菜！鼠标左键点击（手柄：A / X）将它拾取"
 		Step.DROP_LETTUCE:
 			if _drop_warning:
 				if player.cart.held_items.is_empty():
-					text = "刚才长按触发了投掷！请重新捡起生菜，再【短按】右键 / RT 丢弃"
+					text = "刚才扔出了生菜！重新捡起它，再短按鼠标右键 / RT 放下"
 				else:
-					text = "请【短按】鼠标右键（手柄：短按 RT）丢弃生菜，不要长按投掷"
+					text = "请短按鼠标右键 / RT 放下生菜"
 			else:
-				text = "现在短按鼠标右键（手柄：短按 RT）把生菜丢弃到地上"
+				text = "短按鼠标右键 / RT，把生菜放到地上"
 		Step.THROW_HIT_NPC:
 			if player.cart.held_items.is_empty():
 				if _throw_missed:
-					text = "没砸中！捡起地上的生菜，长按右键 / RT 蓄力瞄准并松手砸向老奶"
+					text = "没砸中！捡起生菜，长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷"
 				else:
-					text = "重新捡起地上的生菜，长按右键 / RT 蓄力瞄准并松手砸向老奶"
+					text = "重新捡起生菜，长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷"
 			else:
-				text = "长按鼠标右键 / RT 蓄力瞄准前方老奶，松手扔出生菜砸晕她！"
+				text = "长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷。Tab / RB 可切换投掷模式"
 		Step.WAIT_NPC_RECOVER:
 			text = "干得好，成功砸晕老奶！准备用购物车冲撞她…"
 		Step.RAM_NPC:
@@ -256,22 +255,19 @@ func _refresh_prompt() -> void:
 		Step.LINK_BOTH_FOR_CUT_ALL:
 			var count := player.cart_train.sub_carts.size() if player.cart_train else 0
 			if _cut_all_warning:
-				text = "这是短按切车！请重新连满 2 辆车，再【长按】Q / 十字键下断开全部"
+				text = "短按只会断开尾车。请重新挂满两辆空车，再长按 Q / 十字键下断开全部副车"
 			elif count < 2:
-				text = "地上出现了两辆购物车！左键点击（手柄：A / X）连接两辆车（%d/2）" % count
+				text = "鼠标左键点击空车（手柄：A / X），挂上两辆副车（%d/2）" % count
 			else:
-				text = "已连满 2 辆副车！长按 Q（手柄：长按十字键下）断开所有副车"
+				text = "已挂上两辆副车！长按 Q / 十字键下，断开全部副车"
 		Step.LINK_BOTH_FOR_CUT_PART:
 			var count := player.cart_train.sub_carts.size() if player.cart_train else 0
-			var selected := player.cart_train.selected_cart_index if player.cart_train else 0
 			if _cut_part_warning and count < 2:
-				text = "刚才未能保留部分副车！请重新连满 2 辆车（%d/2），选中第 1 节副车后短按尾断" % count
+				text = "重新挂满两辆空车（%d/2），再短按 Q / 十字键下，只断开最后一节尾车" % count
 			elif count < 2:
-				text = "再次连接地上的两辆购物车（%d/2），准备学习局部断车" % count
-			elif selected == 1:
-				text = "已选中第 1 节副车！短按 Q（手柄：短按十字键下）仅断开尾车"
+				text = "鼠标左键点击空车（手柄：A / X），重新挂满两辆副车（%d/2）" % count
 			else:
-				text = "用滚轮 / 十字键左右在右下角选中第 1 节副车，再短按 Q / 十字键下仅断尾车"
+				text = "短按 Q / 十字键下，只断开最后一节尾车"
 		Step.CHECKOUT_ROUND:
 			if player.checkout_count > 0:
 				text = "结账成功！倒计时结束前可继续与竞争老奶抢购并前往收银处"
@@ -504,11 +500,6 @@ func _on_player_carts_changed() -> void:
 	_sync_hud()
 
 
-func _on_player_cart_selection_changed() -> void:
-	if step == Step.LINK_BOTH_FOR_CUT_PART:
-		_refresh_prompt()
-
-
 func _on_player_cut_all() -> void:
 	if step == Step.LINK_BOTH_FOR_CUT_ALL:
 		_enter_step(Step.LINK_BOTH_FOR_CUT_PART)
@@ -518,7 +509,7 @@ func _on_player_cut_all() -> void:
 		_refresh_prompt()
 
 
-func _on_player_cut_trailing(kept_count: int, _cut_from_index: int) -> void:
+func _on_player_cut_trailing(kept_count: int) -> void:
 	if step == Step.LINK_BOTH_FOR_CUT_ALL:
 		_clear_cart_cooldowns()
 		_cut_all_warning = true

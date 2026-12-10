@@ -25,7 +25,6 @@ func _ready() -> void:
 	clip_contents = false
 	if player and player.cart_train:
 		player.cart_train.sub_carts_changed.connect(_sync_icons)
-		player.cart_train.cart_selection_changed.connect(_on_selection_changed)
 	_sync_icons()
 	snap_animations()
 
@@ -55,10 +54,6 @@ func cart_icon_screen_rects() -> Array[Rect2]:
 
 func departing_icon_count() -> int:
 	return _departing.size()
-
-
-func _on_selection_changed() -> void:
-	queue_redraw()
 
 
 func _sync_icons() -> void:
@@ -115,23 +110,23 @@ func _sync_icons() -> void:
 	queue_redraw()
 
 
-func _draw_cart_icon(rect: Rect2, alpha: float, selected: bool, trailing_cut: bool, hold_progress: float, is_sub_cart: bool) -> void:
+func _draw_cart_icon(rect: Rect2, alpha: float, is_main: bool, cut_target: bool, hold_progress: float) -> void:
 	if alpha <= 0.01:
 		return
 	var bg := Color(0.08, 0.11, 0.12, 0.86 * alpha)
 	var border := Color(0.40, 0.48, 0.48, alpha)
 	var border_width := 1.0
-	if selected:
+	if is_main:
 		bg = Color(0.15, 0.32, 0.27, 0.88 * alpha)
 		border = Color(0.7, 1.0, 0.84, alpha)
 		border_width = 2.5
-	elif trailing_cut:
+	elif cut_target:
 		bg = Color(0.28, 0.12, 0.12, 0.84 * alpha)
 		border = Color(0.95, 0.45, 0.35, 0.9 * alpha)
 		border_width = 2.0
 	draw_rect(rect, bg)
 	draw_rect(rect.grow(-border_width * 0.5), border, false, border_width)
-	if is_sub_cart and hold_progress > 0.0:
+	if not is_main and hold_progress > 0.0:
 		var bar_h := 5.0
 		var bar := Rect2(rect.position.x + 2.0, rect.end.y - bar_h - 2.0, (rect.size.x - 4.0) * hold_progress, bar_h)
 		draw_rect(bar, Color(0.95, 0.45, 0.35, 0.85 * alpha))
@@ -145,19 +140,18 @@ func _draw_cart_icon(rect: Rect2, alpha: float, selected: bool, trailing_cut: bo
 
 
 func _draw() -> void:
-	var selected_idx := player.cart_train.selected_cart_index if (player and player.cart_train) else 0
 	var hold := player.cut_hold_progress() if player else 0.0
+	var tail_index := _icons.size() - 1
 	for entry in _departing:
-		_draw_cart_icon(Rect2(size + entry.cur_br_offset, icon_box_size), entry.alpha, false, true, 0.0, false)
+		_draw_cart_icon(Rect2(size + entry.cur_br_offset, icon_box_size), entry.alpha, false, true, 0.0)
 	for entry in _icons:
 		var idx: int = entry.cart_index
 		_draw_cart_icon(
 			Rect2(size + entry.cur_br_offset, icon_box_size),
 			entry.alpha,
-			idx == selected_idx,
-			idx > selected_idx,
-			hold,
-			idx > 0
+			idx == 0,
+			idx > 0 and idx == tail_index,
+			hold
 		)
 
 

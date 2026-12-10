@@ -403,10 +403,10 @@ func _refresh_controls() -> void:
 		return
 	match phase:
 		Phase.ENTERING:
-			hint_label.text = "正在准备打票机… 点击左键或按空格 / A 跳过"
+			hint_label.text = "正在准备打票机… 鼠标左键或按空格 / A 跳过"
 			hint_label.visible = true
 		Phase.PRINTING:
-			hint_label.text = "正在打印小票… 点击左键或按空格 / A 展开"
+			hint_label.text = "正在打印小票… 鼠标左键或按空格 / A 展开"
 			hint_label.visible = true
 		Phase.READY:
 			hint_label.text = "滚轮 / 方向键查看明细 · 点击按钮或按空格 / A 查看结算"

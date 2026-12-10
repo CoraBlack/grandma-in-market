@@ -6,6 +6,7 @@ const TUTORIAL_SCENE := preload("res://scenes/levels/tutorial_level.tscn")
 const TUTORIAL_MAP_SCENE := preload("res://scenes/map/tutorial_map.tscn")
 const TutorialScript := preload("res://scripts/levels/tutorial_level.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
+const Keyboard := preload("res://tests/keyboard_input.gd")
 
 var failures := 0
 
@@ -131,6 +132,7 @@ func _test_tutorial_flow() -> void:
 
 	_teleport(player, level.lettuce_item.global_position)
 	check(player.cart.try_pick_up(level.lettuce_item), "拾取生菜准备投掷")
+	check("Tab / RB" in level.hud.broadcast_label.text, "投掷教学显示正确的模式切换键")
 	var dir_to_npc := player.global_position.direction_to(npc.global_position)
 	player.cart.throw_at(0, dir_to_npc, 0.8)
 	await _step_frames(30)
@@ -159,35 +161,44 @@ func _test_tutorial_flow() -> void:
 		_teleport(player, sub_cart.global_position)
 		check(player.cart_train.try_attach_cart(sub_cart), "连接第一轮教学购物车")
 	check(player.cart_train.sub_carts.size() == 2, "已连满 2 辆副车")
-	player.cart_train.select_cart(0)
-	player.cart_train.cut_selected_cart_trailing()
+	Keyboard.send_key(KEY_Q, true)
 	await _step_frames(2)
-	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_ALL, "短按断车不能通过长按断全部教学")
+	Keyboard.send_key(KEY_Q, false)
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_ALL and player.cart_train.sub_carts.size() == 1,
+		"长按教学时短按 Q 只断尾车，继续留在长按教学")
 
 	for sub_cart in level.tutorial_carts:
-		_teleport(player, sub_cart.global_position)
-		check(player.cart_train.try_attach_cart(sub_cart), "误操作后冷却已清零，可立即重连购物车")
-	player.cart_train.cut_all_sub_carts()
+		if not sub_cart.is_attached():
+			_teleport(player, sub_cart.global_position)
+			check(player.cart_train.try_attach_cart(sub_cart), "误操作后冷却已清零，可立即重连尾车")
+	Keyboard.send_key(KEY_Q, true)
+	await _step_frames(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 2)
+	Keyboard.send_key(KEY_Q, false)
 	await _step_frames(2)
-	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_PART, "长按全断后进入再连车+选择尾断教学")
+	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_PART and player.cart_train.sub_carts.is_empty(),
+		"长按 Q 断全部副车后进入尾断教学")
 
-	# 8. 再连车 + 选择第 1 节副车并短按尾断
+	# 8. 再连车并短按 Q 断尾车（误用长按不能过关）
 	for sub_cart in level.tutorial_carts:
 		_teleport(player, sub_cart.global_position)
 		check(player.cart_train.try_attach_cart(sub_cart), "连接第二轮教学购物车")
-	player.cart_train.select_cart(0)
-	player.cart_train.cut_selected_cart_trailing()
+	check("短按 Q / 十字键下" in level.hud.broadcast_label.text, "尾断教学直接提示短按切车键")
+	Keyboard.send_key(KEY_Q, true)
+	await _step_frames(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 2)
+	Keyboard.send_key(KEY_Q, false)
 	await _step_frames(2)
-	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_PART, "未选中副车就全断不能通过局部尾断教学")
+	check(level.step == TutorialScript.Step.LINK_BOTH_FOR_CUT_PART, "尾断教学时长按 Q 不能过关")
 
 	for sub_cart in level.tutorial_carts:
 		_teleport(player, sub_cart.global_position)
 		check(player.cart_train.try_attach_cart(sub_cart), "重连第二轮教学购物车")
-	player.cart_train.select_cart(1)
-	player.cart_train.cut_selected_cart_trailing()
+	Keyboard.send_key(KEY_Q, true)
 	await _step_frames(2)
-	check(level.step == TutorialScript.Step.CHECKOUT_ROUND, "选中第 1 节副车并短按尾断后进入最后收银阶段")
-	check(player.cart_train.sub_carts.size() == 1, "局部尾断后保留了 1 节副车")
+	Keyboard.send_key(KEY_Q, false)
+	await _step_frames(2)
+	check(level.step == TutorialScript.Step.CHECKOUT_ROUND, "短按 Q 断尾车后进入收银阶段")
+	check(player.cart_train.sub_carts.size() == 1, "短按切车后保留了 1 节副车")
 
 	# 9. 最后阶段：HUD 显示 40s 倒计时/已收银 + 货架生成新货物 + 活动 NPC 陪玩 + 收银
 	check(level.hud.time_box.visible and level.hud.income_box.visible, "最后阶段显示倒计时和已收银 HUD")

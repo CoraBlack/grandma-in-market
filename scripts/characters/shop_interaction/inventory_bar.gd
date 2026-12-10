@@ -53,8 +53,8 @@ func mode_badge_text() -> String:
 	if not player or not player.cart:
 		return ""
 	if player.cart.throw_mode == Interaction.ThrowMode.HEAVIEST:
-		return "重击模式 [Q/LB] · 重量优先"
-	return "经济模式 [Q/LB] · 便宜优先"
+		return "重击模式 [Tab/RB] · 重量优先"
+	return "经济模式 [Tab/RB] · 便宜优先"
 
 
 func mode_badge_rect() -> Rect2:

@@ -173,10 +173,12 @@ func run() -> void:
 	for event in original:
 		InputMap.action_add_event(&"pick_up", event)
 
-	# Verify Q/LB mode switching and tail tie-breaking across multiple identical items.
+	# Verify Tab / RB mode switching and tail tie-breaking across multiple identical items.
 	Keyboard.send_key(KEY_TAB, true)
 	Keyboard.send_key(KEY_TAB, false)
-	check(cart.throw_mode == Interact.ThrowMode.CHEAPEST and cart.selected_index == 1, "Q toggles back to cheapest mode")
+	check(cart.throw_mode == Interact.ThrowMode.CHEAPEST and cart.selected_index == 1, "Tab toggles back to cheapest mode")
+	var inventory_bar := player.get_node("Hud/InventoryBar")
+	check("[Tab/RB]" in inventory_bar.mode_badge_text(), "The HUD shows the active throw mode binding")
 	cart.spill_all()
 	for i in 4:
 		cart.try_pick_up(cart.spawn_item(apple, player.position))
@@ -185,7 +187,7 @@ func run() -> void:
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0)
 	check(cart.held_items.size() == 3 and cart.selected_index == 2, "After dropping tail copy, the new tail copy becomes next")
 
-	# Use D-pad left/right to select cars and D-pad Down short/long press to cut trailers via InputActions.
+	# D-pad Down uses the same short and long press rules as Q.
 	for old_item in arena.items.get_children():
 		old_item.free()
 	player.linear_velocity = Vector2.ZERO
@@ -201,31 +203,27 @@ func run() -> void:
 	tap(JOY_BUTTON_A)
 	tap(JOY_BUTTON_A)
 	await ticks(1)
-	check(player.cart_train.sub_carts.size() == 2 and player.cart_train.selected_cart_index == 0,
-		"Gamepad A attaches two sub-carts while Main cart remains selected by default")
-	tap(JOY_BUTTON_DPAD_RIGHT)
-	check(player.cart_train.selected_cart_index == 1, "D-pad Right selects the 1st sub-cart")
+	var attached := player.cart_train.sub_carts.duplicate()
+	check(attached.size() == 2, "Gamepad A attaches two sub-carts")
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	tap(JOY_BUTTON_DPAD_LEFT)
-	check(player.cart_train.selected_cart_index == 1, "D-pad Left steps back to the 1st sub-cart")
 	tap(JOY_BUTTON_DPAD_DOWN)
-	check(player.cart_train.sub_carts.size() == 1 and player.cart_train.selected_cart_index == 1,
-		"Short D-pad Down press cuts trailing sub-carts behind the selected cart (Rule 1)")
-	var y_down := InputEventJoypadButton.new()
-	y_down.device = PAD
-	y_down.button_index = JOY_BUTTON_DPAD_DOWN
-	y_down.pressed = true
-	Input.parse_input_event(y_down)
+	check(attached.size() == 2 and player.cart_train.sub_carts == [attached[0]] and not attached[1].is_attached(),
+		"Short D-pad Down detaches only the tail cart")
+	var cut_down := InputEventJoypadButton.new()
+	cut_down.device = PAD
+	cut_down.button_index = JOY_BUTTON_DPAD_DOWN
+	cut_down.pressed = true
+	Input.parse_input_event(cut_down)
 	Input.flush_buffered_events()
 	await ticks(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 3)
-	var y_up := InputEventJoypadButton.new()
-	y_up.device = PAD
-	y_up.button_index = JOY_BUTTON_DPAD_DOWN
-	y_up.pressed = false
-	Input.parse_input_event(y_up)
+	var cut_up := InputEventJoypadButton.new()
+	cut_up.device = PAD
+	cut_up.button_index = JOY_BUTTON_DPAD_DOWN
+	cut_up.pressed = false
+	Input.parse_input_event(cut_up)
 	Input.flush_buffered_events()
-	check(player.cart_train.sub_carts.is_empty() and player.cart_train.selected_cart_index == 0,
-		"Long D-pad Down hold detaches all remaining sub-carts (Rule 2) and falls back selection to Main cart")
+	check(player.cart_train.sub_carts.is_empty(), "Long D-pad Down detaches all remaining sub-carts")
 
 	arena.finish_round()
 	tap(JOY_BUTTON_START)

@@ -270,7 +270,6 @@ func test_obstacle_snag_keeps_carts_attached() -> void:
 	check(player.cart_train.sub_carts == [cart_0, cart_1] and cart_1.is_attached() and cart_1.link_line.visible,
 		"Pulling against an obstacle keeps both carts attached")
 
-	player.cart_train.select_cart(1)
 	Keyboard.send_key(KEY_Q, true)
 	await ticks(2)
 	Keyboard.send_key(KEY_Q, false)
@@ -858,15 +857,14 @@ func test_cart_cutting_and_cart_queue_ui() -> void:
 	var bar: InventoryBar = player.get_node("Hud/InventoryBar")
 	var queue: CartQueue = player.get_node("Hud/CartQueue")
 
-	# 1) CartQueue sits underneath InventoryBar and starts with Main cart selected (index 0).
+	# 1) CartQueue sits underneath InventoryBar and starts with the main cart.
 	bar.snap_animations()
 	queue.snap_animations()
 	var bar_rects: Array[Rect2] = bar.cart_panel_screen_rects()
 	var initial_icons: Array[Rect2] = queue.cart_icon_screen_rects()
 	check(initial_icons.size() == 1 and queue.get_global_rect().position.y > bar_rects[0].end.y,
 		"CartQueue starts with 1 Main cart icon positioned below InventoryBar")
-	check(player.cart_train.selected_cart_index == 0 and queue.cart_texture != null,
-		"Main cart is selected by default and uses cart_01_original.png")
+	check(queue.cart_texture != null, "CartQueue uses the cart icon texture")
 
 	# 2) Attach 2 sub-carts -> existing icons shift left while new icons slide in from the right.
 	var c0 := scene.spawn_cart(player.global_position + Vector2(-28, 0))
@@ -888,66 +886,54 @@ func test_cart_cutting_and_cart_queue_ui() -> void:
 	queue.snap_animations()
 	check(queue.cart_icon_screen_rects().size() == 4, "CartQueue displays all 4 carts horizontally")
 
-	# 3) Mouse Wheel directly switches selected cart WITHOUT wrapping at ends or changing item selection.
+	# 3) Scrolling has no effect on the cart chain or the next item.
 	var apple := scene.samples[0]
 	for _i in 2:
 		player.cart.try_pick_up(player.cart.spawn_item(apple, player.global_position))
 	var item_sel_before := player.cart.selected_index
-	var wheel_up := InputEventMouseButton.new()
-	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
-	wheel_up.pressed = true
-	root.push_input(wheel_up, true)
-	check(player.cart.selected_index == item_sel_before and player.cart_train.selected_cart_index == 0,
-		"Wheel Up at Main cart (0) stays clamped at 0 without wrapping to the last cart")
+	for button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = button
+		wheel.pressed = true
+		root.push_input(wheel, true)
+	check(player.cart_train.sub_carts == [c0, c1, c2] and player.cart.selected_index == item_sel_before,
+		"Scrolling leaves the cart chain and item selection alone")
 
-	var wheel_down := InputEventMouseButton.new()
-	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
-	wheel_down.pressed = true
-	for _i in 6:
-		root.push_input(wheel_down, true)
-	check(player.cart_train.selected_cart_index == 3 and player.cart.selected_index == item_sel_before,
-		"Wheel Down advances down the train and clamps at the last sub-cart (3) without wrapping")
-	root.push_input(wheel_up, true)
-	root.push_input(wheel_up, true)
-	check(player.cart_train.selected_cart_index == 1 and player.cart.selected_index == item_sel_before,
-		"Wheel Up steps back smoothly to sub-cart 0 (index 1) without affecting inventory selection")
-
-	# 4) Short press T (Rule 1): keeps selected cart (c0) and detaches trailing c1 & c2; icons slide right out.
+	# 4) Short Q cuts only the tail and its icon slides out.
 	Keyboard.send_key(KEY_Q, true)
 	await ticks(2)
 	Keyboard.send_key(KEY_Q, false)
 	await process_frame
-	check(player.cart_train.sub_carts == [c0] and not c1.is_attached() and not c2.is_attached(),
-		"Short-press T keeps selected c0 and detaches trailing c1 & c2 (Rule 1)")
-	check(player.cart_train.selected_cart_index == 1 and queue.departing_icon_count() == 2,
-		"Selected c0 remains selected and 2 departing cart icons animate rightwards")
+	check(player.cart_train.sub_carts == [c0, c1] and c0.is_attached() and c1.is_attached() and not c2.is_attached(),
+		"Short Q keeps the first two sub-carts and detaches only the tail")
+	check(queue.departing_icon_count() == 1, "Only the tail cart icon animates out")
 	for _t in 40:
 		await physics_frame
 		if queue.departing_icon_count() == 0:
 			break
-	check(queue.departing_icon_count() == 0 and queue.cart_icon_screen_rects().size() == 2,
-		"Departing cart icons exit rightwards cleanly")
+	check(queue.departing_icon_count() == 0 and queue.cart_icon_screen_rects().size() == 3,
+		"The cart queue still shows the main cart and the first two sub-carts")
 
-	# 5) If selected sub-cart gets broken off externally, selection falls back to the last remaining cart.
-	var c3 := scene.spawn_cart(player.global_position + Vector2(-34, 0))
-	await ticks(ceili(c1.reattach_cooldown * Engine.physics_ticks_per_second) + 2)
-	check(player.cart_train.try_attach_cart(c3), "Attach c3 as 2nd sub-cart")
-	player.cart_train.select_cart(2) # Select c3 (last cart)
-	player.cart_train.detach_sub_carts_from(c3)
-	check(player.cart_train.sub_carts == [c0] and player.cart_train.selected_cart_index == 1,
-		"Breaking off selected cart falls back selection to current last cart (c0)")
+	# 5) Pausing cancels a pending cut even when the key is released during pause.
+	Keyboard.send_key(KEY_Q, true)
+	await ticks(2)
+	check(player.cut_hold_progress() > 0.0, "Holding Q shows cut progress")
+	paused = true
+	Keyboard.send_key(KEY_Q, false)
+	paused = false
+	await ticks(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 3)
+	check(player.cart_train.sub_carts == [c0, c1] and player.cut_hold_progress() == 0.0,
+		"A cut started before pausing cannot detach carts after resuming")
 
-	# 6) Long press T (Rule 2): holding for cut_all_hold_seconds detaches all remaining sub-carts and selects Main (0).
-	check(player.cart_train.try_attach_cart(c1), "Re-attach c1 after cooldown")
-	player.cart_train.select_cart(0)
+	# 6) Long Q detaches all remaining sub-carts before release.
 	Keyboard.send_key(KEY_Q, true)
 	await ticks(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 3)
-	check(player.cart_train.sub_carts.is_empty() and player.cart_train.selected_cart_index == 0,
-		"Holding T for cut_all_hold_seconds executes Rule 2 and falls back to Main cart")
+	check(player.cart_train.sub_carts.is_empty() and queue.cart_icon_screen_rects().size() == 1,
+		"Holding Q detaches all sub-carts and leaves the main cart")
 	Keyboard.send_key(KEY_Q, false)
 	await process_frame
 	check(player.cart_train.sub_carts.is_empty(),
-		"Releasing T after Rule 2 does not re-trigger Rule 1")
+		"Releasing Q after a long press leaves only the main cart")
 
 	scene.free()
 
