@@ -20,7 +20,7 @@ const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
 ## 本测试场景中用于存放散落与尾接购物车车厢的节点。
 @export var carts: Node2D
 
-## 用于测试绕货架卡断车厢的静态障碍物。
+## 用于测试购物车链绕过货架拐角的静态障碍物。
 @export var obstacle: StaticBody2D
 
 var next_sample := 0

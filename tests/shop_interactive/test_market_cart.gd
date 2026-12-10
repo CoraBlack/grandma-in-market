@@ -238,7 +238,7 @@ func test_mutual_force_and_turning_dynamics() -> void:
 	scene.free()
 
 
-func test_obstacle_snag_break() -> void:
+func test_obstacle_snag_keeps_carts_attached() -> void:
 	var scene: ShopTest = FIXTURE.instantiate()
 	scene.player.camera.position_smoothing_enabled = false
 	root.add_child(scene)
@@ -258,20 +258,27 @@ func test_obstacle_snag_break() -> void:
 	cart_0._current_max_length = cart_0.link_max_length
 	cart_1._current_max_length = cart_1.link_max_length
 	await ticks(2)
+	check(cart_1._is_corridor_blocked_by_obstacle() and cart_1.constraint_data().get("excess", 0.0) > 0.0,
+		"The corner blocks the second cart's stretched link")
 
 	Keyboard.send_key(KEY_D, true)
 	Keyboard.send_key(KEY_S, true)
-	for _t in 60:
-		await physics_frame
-		if player.cart_train.sub_carts.size() < 2:
-			break
+	await ticks(60)
 	Keyboard.send_key(KEY_D, false)
 	Keyboard.send_key(KEY_S, false)
 
-	check(player.cart_train.sub_carts == [cart_0] and cart_0.is_attached() and not cart_1.is_attached() and not cart_1.link_line.visible,
-		"Snagging the 2nd cart behind the gd_icon obstacle breaks off only the snagged cart and keeps the 1st cart attached")
+	check(player.cart_train.sub_carts == [cart_0, cart_1] and cart_1.is_attached() and cart_1.link_line.visible,
+		"Pulling against an obstacle keeps both carts attached")
 
-	# Verify a broken-off cart becomes an ordinary scattered cart that can be re-attached later.
+	player.cart_train.select_cart(1)
+	Keyboard.send_key(KEY_Q, true)
+	await ticks(2)
+	Keyboard.send_key(KEY_Q, false)
+	await process_frame
+	check(player.cart_train.sub_carts == [cart_0] and not cart_1.is_attached() and not cart_1.link_line.visible,
+		"Pressing Q still cuts the last cart while keeping the first cart attached")
+
+	# Verify a cut cart becomes an ordinary scattered cart that can be re-attached later.
 	player.linear_velocity = Vector2.ZERO
 	cart_0.linear_velocity = Vector2.ZERO
 	cart_1.linear_velocity = Vector2.ZERO
@@ -309,7 +316,7 @@ func test_obstacle_snag_break() -> void:
 	check(player.cart_train.sub_carts.size() == 2,
 		"A wide turn clearing the gd_icon obstacle keeps all trailing carts connected")
 
-	# 2) Tight cornering / dash around the gd_icon obstacle snags and snaps trailing carts.
+	# 2) Dash around a tight corner with both carts attached.
 	player.linear_velocity = Vector2.ZERO
 	cart_0.linear_velocity = Vector2.ZERO
 	cart_1.linear_velocity = Vector2.ZERO
@@ -329,13 +336,10 @@ func test_obstacle_snag_break() -> void:
 	Keyboard.send_key(KEY_A, false)
 	player.launch(Vector2(0.35, 1.0).normalized(), 1.0)
 	Keyboard.send_key(KEY_S, true)
-	for _t in 45:
-		await physics_frame
-		if player.cart_train.sub_carts.size() < 2:
-			break
+	await ticks(45)
 	Keyboard.send_key(KEY_S, false)
-	check(player.cart_train.sub_carts.size() < 2,
-		"Tight cornering around the gd_icon obstacle snags and snaps off trailing carts")
+	check(player.cart_train.sub_carts == [cart_0, cart_1] and cart_0.is_attached() and cart_1.is_attached(),
+		"Dashing around a tight corner keeps both trailing carts attached")
 
 	scene.free()
 
@@ -956,7 +960,7 @@ func run_tests() -> void:
 	await test_front_attach_does_not_jam_player()
 	await test_multi_cart_stop_no_bounce()
 	await test_mutual_force_and_turning_dynamics()
-	await test_obstacle_snag_break()
+	await test_obstacle_snag_keeps_carts_attached()
 	await test_ram_break_and_head_stun()
 	await test_npc_cart_train()
 	if failures == 0:
