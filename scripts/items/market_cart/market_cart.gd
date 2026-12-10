@@ -72,6 +72,10 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 @export_range(0.0, 500.0, 1.0, "or_greater") var spring_damping := 65.0
 ## 单根连接线弹簧允许施加的最大拉力上限，低于玩家推力以防多车厢极端挤压时锁死玩家。
 @export_range(100.0, 20000.0, 50.0, "or_greater") var max_link_force := 4500.0
+## 车链卡在障碍物上时，间距达到绳长上限的此倍率会立即断开。
+@export_range(1.05, 4.0, 0.05, "or_greater") var break_length_ratio := 2.2
+## 车链卡在障碍物上并持续拉扯达到此时长时断开。
+@export_range(0.02, 3.0, 0.01, "or_greater", "suffix:s") var snag_break_seconds := 1.0
 ## 检测两车之间牵引走廊是否刮蹭到货架拐角的判定半径（需小于车体碰撞半径以避免平直墙面误判）。
 @export_range(0.5, 11.0, 0.5, "suffix:px") var link_snag_radius := 6.0
 ## 其他角色冲撞本节车厢时的撞断相对接近速度阈值；达到后从本节车厢处断开。
@@ -109,6 +113,7 @@ var _reeling_in := false
 var _reel_in_elapsed := 0.0
 var _reel_in_exemptions: Array[PhysicsBody2D] = []
 var _last_snagged := false
+var _snag_elapsed := 0.0
 var _pending_impact_break := false
 var _former_owner: MarketCharacter
 var _reattach_cooldown_left := 0.0
@@ -218,6 +223,7 @@ func attach_to(lead_vehicle: RigidBody2D, head_owner: MarketCharacter) -> void:
 	owner_character = head_owner
 	_former_owner = null
 	_reattach_cooldown_left = 0.0
+	_snag_elapsed = 0.0
 	_pending_impact_break = false
 	_obstacle_normals.clear()
 	var center := body_shape.global_position if body_shape else global_position
@@ -249,6 +255,7 @@ func detach() -> void:
 	front_vehicle = null
 	owner_character = null
 	_last_snagged = false
+	_snag_elapsed = 0.0
 	_pending_impact_break = false
 	_current_max_length = link_max_length
 	if link_line:
@@ -301,6 +308,7 @@ func _clear_reel_in_state() -> void:
 
 func _finish_reel_in(current_distance: float) -> void:
 	_clear_reel_in_state()
+	_snag_elapsed = 0.0
 	_current_max_length = maxf(link_max_length, current_distance)
 
 
@@ -426,7 +434,7 @@ func constraint_data() -> Dictionary:
 	}
 
 
-## 按连接直线推进本节车厢与前车之间的双向弹簧阻尼；未挂接或被撞断时返回 false。
+## 按连接直线推进双向弹簧阻尼；未挂接、卡断或撞断时返回 false。
 ## 刚性最大长度的速度冲量约束由玩家链式多轮 PGS 求解器统一收敛施加，避免多节互相扯动。
 func step_link_physics(delta: float) -> bool:
 	if not is_attached():
@@ -472,6 +480,18 @@ func step_link_physics(delta: float) -> bool:
 		if not line_blocked:
 			apply_central_force(force)
 		front_vehicle.apply_central_force(-force)
+
+	if snagged:
+		if distance >= _current_max_length * break_length_ratio:
+			return false
+		if distance > minf(slack, _current_max_length * 0.45) and separating_speed >= -20.0:
+			_snag_elapsed += delta
+			if _snag_elapsed >= snag_break_seconds:
+				return false
+		else:
+			_snag_elapsed = move_toward(_snag_elapsed, 0.0, delta)
+	else:
+		_snag_elapsed = 0.0
 
 	return true
 

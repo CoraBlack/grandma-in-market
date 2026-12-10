@@ -238,7 +238,7 @@ func test_mutual_force_and_turning_dynamics() -> void:
 	scene.free()
 
 
-func test_obstacle_snag_keeps_carts_attached() -> void:
+func test_obstacle_snag_break() -> void:
 	var scene: ShopTest = FIXTURE.instantiate()
 	scene.player.camera.position_smoothing_enabled = false
 	root.add_child(scene)
@@ -251,46 +251,32 @@ func test_obstacle_snag_keeps_carts_attached() -> void:
 	var cart_1 := scene.spawn_cart(player.global_position + Vector2(-52, 0))
 	check(player.cart_train.try_attach_cart(cart_0) and player.cart_train.try_attach_cart(cart_1),
 		"Attach two carts near the test obstacle")
-	# Position player past the top-right of the obstacle, Cart0 clear above, and Cart1 snagged on the left side of the obstacle.
-	player.global_position = obs_pos + Vector2(78, -74)
-	cart_0.global_position = obs_pos + Vector2(28, -84)
-	cart_1.global_position = obs_pos + Vector2(-78, -45)
+	# Straddle the corner with enough tension to time the break, below the immediate break limit.
+	player.global_position = obs_pos + Vector2(-11, -80)
+	cart_0.global_position = obs_pos + Vector2(-47, -80)
+	cart_1.global_position = obs_pos + Vector2(-80, -47)
 	cart_0._current_max_length = cart_0.link_max_length
 	cart_1._current_max_length = cart_1.link_max_length
-	await ticks(2)
-	check(cart_1._is_corridor_blocked_by_obstacle() and cart_1.constraint_data().get("excess", 0.0) > 0.0,
-		"The corner blocks the second cart's stretched link")
-
-	Keyboard.send_key(KEY_D, true)
-	Keyboard.send_key(KEY_S, true)
-	await ticks(60)
-	Keyboard.send_key(KEY_D, false)
-	Keyboard.send_key(KEY_S, false)
-
-	check(player.cart_train.sub_carts == [cart_0, cart_1] and cart_1.is_attached() and cart_1.link_line.visible,
-		"Pulling against an obstacle keeps both carts attached")
-
-	Keyboard.send_key(KEY_Q, true)
-	await ticks(2)
-	Keyboard.send_key(KEY_Q, false)
-	await process_frame
+	check(cart_1._is_corridor_blocked_by_obstacle() and cart_1._center_gap() > cart_1.link_slack_length
+		and cart_1._center_gap() < cart_1.link_max_length * cart_1.break_length_ratio,
+		"The corner blocks the stretched link below the immediate break limit")
+	player.cart_train._physics_process(0.99)
+	check(player.cart_train.sub_carts == [cart_0, cart_1], "The snagged link lasts for the first 0.99 seconds")
+	player.cart_train._physics_process(0.01)
 	check(player.cart_train.sub_carts == [cart_0] and not cart_1.is_attached() and not cart_1.link_line.visible,
-		"Pressing Q still cuts the last cart while keeping the first cart attached")
+		"After one second of tension only the snagged tail cart breaks off")
 
 	# Verify a cut cart becomes an ordinary scattered cart that can be re-attached later.
 	player.linear_velocity = Vector2.ZERO
 	cart_0.linear_velocity = Vector2.ZERO
 	cart_1.linear_velocity = Vector2.ZERO
-	cart_1.global_position = Vector2(-340, 0)
-	player.global_position = Vector2(-376, 0)
-	cart_0.global_position = Vector2(-420, 0)
+	player.global_position = Vector2(-368, 0)
+	cart_0.global_position = Vector2(-394, 0)
+	cart_1.global_position = Vector2(-420, 0)
 	await ticks(2)
-	tap_mouse(cart_1.global_position)
-	check(not cart_1.is_attached(), "Former owner cannot immediately re-attach a detached cart during cooldown")
+	check(not player.cart_train.try_attach_cart(cart_1), "Former owner cannot re-attach a cart during cooldown")
 	await ticks(ceili(cart_1.reattach_cooldown * Engine.physics_ticks_per_second) + 2)
-	tap_mouse(cart_1.global_position)
-	check(player.cart_train.sub_carts == [cart_0, cart_1] and cart_1.is_attached(),
-		"A broken-off scattered cart can be picked up and re-attached again after cooldown")
+	check(player.cart_train.try_attach_cart(cart_1), "A broken-off cart can be re-attached after cooldown")
 
 	# 1) Wide turn around the gd_icon obstacle keeps all carts connected.
 	player.linear_velocity = Vector2.ZERO
@@ -315,30 +301,18 @@ func test_obstacle_snag_keeps_carts_attached() -> void:
 	check(player.cart_train.sub_carts.size() == 2,
 		"A wide turn clearing the gd_icon obstacle keeps all trailing carts connected")
 
-	# 2) Dash around a tight corner with both carts attached.
+	# 2) Stretch the snagged link past the immediate break limit.
 	player.linear_velocity = Vector2.ZERO
 	cart_0.linear_velocity = Vector2.ZERO
 	cart_1.linear_velocity = Vector2.ZERO
-	player.global_position = obs_pos + Vector2(-45, -78)
-	cart_0.global_position = obs_pos + Vector2(-5, -78)
-	cart_1.global_position = obs_pos + Vector2(35, -78)
+	player.global_position = obs_pos + Vector2(78, -74)
+	cart_0.global_position = obs_pos + Vector2(28, -84)
+	cart_1.global_position = obs_pos + Vector2(-78, -45)
 	cart_0._current_max_length = cart_0.link_max_length
 	cart_1._current_max_length = cart_1.link_max_length
-	await ticks(2)
-
-	# Drive past the top-left corner (-64, -64) and launch sharply downward-right along the left face.
-	Keyboard.send_key(KEY_A, true)
-	for _t in 45:
-		await physics_frame
-		if player.global_position.x <= obs_pos.x - 78.0:
-			break
-	Keyboard.send_key(KEY_A, false)
-	player.launch(Vector2(0.35, 1.0).normalized(), 1.0)
-	Keyboard.send_key(KEY_S, true)
-	await ticks(45)
-	Keyboard.send_key(KEY_S, false)
-	check(player.cart_train.sub_carts == [cart_0, cart_1] and cart_0.is_attached() and cart_1.is_attached(),
-		"Dashing around a tight corner keeps both trailing carts attached")
+	player.cart_train._physics_process(1.0 / Engine.physics_ticks_per_second)
+	check(player.cart_train.sub_carts == [cart_0] and not cart_1.is_attached(),
+		"Extreme stretch still breaks a snagged link in a single physics tick")
 
 	scene.free()
 
@@ -946,7 +920,7 @@ func run_tests() -> void:
 	await test_front_attach_does_not_jam_player()
 	await test_multi_cart_stop_no_bounce()
 	await test_mutual_force_and_turning_dynamics()
-	await test_obstacle_snag_keeps_carts_attached()
+	await test_obstacle_snag_break()
 	await test_ram_break_and_head_stun()
 	await test_npc_cart_train()
 	if failures == 0:
