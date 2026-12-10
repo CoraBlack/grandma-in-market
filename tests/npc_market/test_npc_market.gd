@@ -79,7 +79,7 @@ func round_is_consistent(arena: Arena, expected_goods := -1) -> bool:
 		for item_name in counts:
 			if not ("%s×%d" % [item_name, counts[item_name]]) in npc.caption.text:
 				return false
-		if not is_equal_approx(own_weight, npc.mass) or slots > npc.cart.slot_limit or not ("%d/%d格 · 总重 %.2f kg" % [slots, npc.cart.slot_limit, total_weight]) in npc.caption.text:
+		if not is_equal_approx(own_weight, npc.mass) or slots > npc.cart.slot_limit or not ("总重 %.2f kg" % total_weight) in npc.caption.text:
 			return false
 	var expected := arena.spawner.config.scatter_product_count if expected_goods < 0 else expected_goods
 	return total == expected
@@ -180,7 +180,7 @@ func test_upgrade_cart(seat: int) -> void:
 	var item := shopper.cart.spawn_item(rice, shopper.position + Vector2.UP * 100)
 	shopper.set_action(Npc.Action.PATROL)
 	shopper.decide()
-	check(shopper.action == Npc.Action.SWAP and shopper.target == item and "挑货换货" in shopper.caption.text,
+	check(shopper.action == Npc.Action.SWAP and shopper.target == item,
 		"%s leaves patrol for a profitable upgrade" % shopper.preference.tag)
 	check(not shopper.cart.try_pick_up(item, true) and shopper.cart.used_slots() == 4, "No advance payment for a distant item")
 	rival.position = item.position
@@ -246,7 +246,7 @@ func test_loaded_defense() -> void:
 	guard.set_action(Npc.Action.PATROL)
 	fighter.linear_velocity = Vector2.LEFT * 180
 	guard.decide()
-	check(guard.action == Npc.Action.RETREAT and guard.target == fighter and "护货避让" in guard.caption.text,
+	check(guard.action == Npc.Action.RETREAT and guard.target == fighter,
 		"A loaded cautious shopper interrupts patrol for an incoming heavy cart")
 	check(guard.cart.ground_bounds.has_point(guard.retreat_point) and absf(guard.retreat_point.y - guard.position.y) > 40,
 		"Use a route along the wall when backing straight away would hit it")
@@ -259,7 +259,7 @@ func test_loaded_defense() -> void:
 	guard.position = fighter.position + Vector2.RIGHT * 75
 	guard.linear_velocity = Vector2.LEFT * 160
 	fighter.decide()
-	check(fighter.action == Npc.Action.DASH and fighter.target == guard and "反击" in fighter.caption.text,
+	check(fighter.action == Npc.Action.DASH and fighter.target == guard and fighter.countering,
 		"A full aggressive shopper can counter an approaching opponent without room for loot")
 	fighter.set_action(Npc.Action.WAIT)
 	fighter.cooldown = 0
@@ -1005,10 +1005,10 @@ func test_standoff(use_player: bool, throw_only: bool, expensive: bool = false) 
 		attacker.set_action(Npc.Action.WAIT)
 		rival.recovery_left = 0
 		attacker.decide()
-		check(attacker.target == rival and attacker.pressing_score and "压分" in attacker.caption.text,
+		check(attacker.target == rival and attacker.pressing_score,
 			"Challenge the equally ranked loaded opponent even with a full cart")
 		third.decide()
-		check(third.action == Npc.Action.DISPERSE and "避开拥堵" in third.caption.text, "A willing third attacker leaves the visible duel")
+		check(third.action == Npc.Action.DISPERSE, "A willing third attacker leaves the visible duel")
 	var left_group := false
 	var saw_hit := false
 	for tick in 3 * Engine.physics_ticks_per_second:
@@ -1043,8 +1043,8 @@ func test_throw_windup(distance: float, interrupt: bool) -> void:
 	await physics_frame
 	await physics_frame
 	shooter.decide()
-	check(shooter.action == Npc.Action.AIM_THROW and "投掷蓄力" in shooter.caption.text
-		and shooter.cart.held_items == [ammo], "Announce windup before the chosen projectile leaves the cart")
+	check(shooter.action == Npc.Action.AIM_THROW and shooter.cart.held_items == [ammo],
+		"Enter windup before the chosen projectile leaves the cart")
 	var rules := shooter.cart.throw_rules
 	shooter.set_physics_process(true)
 	for tick in maxi(0, ceili(rules.hold_seconds * Engine.physics_ticks_per_second) - 1):

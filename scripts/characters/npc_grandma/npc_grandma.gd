@@ -196,7 +196,6 @@ func _ready() -> void:
 	set_appearance(preference.outfit_texture, preference.cart_texture)
 	stun_started.connect(set_action.bind(Action.STUN))
 	stun_ended.connect(_resume_after_stun)
-	recovery_ended.connect(refresh_caption)
 	caption.modulate = preference.color
 	leader.default_color = preference.color.darkened(0.25)
 	cart.inventory_changed.connect(_on_inventory_changed)
@@ -215,8 +214,7 @@ func _on_inventory_changed() -> void:
 	if action == Action.AIM_THROW and pending_ammo not in cart.all_held_items():
 		set_action(Action.WAIT)
 		decision_left = action_pause_delay
-	else:
-		refresh_caption()
+	refresh_caption()
 
 
 func set_action(next: Action, next_target: Node2D = null, counter := false, pressure := false) -> void:
@@ -245,45 +243,9 @@ func set_action(next: Action, next_target: Node2D = null, counter := false, pres
 	action = next
 	target = next_target
 	countering = counter
-	refresh_caption()
 
 
 func refresh_caption() -> void:
-	var verb := "等候"
-	match action:
-		Action.PICK:
-			if is_instance_valid(target):
-				verb = ("拿取" if _interacting else "追") + (target as Item).data.item_name
-		Action.CHASE: verb = "追车"
-		Action.HUNT: verb = "寻找抢货机会"
-		Action.SHADOW: verb = "跟车等散货"
-		Action.SWAP: verb = "换货中" if _interacting else "挑货换货"
-		Action.DASH: verb = "反击（冲撞）" if countering else "冲撞"
-		Action.AIM_THROW: verb = "反击（投掷蓄力）" if countering else "投掷蓄力"
-		Action.THROW: verb = "反击（投掷）" if countering else "投掷"
-		Action.DISPERSE: verb = "避开拥堵"
-		Action.STUN: verb = "眩晕"
-		Action.RETREAT: verb = "护货避让" if is_instance_valid(target) else "拉开距离"
-		Action.PATROL:
-			if cart.used_slots() >= cart.slot_limit:
-				verb = "护货巡场"
-			elif target_zone_index >= 0 and target_zone_index < market_zones.size():
-				var zone := market_zones[target_zone_index]
-				var in_zone := (zone.rect as Rect2).has_point(global_position)
-				verb = ("%s%s找货" % ["在" if in_zone else "前往", str(zone.get("label", "区域"))])
-			else:
-				verb = "巡场找货"
-		Action.ATTACH_CART: verb = "接车中" if _interacting else "接车"
-		Action.CHASE_TRAILER: verb = "切副车"
-		Action.CHECKOUT: verb = "压哨冲收银" if checkout_rush else "去收银"
-		Action.DONE: verb = "结束"
-	if pressing_score:
-		match action:
-			Action.DASH: verb = "压分冲撞"
-			Action.AIM_THROW: verb = "压分投掷蓄力"
-			Action.THROW: verb = "压分投掷"
-	if recovery_left > 0 and active:
-		verb += "（保护）"
 	var counts := {}
 	for product in cart.all_held_items():
 		counts[product.item_name] = counts.get(product.item_name, 0) + 1
@@ -296,9 +258,8 @@ func refresh_caption() -> void:
 			row.clear()
 	if not row.is_empty():
 		rows.append(" ".join(row))
-	caption.text = "%s · %s\n%s\n%d/%d格 · 总重 %.2f kg" % [
-		preference.nickname, verb, "空车" if rows.is_empty() else "\n".join(rows),
-		cart.used_slots(), cart.slot_limit, cart.cart_weight()]
+	caption.text = "%s\n%s\n总重 %.2f kg" % [
+		preference.nickname, "空车" if rows.is_empty() else "\n".join(rows), cart.cart_weight()]
 	caption.reset_size()
 
 
@@ -413,7 +374,6 @@ func _physics_process(delta: float) -> void:
 					_interacting = true
 					_interact_elapsed = 0.0
 					travel_charge = 0.0
-					refresh_caption()
 				drive_velocity(Vector2.ZERO, delta)
 				_interact_elapsed += delta
 				if _interact_elapsed >= needed:
@@ -424,7 +384,6 @@ func _physics_process(delta: float) -> void:
 		else:
 			if _interacting:
 				_reset_interaction()
-				refresh_caption()
 			drive_towards(target.global_position, _effective_browse_speed(), cart.pickup_radius, delta)
 	elif action == Action.ATTACH_CART and is_instance_valid(target):
 		var candidate := target as MarketCart
@@ -446,7 +405,6 @@ func _physics_process(delta: float) -> void:
 						_interacting = true
 						_interact_elapsed = 0.0
 						travel_charge = 0.0
-						refresh_caption()
 					drive_velocity(Vector2.ZERO, delta)
 					_interact_elapsed += delta
 					if _interact_elapsed >= needed:
@@ -457,7 +415,6 @@ func _physics_process(delta: float) -> void:
 			else:
 				if _interacting:
 					_reset_interaction()
-					refresh_caption()
 				drive_towards(candidate.global_position, _effective_browse_speed(), cart.pickup_radius, delta)
 	elif action == Action.CHASE_TRAILER and is_instance_valid(target):
 		var trailer := target as MarketCart

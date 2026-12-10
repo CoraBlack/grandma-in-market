@@ -57,8 +57,8 @@ func run_tests() -> void:
 		check(NPC_NAMES.get(tag) == nickname and not seen_tags.has(tag),
 			"Each NPC has the matching display name and a unique internal tag")
 		seen_tags[tag] = true
-		check(npc.caption.text.begins_with(nickname + " · ") and tag not in npc.caption.text,
-			"NPC captions show display names and hide internal tags")
+		check(npc.caption.text == "%s\n空车\n总重 %.2f kg" % [nickname, npc.cart.cart_weight()],
+			"NPC captions show only the display name, cargo and total weight")
 	check(seen_tags.size() == NPC_NAMES.size(), "All seven named NPCs play in the round")
 	check(receipt != null and receipt.is_entering() and not arena.results.visible,
 		"A zero-score player still sees the personal receipt first")
