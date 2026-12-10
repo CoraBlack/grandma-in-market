@@ -1,7 +1,7 @@
 extends SceneTree
 ## 相机边界测试：验证 MarketDemo 的玩家相机不会看到关卡地图外区域。
 
-const DEMO := preload("res://tests/market_demo/market_demo.tscn")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
 
 var failures := 0
 

@@ -1,7 +1,7 @@
 extends "res://tests/gameplay_test.gd"
 
-const DEMO := preload("res://tests/market_demo/market_demo.tscn")
-const Arena := preload("res://tests/npc_market/npc_market.gd")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 
 var failures := 0
 

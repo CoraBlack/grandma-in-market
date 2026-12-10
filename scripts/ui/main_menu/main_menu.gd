@@ -4,7 +4,7 @@ extends Control
 const LOADING_SCENE := "res://scenes/ui/loading.tscn"
 const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
 const TUTORIAL_SCENE := "res://scenes/levels/tutorial_level.tscn"
-const MARKET_SCENE := "res://tests/market_demo/market_demo.tscn"
+const MARKET_SCENE := "res://scenes/levels/market_demo.tscn"
 const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
 const UiFocus := preload("res://scripts/ui/ui_focus.gd")

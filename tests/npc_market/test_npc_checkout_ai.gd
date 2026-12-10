@@ -1,8 +1,8 @@
 extends "res://tests/gameplay_test.gd"
 ## 验证新场景规则下 NPC 的收银运货节奏（保守少量多次 vs 贪心多串一波）、局末冲线与战斗策略分化。
 
-const ARENA := preload("res://tests/npc_market/npc_market.tscn")
-const Arena := preload("res://tests/npc_market/npc_market.gd")
+const ARENA := preload("res://scenes/levels/npc_market.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
 const QUIET_PREF := preload("res://resources/npc_preferences/quiet.res")

@@ -1,8 +1,8 @@
 extends "res://tests/gameplay_test.gd"
 ## HUD 接线测试：对局里的 GameHud 由剩余时间/收益/推车数量驱动。
 
-const DEMO := preload("res://tests/market_demo/market_demo.tscn")
-const Arena := preload("res://tests/npc_market/npc_market.gd")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 
 var failures := 0
 

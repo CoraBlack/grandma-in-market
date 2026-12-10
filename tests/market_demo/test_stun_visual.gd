@@ -2,8 +2,8 @@ extends "res://tests/gameplay_test.gd"
 ## 角色眩晕头部四帧动画测试：覆盖玩家与 NPC 的冲撞眩晕、道具砸晕、帧循环及解晕恢复。
 ## 跑法：Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tests/market_demo/test_stun_visual.gd
 
-const DEMO := preload("res://tests/market_demo/market_demo.tscn")
-const Arena := preload("res://tests/npc_market/npc_market.gd")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 
 var failures := 0

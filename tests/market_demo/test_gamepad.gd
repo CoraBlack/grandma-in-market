@@ -1,7 +1,7 @@
 extends "res://tests/gameplay_test.gd"
 
-const DEMO := preload("market_demo.tscn")
-const Arena := preload("res://tests/npc_market/npc_market.gd")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const Interact := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
 const Keyboard := preload("res://tests/keyboard_input.gd")

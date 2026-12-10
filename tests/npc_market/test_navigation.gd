@@ -1,7 +1,7 @@
 extends "res://tests/gameplay_test.gd"
 
-const Arena := preload("npc_market.gd")
-const MARKET := preload("npc_market.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
+const MARKET := preload("res://scenes/levels/npc_market.tscn")
 const BLOCK := preload("obstacle.tscn")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 var failures := 0

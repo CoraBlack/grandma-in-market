@@ -1,13 +1,15 @@
-[gd_scene format=3 uid="uid://c4clbkffxrlar"]
+[gd_scene format=3 uid="uid://dwgs1lit2j5lo"]
 
-[ext_resource type="Script" uid="uid://df7f547ag4r5y" path="res://tests/npc_market/npc_market.gd" id="1_market"]
+[ext_resource type="Script" path="res://tests/npc_market/npc_market.gd" id="1_market"]
 [ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
-[ext_resource type="PackedScene" path="res://scenes/map/new_market_map.tscn" id="7_map"]
+[ext_resource type="PackedScene" path="res://scenes/map/market_map.tscn" id="7_map"]
 [ext_resource type="PackedScene" path="res://scenes/ui/result_success.tscn" id="8_result"]
 [ext_resource type="PackedScene" uid="uid://dso6s2uhrqq4p" path="res://scenes/ui/result_failure.tscn" id="9_result_failure"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="10_hud"]
 [ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="battle_music"]
+[ext_resource type="Resource" uid="uid://bqwvygrh5borp" path="res://resources/map/new_market_layout.tres" id="minimap_layout"]
+[ext_resource type="Script" uid="uid://d1xh6d6fidyob" path="res://scripts/ui/market_minimap/market_minimap.gd" id="minimap_script"]
 [ext_resource type="Resource" uid="uid://kofgwvbc2wbt" path="res://resources/npc_preferences/local.res" id="p1"]
 [ext_resource type="Resource" uid="uid://b6s4eeka0uywt" path="res://resources/npc_preferences/bargain.res" id="p2"]
 [ext_resource type="Resource" uid="uid://dqorlhe8dhcmr" path="res://resources/npc_preferences/quiet.res" id="p3"]
@@ -16,8 +18,6 @@
 [ext_resource type="Resource" uid="uid://dquceiiehcir7" path="res://resources/npc_preferences/steady.res" id="p6"]
 [ext_resource type="Resource" uid="uid://rrxwqsdsxk5g" path="res://resources/npc_preferences/off_peak.res" id="p7"]
 [ext_resource type="PackedScene" path="res://scenes/map/new_market_spawner.tscn" id="spawner_scene"]
-[ext_resource type="Script" path="res://scripts/ui/market_minimap/market_minimap.gd" id="minimap_script"]
-[ext_resource type="Resource" path="res://resources/map/new_market_layout.tres" id="minimap_layout"]
 
 [sub_resource type="StyleBoxFlat" id="ResultsPanel"]
 content_margin_left = 24.0
@@ -131,11 +131,13 @@ theme_override_font_sizes/font_size = 20
 stream = ExtResource("battle_music")
 bus = &"BGM"
 
-[node name="MinimapLayer" type="CanvasLayer" parent="."]
+[node name="MinimapLayer" type="CanvasLayer" parent="." unique_id=1973178098]
 layer = 6
 
-[node name="MarketMinimap" type="Control" parent="MinimapLayer" node_paths=PackedStringArray("map_space", "player", "checkout_counters")]
+[node name="MarketMinimap" type="Control" parent="MinimapLayer" unique_id=1100352897 node_paths=PackedStringArray("map_space", "player", "checkout_counters")]
 texture_filter = 1
+layout_mode = 3
+anchors_preset = 0
 offset_left = 40.0
 offset_top = 168.0
 offset_right = 356.0

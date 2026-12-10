@@ -1,7 +1,7 @@
 extends SceneTree
 ## 边界墙回归测试：验证 ArenaWalls 在高速冲刺与撞角情况下不会穿墙越界。
 
-const DEMO := preload("res://tests/market_demo/market_demo.tscn")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
 const TUTORIAL := preload("res://scenes/levels/tutorial_level.tscn")
 
 var failures := 0

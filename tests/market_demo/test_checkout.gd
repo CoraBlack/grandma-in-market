@@ -1,8 +1,8 @@
 extends "res://tests/gameplay_test.gd"
 ## 收银台结算测试：经过收银区清空车链商品并累计收益（策划案 §10.5 / §2.3）。
 
-const DEMO := preload("res://tests/market_demo/market_demo.tscn")
-const Arena := preload("res://tests/npc_market/npc_market.gd")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 const Cart := preload("res://scenes/items/market_cart.tscn")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 

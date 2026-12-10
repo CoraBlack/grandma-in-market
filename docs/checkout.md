@@ -32,15 +32,15 @@ bonus_total  = score_total - base_total
 
 | 内容 | 位置 |
 |---|---|
-| 收银区 / 倍率 / 提示导出属性 | `tests/npc_market/npc_market.gd` 的「收银台」导出组 |
-| 触发与结算 | `npc_market.gd`：`_step_checkout()`、`settle_cart()`、`checkout_multiplier()` |
+| 收银区 / 倍率 / 提示导出属性 | `scripts/levels/market_round.gd` 的「收银台」导出组 |
+| 触发与结算 | `market_round.gd` 中的 `_step_checkout()`、`settle_cart()`、`checkout_multiplier()` |
 | 清空购物车 | `ShopInteraction.clear_cargo()`、`MarketCart.clear_cargo()` |
 | 累计数据 | `MarketCharacter.settled_base_cents / settled_score_cents / settled_item_count / checkout_count` |
-| 局末排名 | `npc_market.gd:finish_round()`，按 `settled_score_cents` 排序，输出 `results_data` |
+| 局末排名 | `market_round.gd` 的 `finish_round()` 按 `settled_score_cents` 排序，输出 `results_data` |
 | HUD | `update_player_status()` 显示累计收益与次数；`Hud/CheckoutNote` 短暂显示「收银 +¥X ×Y（Z 车）」 |
 | 测试 | `tests/market_demo/test_checkout.gd` |
 
-`checkout_rect` 默认值与 `resources/map/default_market_layout.tres` 的 `checkout_rect` 一致：`Rect2(3392, 1184, 414, 300)`。
+正式对局的 `checkout_rect` 来自 `resources/map/new_market_layout.tres`，值为 `Rect2(960, 1184, 352, 96)`。
 
 ## 局末数据
 

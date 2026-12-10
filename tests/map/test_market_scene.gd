@@ -29,39 +29,36 @@ func run() -> void:
 		return
 	root.add_child(map)
 	await process_frame
-	check(map.name == "MarketMap", "根节点是 MarketMap")
-	var layers := {}
-	for child in map.get_children():
-		if child is TileMapLayer:
-			layers[child.name] = child
-	for layer_name in ["Wall", "Floor", "Zones", "Aisles", "Plaza", "Functions", "Door"]:
-		check(layers.has(layer_name), "缺少 TileMapLayer：%s" % layer_name)
-	var floor_layer: TileMapLayer = layers.get("Floor")
-	var zones: TileMapLayer = layers.get("Zones")
-	check(floor_layer != null and floor_layer.get_used_cells().size() == 120 * 64,
-		"地面要铺满 120×64 格")
-	if zones:
-		check(zones.get_cell_atlas_coords(Vector2i(10, 10)) == Vector2i(3, 1), "生鲜区用青色地砖")
-		check(zones.get_cell_atlas_coords(Vector2i(70, 10)) == Vector2i(4, 1), "日用区用灰色地砖")
-		check(zones.get_cell_atlas_coords(Vector2i(10, 45)) == Vector2i(5, 1), "家电区用蓝色地砖")
-		check(zones.get_cell_atlas_coords(Vector2i(70, 45)) == Vector2i(2, 1), "烘焙区用紫色地砖")
-		# 日用/烘焙和左边两个区同宽（53 格），右侧延伸到入口/收银处下面。
-		check(zones.get_cell_atlas_coords(Vector2i(110, 10)) == Vector2i(4, 1), "日用区要向右延伸")
-		check(zones.get_cell_atlas_coords(Vector2i(110, 45)) == Vector2i(2, 1), "烘焙区要向右延伸")
-	var plaza: TileMapLayer = layers.get("Plaza")
-	if plaza:
-		# 鸡蛋区四个角要盖住相邻区域的内角（检查图的四个对角方向）。
-		check(plaza.get_cell_atlas_coords(Vector2i(53, 26)) == Vector2i(6, 0), "鸡蛋区左上角要覆盖到生鲜区")
-		check(plaza.get_cell_atlas_coords(Vector2i(65, 26)) == Vector2i(6, 0), "鸡蛋区右上角要覆盖到日用区")
-		check(plaza.get_cell_atlas_coords(Vector2i(53, 38)) == Vector2i(6, 0), "鸡蛋区左下角要覆盖到家电区")
-		check(plaza.get_cell_atlas_coords(Vector2i(65, 38)) == Vector2i(6, 0), "鸡蛋区右下角要覆盖到烘焙区")
-	for layer_name in ["Aisles", "Plaza", "Functions", "Door", "Puddles"]:
-		var layer: TileMapLayer = layers.get(layer_name)
-		check(layer != null and layer.get_used_cells().size() > 0, "%s 层要有格子" % layer_name)
-	var puddles: Puddles = layers.get("Puddles") as Puddles
-	check(puddles != null and puddles.is_in_group(Puddles.GROUP_NAME), "Puddles 层挂载积水脚本并加入 puddles 组")
-	check(puddles != null and puddles.contains_point(Vector2(1104, 368)), "生鲜区积水格子包含世界坐标点")
-	check(map.get_node_or_null("Camera2D") != null, "保留预览相机")
+	check(map.name == "NewMarketMap", "根节点是 NewMarketMap")
+	for layer_name in ["Wall", "Floor", "FreshZone", "DailyZone", "ApplianceZone", "BakeryZone",
+			"Aisles", "PromoPlaza", "EntranceAndCheckout", "Door", "Puddles"]:
+		var layer := map.get_node_or_null(layer_name) as TileMapLayer
+		check(layer != null and not layer.get_used_cells().is_empty(), "%s 层具有地砖" % layer_name)
+	var floor_layer := map.get_node_or_null("Floor") as TileMapLayer
+	check(floor_layer != null and floor_layer.get_used_rect() == Rect2i(0, 0, 71, 42)
+		and floor_layer.get_used_cells().size() == 71 * 42, "地面要铺满 71×42 格")
+	var zones := {
+		"FreshZone": [Rect2i(1, 1, 32, 15), Vector2i(3, 1)],
+		"ApplianceZone": [Rect2i(38, 1, 32, 15), Vector2i(5, 1)],
+		"DailyZone": [Rect2i(1, 21, 32, 15), Vector2i(4, 1)],
+		"BakeryZone": [Rect2i(38, 21, 32, 15), Vector2i(2, 1)],
+	}
+	for zone_name in zones:
+		var zone := map.get_node_or_null(zone_name) as TileMapLayer
+		var bounds: Rect2i = zones[zone_name][0]
+		check(zone != null and zone.get_used_rect() == bounds, "%s 位于预定分区" % zone_name)
+		check(zone != null and zone.get_cell_atlas_coords(bounds.get_center()) == zones[zone_name][1],
+			"%s 使用对应地砖" % zone_name)
+	var plaza := map.get_node_or_null("PromoPlaza") as TileMapLayer
+	check(plaza != null and plaza.get_used_rect() == Rect2i(33, 16, 5, 5), "促销区位于十字通道中央")
+	var door := map.get_node_or_null("Door") as TileMapLayer
+	check(door != null and door.get_used_rect() == Rect2i(33, 42, 5, 1), "大门位于底边中央")
+	var puddles := map.get_node_or_null("Puddles") as Puddles
+	check(puddles != null and puddles.is_in_group(Puddles.GROUP_NAME), "积水层加入 puddles 组")
+	check(puddles != null and puddles.contains_point(Vector2(432, 224))
+		and puddles.contains_point(Vector2(752, 352)), "生鲜区的两处积水均可检测")
+	check(map.get_node_or_null("Fixtures/CounterLeft") != null
+		and map.get_node_or_null("Fixtures/CounterRight") != null, "底边有两座收银台")
 	finish()
 
 

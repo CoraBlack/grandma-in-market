@@ -19,6 +19,7 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	var scene: Control = LOADING.instantiate()
 	root.add_child(scene)
+	scene.set_process(false)
 	var panel: NinePatchRect = scene.get_node_or_null("ProgressPanel")
 	check(panel != null, "Progress panel uses the loading frame")
 	var bar: ProgressBar = scene.get_node_or_null("ProgressPanel/ProgressBar")
@@ -29,20 +30,22 @@ func run() -> void:
 	check(scene.get_node_or_null("ProgressPanel/Hint") != null, "Tip label exists")
 	check(scene.get_node_or_null("Background") != null, "Background exists")
 	check(scene.get_node_or_null("Grandma") != null, "Grandma art exists")
-	check(scene.next_scene.ends_with("market_demo.tscn"), "Loading screen prepares the game scene")
+	check(scene.next_scene == "res://scenes/levels/market_demo.tscn", "Loading screen prepares the relocated game scene")
 	var buttons := scene.find_children("*", "BaseButton", true, false)
 	check(buttons.is_empty(), "Loading screen has no clickable buttons")
 	# 等真实加载结束后，验证进度条按最短展示时间平滑前进。
-	for i in 120:
-		if ResourceLoader.load_threaded_get_status(scene.next_scene) == ResourceLoader.THREAD_LOAD_LOADED:
-			break
+	var deadline := Time.get_ticks_msec() + 5000
+	while ResourceLoader.load_threaded_get_status(scene.next_scene) == ResourceLoader.THREAD_LOAD_IN_PROGRESS \
+			and Time.get_ticks_msec() < deadline:
 		await process_frame
+	check(ResourceLoader.load_threaded_get_status(scene.next_scene) == ResourceLoader.THREAD_LOAD_LOADED,
+		"The relocated market scene loads in the background")
 	scene.minimum_seconds = 4.0
 	scene._process(0.5)
 	check(bar.value > 0.0 and bar.value < 100.0, "Progress advances while loading")
 	scene._process(0.5)
 	check(percent.text.ends_with("%"), "Percent label keeps a percent format")
-	ResourceLoader.load_threaded_get(scene.next_scene)
+	check(ResourceLoader.load_threaded_get(scene.next_scene) is PackedScene, "Resolve the loaded market scene")
 	scene.free()
 	var LoadingScript := preload("res://scripts/ui/loading/loading.gd")
 	LoadingScript.pending_next_scene = "res://scenes/levels/tutorial_level.tscn"
@@ -51,6 +54,7 @@ func run() -> void:
 	check(routed.next_scene == "res://scenes/levels/tutorial_level.tscn",
 		"Loading screen consumes pending_next_scene override")
 	check(LoadingScript.pending_next_scene.is_empty(), "pending_next_scene clears after _ready")
+	check(ResourceLoader.load_threaded_get(routed.next_scene) is PackedScene, "Resolve the tutorial scene before exit")
 	routed.free()
 	if failures == 0:
 		print("loading: progress bar, percent, tip and no clickable buttons passed")

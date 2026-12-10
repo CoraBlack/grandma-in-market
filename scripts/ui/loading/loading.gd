@@ -1,7 +1,7 @@
 extends Control
 ## 加载界面：从主菜单点「开始抢购」后进入，进度条走完后加载并进入对局。本界面没有可点击的按钮。
 
-const NEXT_SCENE := "res://tests/market_demo/market_demo.tscn"
+const NEXT_SCENE := "res://scenes/levels/market_demo.tscn"
 const LOADING_SCENE_PATH := "res://scenes/ui/loading.tscn"
 
 ## 由跳转方（如主菜单）在进入 loading 前写入，进入 _ready 后消费并清空。

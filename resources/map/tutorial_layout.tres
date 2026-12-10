@@ -12,6 +12,7 @@ shelf_data = ExtResource("3_daily")
 rect = Rect2(128, 96, 1696, 800)
 shelf_count = 4
 columns = 2
+row_offsets = PackedVector2Array()
 aisle = 160.0
 density = 1.0
 
@@ -21,6 +22,7 @@ shelf_data = ExtResource("4_bakery")
 rect = Rect2(128, 1152, 1696, 800)
 shelf_count = 4
 columns = 2
+row_offsets = PackedVector2Array()
 aisle = 160.0
 density = 0.8
 

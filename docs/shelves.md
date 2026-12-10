@@ -45,21 +45,15 @@
 
 ## 怎么看效果
 
-- **演示/试玩场景** `tests/market_demo/market_demo.tscn`：货架生成器**开着**（`generate_on_ready = true`、`total_goods = 40`），但 `draw_placeholders = false`——货架外观由货架场景 `scenes/shelves/shelf.tscn` 自带的 `Sprite2D` 负责（`shelf_vert_rack_empty` 前沿 32px 裁切、旋转 90°），碰撞和货物由货架系统负责。两者同一套 `placements_for` 排布、同尺寸（256×32），所以完全重合，老奶不会站进货架里。
+- **正式对局** `scenes/levels/market_demo.tscn`：使用共享刷货配置，开场生成 29 组货架和 85 件商品。货架外观由 `scenes/shelves/shelf.tscn` 的分区贴图负责。
 - **只测货架本身**：`tests/shelves/shelf_market.tscn`，编辑器里打开能看到货架落位预览（`@tool`，和实际生成共用同一份摆位计算），F6 跑真正的货架和货物，T 补货、R 重开。
-- 不要按 F5：项目主场景还是原来的测试场景。想改成 F5 直接跑某个场景，改项目设置 → 运行 → 主场景即可。
+- F5 打开主菜单。编辑器打开指定场景后按 F6 可直接运行该场景。
 
 ## 接进对局场景（market_demo 的接法）
 
-`market_demo.tscn` 继承了 `npc_market.tscn` 的竞技场，接货架只加了两类东西：
+`scenes/levels/market_demo.tscn` 和 `tests/npc_market/npc_market.tscn` 共用 `scripts/levels/market_round.gd` 和 `scenes/map/new_market_spawner.tscn`。开局时生成器将货架加入寻路障碍，NPC 会绕开货架。
 
-1. 根节点覆盖三个导出值：`arena_size = (3840, 2048)`、`product_count = 0`（关掉随机撒货）、`obstacles_enabled = false`（关掉测试用的 8 个方块，它们会被自动隐藏且不参与碰撞/寻路）。
-2. 加 `Shelves`（Node2D）和 `ShelfGenerator` 节点：`layout` 指向 `default_market_layout.tres`，`shelves_parent = ../Shelves`，`items_parent = ../Items`；`generate_on_ready = true`、`total_goods = 40`、`draw_placeholders = false`（外观交给货架场景自带的 Sprite2D）。**`navigation_owner` 不接**：把 12 排货架注册成寻路障碍会让老奶的 A* 变重，实测帧时间从 8ms 跳到 14ms、偶发 100ms+ 卡顿；现在货架只靠物理碰撞挡车，老奶照样能绕过去取货，帧时间稳定。
-3. 出生点：竞技场根节点直接设 `spawn_rect = Rect2(3686, 824, 120, 360)`（入口内、正对右侧大门）；不设时仍沿底边排开。
-
-`navigation_owner` 是生成器的新选项：填了之后，生成器会把货架根节点追加进该节点的 `navigation_sources`，竞技场开局建导航时就会把货架算成静态障碍，NPC 自然绕路。不填则只生成、不注册。
-
-**货物只有一套来源**：竞技场自带的 `product_count` 是"地板随机撒货"的数量，接货架时把它设成 `0`，场上货物全部来自货架；实际件数看 `ShelfGenerator.goods_count()`，不是 `product_count`。（注意：在编辑器里保存 `market_demo.tscn` 时容易把这个覆盖值丢掉，丢掉的后果就是地板撒货和货架货同时出现。）
+正式刷货配置的 `scatter_product_count` 为 0，开场商品都来自货架。用 `ShelfGenerator.goods_count()` 查看实际件数。
 
 ## 性能
 
@@ -70,9 +64,9 @@
 
 ## 调布局
 
-**先改总数**：`ShelfGenerator` 节点的 `total_goods`（`market_demo.tscn` 里是 40）就是**全场商品总数参数**，两格家电算 1 件。0 = 空场；超过货架容量时按容量生成并打一条警告。
+**先改总数**：编辑 `resources/map/new_market_spawn.tres` 的 `shelf_total_goods`。两格家电算 1 件。
 
-**再改怎么分**：改 `resources/map/default_market_layout.tres`（以及共享总配置 `resources/map/default_market_spawn.tres`）：
+**再改怎么分**：编辑 `resources/map/new_market_layout.tres`。
 
 - `floor_rect` 可行走地板（商品落地也夹在这里）
 - `entry_point` 出生点（大门暂不生成，只用它的坐标）
@@ -88,7 +82,7 @@
 
 生成流程：`total_goods` → 按 `density` 权重分到四个板块（最大余数法补齐，容量不够时截断）→ 再均摊到每排货架 → 逐架填货。每排货架的件数配额会被记下来，`restock()` 补货时按配额补齐，不会把货架填满导致总数超标。
 
-所有数值都在资源里，改布局不需要改代码。中心促销空地、收银台、右侧大门已经在 `scenes/map/market_map.tscn` 的 TileMapLayer 里铺好，`entrance_rect` 同时是出生区的参考位置（demo 里的 `spawn_rect`）。
+中心促销空地、收银台和底边中央大门在 `scenes/map/market_map.tscn` 中。出生区使用布局里的 `spawn_rect`。
 
 ## 货物与区域匹配、总数平衡
 

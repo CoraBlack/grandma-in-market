@@ -1,9 +1,9 @@
 [gd_scene format=3 uid="uid://lft2rs56hs7p"]
 
-[ext_resource type="Script" uid="uid://df7f547ag4r5y" path="res://tests/npc_market/npc_market.gd" id="1_market"]
+[ext_resource type="Script" uid="uid://df7f547ag4r5y" path="res://scripts/levels/market_round.gd" id="1_market"]
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
 [ext_resource type="PackedScene" path="res://scenes/map/new_market_spawner.tscn" id="spawner_scene"]
-[ext_resource type="PackedScene" path="res://scenes/map/new_market_map.tscn" id="7_map"]
+[ext_resource type="PackedScene" path="res://scenes/map/market_map.tscn" id="7_map"]
 [ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="battle_music"]
 [ext_resource type="Resource" uid="uid://byaldo4wexxe0" path="res://resources/npc_preferences/local.res" id="p1"]
 [ext_resource type="Resource" uid="uid://d2hhptb6ccsqc" path="res://resources/npc_preferences/bargain.res" id="p2"]

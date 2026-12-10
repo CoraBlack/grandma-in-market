@@ -2,7 +2,7 @@ extends SceneTree
 ## 操作说明界面测试：表格行数/内容、返回目标，以及对局里不再有操作说明文字。
 
 const HELP := preload("res://scenes/ui/controls_help.tscn")
-const DEMO := preload("res://tests/market_demo/market_demo.tscn")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
 
 var failures := 0
 

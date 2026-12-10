@@ -5,8 +5,8 @@ extends "res://tests/gameplay_test.gd"
 ## - 低载（已占格数 <= 4）进水 20% 概率滑倒（晕 1.0s + 掉 1 件 + 5.0s 冷却）
 
 const MAP_SCENE := preload("res://scenes/map/market_map.tscn")
-const DEMO := preload("res://tests/market_demo/market_demo.tscn")
-const Arena := preload("res://tests/npc_market/npc_market.gd")
+const DEMO := preload("res://scenes/levels/market_demo.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 const PLAYER_SCENE := preload("res://scenes/characters/player.tscn")
 const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
 const APPLE := preload("res://resources/items/apple.res")
@@ -85,9 +85,6 @@ func run_tests() -> void:
 	await test_market_splash_audio()
 	var world := Node2D.new()
 	var map := MAP_SCENE.instantiate() as Node2D
-	var map_camera := map.get_node_or_null("Camera2D") as Camera2D
-	if map_camera:
-		map_camera.enabled = false
 	var items := Node2D.new()
 	var carts := Node2D.new()
 	world.add_child(map)
@@ -108,14 +105,14 @@ func run_tests() -> void:
 
 	var puddles := map.get_node_or_null("Puddles") as Puddles
 	check(puddles != null and puddles.is_in_group(Puddles.GROUP_NAME),
-		"market_map.tscn 的 Puddles 应挂载 MarketPuddles 并加入 puddles 组")
+		"新版地图的 Puddles 应挂载 MarketPuddles 并加入 puddles 组")
 	var splash_voice := recorder.get_node_or_null("SPLASH") as AudioStreamPlayer2D
 	check(splash_voice != null and splash_voice.stream != null
 		and splash_voice.stream.resource_path == "res://asserts/audio/sfx/sfx_splash.ogg"
 		and splash_voice.bus == &"SFX",
 		"CharacterAudio 应在 SFX 总线装配 sfx_splash.ogg")
 
-	var wet_pos := Vector2(1136, 640) # 最宽的 128×64 生鲜积水带左侧，留足向右踩水加速行程
+	var wet_pos := Vector2(400, 224) # 第一处积水的左侧，留出向右加速的空间。
 	var dry_pos := Vector2(200, 200)
 	check(puddles.contains_circle(wet_pos, player.cart_radius()), "积水格中心点应命中圆形检测")
 	check(not puddles.contains_circle(dry_pos, player.cart_radius()), "干燥区域不应命中积水检测")

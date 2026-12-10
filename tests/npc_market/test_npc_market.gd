@@ -2,8 +2,8 @@ extends "res://tests/gameplay_test.gd"
 
 const Keyboard := preload("res://tests/keyboard_input.gd")
 
-const ARENA := preload("npc_market.tscn")
-const Arena := preload("npc_market.gd")
+const ARENA := preload("res://scenes/levels/npc_market.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const Character := preload("res://scripts/characters/market_character.gd")
 const PLAYER := preload("res://scenes/characters/player.tscn")

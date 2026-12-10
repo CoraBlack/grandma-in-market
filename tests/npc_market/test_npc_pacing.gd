@@ -1,8 +1,8 @@
 extends "res://tests/gameplay_test.gd"
 ## 验证 NPC 节奏控制：拾取/换货延时、换货重拾冷却、目标防抖锁定、动作停顿与连续弹射冷却。
 
-const ARENA := preload("res://tests/npc_market/npc_market.tscn")
-const Arena := preload("res://tests/npc_market/npc_market.gd")
+const ARENA := preload("res://scenes/levels/npc_market.tscn")
+const Arena := preload("res://scripts/levels/market_round.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 

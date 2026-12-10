@@ -13,8 +13,8 @@ const ItemScene := preload("res://scenes/items/shop_item.tscn")
 
 const CSV := "res://resources/items/items.csv"
 const LAYOUT_PATH := "res://resources/map/default_market_layout.tres"
-const NPC_MARKET_SCENE := preload("res://tests/npc_market/npc_market.tscn")
-const MARKET_DEMO_SCENE := preload("res://tests/market_demo/market_demo.tscn")
+const NPC_MARKET_SCENE := preload("res://scenes/levels/npc_market.tscn")
+const MARKET_DEMO_SCENE := preload("res://scenes/levels/market_demo.tscn")
 
 var failures := 0
 var checks := 0
