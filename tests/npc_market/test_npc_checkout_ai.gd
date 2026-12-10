@@ -28,6 +28,10 @@ func check(ok: bool, message: String) -> void:
 
 func _make_empty_arena(seed_value := 23) -> Arena:
 	var arena: Arena = ARENA.instantiate()
+	# 这组行为测试使用固定距离和东侧收银点来比较 NPC 决策。
+	arena.arena_size = Vector2i(3840, 2048)
+	arena.spawn_rect = Rect2(3686, 896, 100, 256)
+	arena.checkout_rect = Rect2(3392, 1120, 416, 320)
 	arena.spawner.enable_shelves = false
 	arena.random_seed = seed_value
 	var cfg := arena.spawner.editable_config()

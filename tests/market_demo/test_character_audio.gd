@@ -85,30 +85,38 @@ func test_inventory_and_charges() -> void:
 	trigger(0.9)
 	trigger(0.0)
 	expect(player_audio, [C.DROP], "A short RT tap only drops")
-	Keyboard.send_key(KEY_SPACE, true)
-	Keyboard.send_key(KEY_SPACE, true, true)
 	trigger(0.9)
 	while not cart.is_aiming():
 		await process_frame
 	cart._process(0.0)
 	cart._process(0.0)
-	expect(player_audio, [C.DRIVE_CHARGE, C.THROW_CHARGE], "Charge each held action once")
+	# Start the short dash windup while the throw windup is already audible.
+	Keyboard.send_key(KEY_SPACE, true)
+	Keyboard.send_key(KEY_SPACE, true, true)
+	expect(player_audio, [C.THROW_CHARGE, C.DRIVE_CHARGE], "Charge each held action once")
+	check(pressed(player_audio, C.DRIVE_CHARGE) and pressed(player_audio, C.THROW_CHARGE),
+		"Both windups are playing before the keyboard release")
+	await ticks(2)
 	Keyboard.send_key(KEY_SPACE, false)
 	check(not pressed(player_audio, C.DRIVE_CHARGE) and pressed(player_audio, C.THROW_CHARGE), "Drive release leaves throw windup audible")
 	trigger(0.0)
 	expect(player_audio, [C.DASH, C.THROW], "Keyboard launch and RT throw each sound on release")
 	check(not pressed(player_audio, C.THROW_CHARGE), "Releasing the item stops its windup")
 	trigger(0.9)
-	Keyboard.send_key(KEY_SPACE, true)
 	while not cart.is_aiming():
 		await process_frame
 	cart._process(0.0)
+	Keyboard.send_key(KEY_SPACE, true)
+	check(pressed(player_audio, C.DRIVE_CHARGE) and pressed(player_audio, C.THROW_CHARGE),
+		"Both windups are playing before the pad disconnects")
 	Input.joy_connection_changed.emit(2, false)
-	check(pressed(player_audio, C.DRIVE_CHARGE) and not pressed(player_audio, C.THROW_CHARGE), "Pad removal only cancels the pad windup")
+	check(player.charging and cart.press_started_ms < 0
+		and pressed(player_audio, C.DRIVE_CHARGE) and not pressed(player_audio, C.THROW_CHARGE),
+		"Pad removal only cancels the pad windup")
 	trigger(0.0)
 	player.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	Keyboard.send_key(KEY_SPACE, false)
-	expect(player_audio, [C.DRIVE_CHARGE, C.THROW_CHARGE], "Cancelled inputs have no release sound")
+	expect(player_audio, [C.THROW_CHARGE, C.DRIVE_CHARGE], "Cancelled inputs have no release sound")
 	cart.spill_all()
 	cart.spill_all()
 	expect(player_audio, [C.DROP], "A whole cart spills once; an empty cart stays quiet")

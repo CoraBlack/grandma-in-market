@@ -10,6 +10,9 @@ extends Resource
 ## 玩家与老奶的出生点（右侧入口中央）。出生逻辑目前仍由竞技场写在底边，等后续步骤再迁过来。
 @export var entry_point := Vector2(3599, 1024)
 
+## 可选的横向出生范围。未设置时以 entry_point 为中心，按 32px 排列。
+@export var spawn_rect := Rect2()
+
 ## 中心"特价鸡蛋"空地，四区十字过道的交汇处，只占过道、不压区域。
 @export var promo_rect := Rect2(1792, 928, 256, 256)
 
@@ -26,7 +29,9 @@ extends Resource
 ## 八名老奶在出生点排成一排的位置。
 func entry_positions(count := 8) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
+	var width := spawn_rect.size.x if spawn_rect.has_area() else float(count) * 32.0
+	var center := spawn_rect.get_center() if spawn_rect.has_area() else entry_point
 	for index in count:
 		var offset := (float(index) + 0.5) / float(count) - 0.5
-		positions.append(entry_point + Vector2(offset * float(count) * 32.0, 0.0))
+		positions.append(center + Vector2(offset * width, 0.0))
 	return positions

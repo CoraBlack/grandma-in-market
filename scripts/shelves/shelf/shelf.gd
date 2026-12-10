@@ -172,6 +172,10 @@ func _rebuild_art() -> void:
 				top_piece.position = Vector2(center.x, -data.slot_size.y * 0.5 + top_world_h * 0.5)
 				top_piece.scale = piece_scale
 				top_overlay.add_child(top_piece)
+		else:
+			# 32px 占地使用完整贴图，底边对齐碰撞占地，顶部随整架参与 Y-Sort。
+			piece.scale.y = piece.scale.x
+			piece.position.y = (data.slot_size.y - tex_size.y * piece.scale.y) * 0.5
 		art.add_child(piece)
 
 

@@ -3,6 +3,7 @@ extends Control
 
 const LOADING_SCENE := "res://scenes/ui/loading.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
+const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 ## 星级条整宽（5 颗星）。按星数裁剪显示。
 const STAR_STRIP_WIDTH := 350.0
 
@@ -38,6 +39,13 @@ func _ready() -> void:
 	if menu_music and menu_music.stream and not menu_music.playing:
 		menu_music.play()
 	apply_result()
+	UiFocus.setup([replay_button, menu_button], replay_button)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_on_menu_pressed()
 
 
 ## 根据 score_cents / best_cents 刷新金额、星级和新纪录标记；外部改完导出值后可手动再调一次。

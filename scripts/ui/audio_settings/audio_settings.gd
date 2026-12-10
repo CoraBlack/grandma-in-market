@@ -2,6 +2,7 @@ extends Control
 ## 音效设置：主音量/背景音乐/游戏音效滑条与静音开关；只有「恢复默认」「返回」是按钮。
 
 const AppSettings := preload("res://scripts/data/app_settings.gd")
+const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
 
 @export var master_slider: HSlider
@@ -37,6 +38,13 @@ func _ready() -> void:
 		back_button.pressed.connect(_on_back_pressed)
 	_update_labels()
 	AppSettings.apply_audio(_settings)
+	UiFocus.setup([master_slider, music_slider, sfx_slider, mute_button, reset_button, back_button], master_slider)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_on_back_pressed()
 
 
 func _on_slider_changed(value: float, key: String, label: Label) -> void:

@@ -275,9 +275,12 @@ func run_tests() -> void:
 	var arena: Arena = DEMO.instantiate()
 	arena.random_seed = 23
 	arena.checkout_rect = Rect2()
+	arena.camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	root.add_child(arena)
 	current_scene = arena
 	await physics_frame
+	await process_frame
+	arena.camera.reset_smoothing()
 	var player := arena.player
 	var standalone: MarketCharacter = PLAYER.instantiate()
 	check(player.ram_rules == standalone.ram_rules and player.ram_rules == arena.contestants[0].ram_rules,
@@ -296,7 +299,8 @@ func run_tests() -> void:
 	else:
 		check(shelf_goods == 0, "Keep the map scene free of shelf goods until shelves are re-enabled")
 	check(root.get_camera_2d() == player.camera and player.is_ancestor_of(player.camera), "Use the player's own camera")
-	check(arena.visible_field().get_center().distance_to(player.global_position) < 1.0, "Center the countdown on the player")
+	check(arena.visible_field().get_center().distance_to(player.camera.get_target_position()) < 1.0,
+		"Center the countdown on the player within the map camera limits")
 	var sprite_size := player.icon.texture.get_size()
 	check(sprite_size == Vector2(32, 32), "Use the 32 px granny artwork")
 	var player_rect := player.icon.get_global_transform_with_canvas() * player.icon.get_rect()
@@ -311,8 +315,9 @@ func run_tests() -> void:
 			"Each cart waits in its own starting slot behind the walls")
 		if arena.spawn_rect.has_area():
 			check(arena.spawn_rect.has_point(shopper.position), "Each cart starts at the door entrance")
-			check(arena.spawn_rect.position.x > arena.floor_rect.end.x - 400.0,
-				"Keep the door spawn on the right edge")
+			check(is_equal_approx(arena.spawn_rect.get_center().x, arena.floor_rect.get_center().x)
+				and arena.spawn_rect.end.y > arena.floor_rect.end.y - 64.0,
+				"Place the door spawn at the center of the bottom edge")
 		entries.append(shopper.position)
 	var apple := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
 	var point := player.get_canvas_transform() * apple.global_position
@@ -321,6 +326,9 @@ func run_tests() -> void:
 
 	var start := player.position
 	var center := player.get_global_transform_with_canvas().origin
+	var aim := InputEventMouseMotion.new()
+	aim.position = center + Vector2.UP * 100
+	root.push_input(aim, true)
 	Keyboard.send_key(KEY_SPACE, true)
 	for tick in 20:
 		await physics_frame
@@ -333,8 +341,8 @@ func run_tests() -> void:
 	check(not player.pull_indicator.visible and player.position == start and player.linear_velocity.is_zero_approx()
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Releasing early cancels the preload")
 	Keyboard.send_key(KEY_SPACE, true)
-	var aim := InputEventMouseMotion.new()
-	aim.position = center + Vector2.RIGHT * 100
+	aim = InputEventMouseMotion.new()
+	aim.position = center + Vector2.DOWN * 100
 	root.push_input(aim, true)
 	Keyboard.send_key(KEY_W, true)
 	await physics_frame
@@ -346,17 +354,17 @@ func run_tests() -> void:
 		await physics_frame
 	check(arena.round_music.playing, "The player hears the music at the start of shopping")
 	check(not player.freeze and player.pull_indicator.visible and player.linear_velocity.is_zero_approx()
-		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction.distance_to(Vector2.RIGHT) < 0.001,
+		and is_equal_approx(player.charge_progress, 1.0) and player.launch_direction.distance_to(Vector2.DOWN) < 0.001,
 		"Keep mouse aim independent of WASD across the countdown without auto-launching")
 	Keyboard.send_key(KEY_SPACE, false)
 	for tick in 12:
 		await physics_frame
-	check(player.position.x > start.x and arena.floor_rect.has_point(player.position), "An outward launch stops at the entrance wall")
+	check(player.position.y > start.y and arena.floor_rect.has_point(player.position), "An outward launch stops at the entrance wall")
 	for tick in 18:
 		await physics_frame
 	var camera_center := arena.visible_field().get_center()
-	check(player.camera.get_target_position().distance_to(player.global_position) < 8.0
-		and camera_center.distance_to(player.global_position) < 40.0
+	check(absf(player.camera.get_target_position().x - player.global_position.x) < 8.0
+		and camera_center.distance_to(player.camera.get_target_position()) < 40.0
 		and player.camera.zoom.is_equal_approx(player.normal_zoom), "Follow the moving cart and restore zoom after release")
 	# 货架和 AI 都开着时，地面上的货随时可能被 NPC 抢走；每次拾取前现放一件再点。
 	var pickup := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
@@ -375,7 +383,7 @@ func run_tests() -> void:
 	check(player.cart.used_slots() == 1, "Pick up at the cursor after the camera moves")
 	# 玩家被弹射后贴着底边，正好在寻路网格边缘上，"能否直线冲撞"的判定会时好时坏；
 	# 挪到场地中央的空地再验证这条 AI 断言（这行之前的所有拾取/掉落检查都已完成）。
-	player.global_position = Vector2(1920, 1024)
+	player.global_position = Vector2(arena.floor_rect.get_center().x, 800)
 	await physics_frame
 	attacker.position = player.position + Vector2.LEFT * 60
 	attacker.linear_velocity = Vector2.ZERO

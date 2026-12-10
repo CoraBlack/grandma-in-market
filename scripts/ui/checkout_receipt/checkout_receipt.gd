@@ -15,6 +15,8 @@ const RESULT_SUCCESS_SCENE := preload("res://scenes/ui/result_success.tscn")
 const RESULT_FAILURE_SCENE := preload("res://scenes/ui/result_failure.tscn")
 const BEEP_SFX := preload("res://asserts/audio/alts/sfx_checkout_scanner_beep.wav")
 const COMPLETE_SFX := preload("res://asserts/audio/sfx/sfx_checkout.ogg")
+const UiFocus := preload("res://scripts/ui/ui_focus.gd")
+const SCROLL_STEP := 96
 
 const ENTER_SECONDS := 0.38
 const BUTTON_POP_SECONDS := 0.34
@@ -103,6 +105,7 @@ func _ready() -> void:
 		_button_rest_top = continue_button.offset_top
 		_button_rest_bottom = continue_button.offset_bottom
 		continue_button.pressed.connect(_on_continue_pressed)
+	UiFocus.setup([continue_button])
 	if beep_player and not beep_player.stream:
 		beep_player.stream = BEEP_SFX
 	if complete_player and not complete_player.stream:
@@ -230,6 +233,7 @@ func _show_continue_button(animate: bool) -> void:
 		continue_label.text = "查看结算"
 	continue_button.disabled = false
 	continue_button.visible = true
+	continue_button.grab_focus()
 	if not animate:
 		continue_button.offset_top = _button_rest_top
 		continue_button.offset_bottom = _button_rest_bottom
@@ -399,13 +403,13 @@ func _refresh_controls() -> void:
 		return
 	match phase:
 		Phase.ENTERING:
-			hint_label.text = "正在准备打票机… 点击左键或按空格跳过"
+			hint_label.text = "正在准备打票机… 点击左键或按空格 / A 跳过"
 			hint_label.visible = true
 		Phase.PRINTING:
-			hint_label.text = "正在打印小票… 点击左键或按空格立即展开"
+			hint_label.text = "正在打印小票… 点击左键或按空格 / A 展开"
 			hint_label.visible = true
 		Phase.READY:
-			hint_label.text = "滚轮可查看长小票明细 · 点击按钮或按空格查看结算"
+			hint_label.text = "滚轮 / 方向键查看明细 · 点击按钮或按空格 / A 查看结算"
 			hint_label.visible = true
 		Phase.EXITING:
 			hint_label.visible = false
@@ -425,6 +429,13 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_accept"):
 		get_viewport().set_input_as_handled()
 		_on_continue_pressed()
+	elif phase == Phase.READY and scroll_container:
+		if event.is_action_pressed(&"ui_up"):
+			scroll_container.scroll_vertical -= SCROLL_STEP
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed(&"ui_down"):
+			scroll_container.scroll_vertical += SCROLL_STEP
+			get_viewport().set_input_as_handled()
 
 
 func _on_surface_gui_input(event: InputEvent) -> void:

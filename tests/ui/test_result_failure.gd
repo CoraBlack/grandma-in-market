@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 ## 失败结算界面测试：0 收益、未计分价值、红色警告按钮与返回按钮。
 
 const RESULT := preload("res://scenes/ui/result_failure.tscn")
@@ -52,4 +52,4 @@ func run() -> void:
 	scene.free()
 	if failures == 0:
 		print("result_failure: title, zero score, unscored cart and buttons passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

@@ -1,0 +1,80 @@
+[gd_resource type="Resource" script_class="MarketLayout" format=3 uid="uid://bqwvygrh5borp"]
+
+[ext_resource type="Script" uid="uid://doij6lsoyqi6x" path="res://scripts/shelves/layout/market_layout.gd" id="1_layout"]
+[ext_resource type="Script" uid="uid://dmxv6nsdivj7i" path="res://scripts/shelves/layout/zone_plan.gd" id="2_zone"]
+[ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="3_k3nt7"]
+[ext_resource type="Script" uid="uid://d2hc036mjp0ni" path="res://scripts/shelves/shelf/shelf_data.gd" id="3_shelf"]
+
+[sub_resource type="Resource" id="ShelfFresh"]
+script = ExtResource("3_shelf")
+slot_size = Vector2(32, 32)
+is_low = false
+
+[sub_resource type="Resource" id="ZoneFresh"]
+script = ExtResource("2_zone")
+shelf_data = SubResource("ShelfFresh")
+rect = Rect2(32, 32, 1024, 480)
+shelf_count = 8
+columns = 3
+alignment = Vector2(0.5, 1)
+row_offsets = PackedVector2Array(-40, -24, 40, 0, 152, 0)
+aisle = 112.0
+density = 0.85
+reserved_rects = Array[Rect2]([Rect2(384, 192, 96, 64), Rect2(704, 320, 96, 64)])
+
+[sub_resource type="Resource" id="ShelfDaily"]
+script = ExtResource("3_shelf")
+category = 1
+slot_size = Vector2(32, 32)
+is_low = false
+
+[sub_resource type="Resource" id="ZoneDaily"]
+script = ExtResource("2_zone")
+shelf_data = SubResource("ShelfDaily")
+rect = Rect2(32, 672, 1024, 480)
+shelf_count = 9
+columns = 3
+row_offsets = PackedVector2Array(40, -16, -40, -8, 16, 16)
+aisle = 112.0
+density = 1.0
+
+[sub_resource type="Resource" id="ShelfBakery"]
+script = ExtResource("3_shelf")
+category = 2
+slot_size = Vector2(32, 32)
+
+[sub_resource type="Resource" id="ZoneBakery"]
+script = ExtResource("2_zone")
+shelf_data = SubResource("ShelfBakery")
+rect = Rect2(1216, 672, 1024, 480)
+shelf_count = 7
+columns = 3
+row_offsets = PackedVector2Array(-24, -16, 48, 8, 304, 16)
+aisle = 112.0
+density = 0.75
+
+[sub_resource type="Resource" id="ShelfAppliance"]
+script = ExtResource("3_shelf")
+category = 3
+slot_size = Vector2(32, 32)
+is_low = false
+
+[sub_resource type="Resource" id="ZoneAppliance"]
+script = ExtResource("2_zone")
+shelf_data = SubResource("ShelfAppliance")
+rect = Rect2(1216, 32, 1024, 480)
+shelf_count = 5
+columns = 2
+row_offsets = PackedVector2Array(72, -8, -72, 0, 156, 8)
+aisle = 120.0
+density = 0.55
+
+[resource]
+script = ExtResource("1_layout")
+floor_rect = Rect2(0, 0, 2272, 1344)
+entry_point = Vector2(1136, 1280)
+spawn_rect = Rect2(992, 1248, 288, 64)
+promo_rect = Rect2(1056, 512, 160, 160)
+entrance_rect = Rect2(960, 1152, 352, 192)
+checkout_rect = Rect2(960, 1184, 352, 96)
+zones = Array[ExtResource("2_zone")]([SubResource("ZoneFresh"), SubResource("ZoneDaily"), SubResource("ZoneBakery"), SubResource("ZoneAppliance")])

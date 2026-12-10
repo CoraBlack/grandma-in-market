@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 ## 出票小票展示界面测试：checkout 美术资产接线、商品汇总、逐行打印与跳过、0 收益小票及后续结算页流转。
 
 const RECEIPT_SCENE := preload("res://scenes/ui/checkout_receipt.tscn")
@@ -126,4 +126,4 @@ func run_tests() -> void:
 	layer.free()
 	if failures == 0:
 		print("checkout_receipt: assets, itemized summary, print/skip and result handoff passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

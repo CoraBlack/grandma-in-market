@@ -14,7 +14,7 @@ const DEFAULT_TEXTURE: Texture2D = preload("res://asserts/texture/gd_icon.svg")
 ## 商品所属的货架区：生鲜、日用、烘焙、家电。
 @export var category: Category = Category.FRESH
 
-## 商品在地面和投掷时显示的贴图。留空时使用 Godot 图标，贴图会按原比例缩放到碰撞形状内。
+## 商品在地面和投掷时使用原像素贴图。留空时将 Godot 图标等比缩放到碰撞形状内。
 @export var texture: Texture2D = DEFAULT_TEXTURE:
 	set(value):
 		texture = value if value else DEFAULT_TEXTURE

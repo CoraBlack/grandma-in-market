@@ -49,8 +49,9 @@ func ticks(count: int) -> void:
 
 func test_movement() -> void:
 	var scene: ShopTest = FIXTURE.instantiate()
-	# The synthetic cursor stays exactly over a moving cart between physics frames.
+	# Use the same camera pose for injected cursor coordinates and screen-space checks.
 	scene.player.camera.position_smoothing_enabled = false
+	scene.player.camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	root.add_child(scene)
 	var player := scene.player
 	await ticks(2)
@@ -110,8 +111,9 @@ func test_movement() -> void:
 		"Driving upward while charging retains the old rightward velocity")
 	await ticks(130)
 	var aim := Vector2.DOWN * 72
+	player.camera.force_update_scroll()
 	motion(screen(player.position) + aim)
-	await ticks(2)
+	player._process(0.0)
 	check(player.launch_direction.distance_to(Vector2.DOWN) < 0.001 and player.linear_velocity.y < 0 and player.charge_progress == 1.0,
 		"Turning mouse aim downward while driving upward preserves the full charge")
 	var tip := player.pull_indicator.get_point_position(1)
@@ -121,7 +123,6 @@ func test_movement() -> void:
 	check(player.pull_indicator.get_global_transform_with_canvas().get_scale().is_equal_approx(Vector2.ONE),
 		"Zoom keeps the authored indicator width in screen pixels")
 	motion(screen(player.position))
-	await ticks(2)
 	check(player.launch_direction.distance_to(Vector2.DOWN) < 0.001, "A centered cursor keeps the last valid aim")
 	motion(screen(player.position) + aim)
 
@@ -457,8 +458,15 @@ func run_tests() -> void:
 	var rice: Item = items.get_child(1)
 	check(apple.icon.texture == custom_texture, "Display the texture assigned to the product")
 	check(rice.icon.texture == ItemData.DEFAULT_TEXTURE, "An unset texture uses the Godot icon")
-	check(apple.contains_point(apple.global_position + Vector2(10, 0)), "A wide image fits the item width")
-	check(not apple.contains_point(apple.global_position + Vector2(0, 8)), "Hit area follows image proportions")
+	check(apple.icon.scale == Vector2.ONE, "Draw authored product art at its native size")
+	check(apple.contains_point(apple.global_position + Vector2(47, 0))
+		and not apple.contains_point(apple.global_position + Vector2(49, 0))
+		and apple.contains_point(apple.global_position + Vector2(0, 23))
+		and not apple.contains_point(apple.global_position + Vector2(0, 25)),
+		"The hit area follows the 96 by 48 pixel texture")
+	check(rice.contains_point(rice.global_position + Vector2(10, 0))
+		and not rice.contains_point(rice.global_position + Vector2(12, 0)),
+		"The placeholder remains fitted to the 22 pixel collision box")
 	check(apple.global_position.is_equal_approx(spawn_point), "Spawn at cursor")
 	check(apple.data == light and rice.data == heavy, "Spawn in list order, skipping empty slots")
 	check(is_equal_approx(rice.mass, rice.data.weight), "Weight must set the ground body's mass")
@@ -517,6 +525,7 @@ func run_tests() -> void:
 	var aim_ready_ms := Time.get_ticks_msec() + ceili(1000 * (rules.hold_seconds + rules.charge_seconds)) + 5
 	while Time.get_ticks_msec() < aim_ready_ms:
 		await process_frame
+	interaction._process(0.0)
 	var travel := Vector2.RIGHT * (rules.base_speed * 1.2 / 0.98 * 0.60)
 	var preview := interaction.preview_points()
 	check(not preview.is_empty(), "Hold must enable aim preview")

@@ -7,6 +7,7 @@ const TUTORIAL_SCENE := "res://scenes/levels/tutorial_level.tscn"
 const MARKET_SCENE := "res://tests/market_demo/market_demo.tscn"
 const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
+const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 
 const CREDITS_TITLE := "制作成员"
 const CREDITS_BODY := "《老奶抢超市》制作团队\n\n策划：E3、呱呱呱\n程序：Cora、Signal^\n美术：Lux\n音效：E3"
@@ -29,6 +30,9 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 @export var info_body: Label
 @export var info_close_button: BaseButton
 @export var menu_music: AudioStreamPlayer
+
+var _menu_controls: Array[Control]
+var _focus_before_popup: Control
 
 
 func _ready() -> void:
@@ -53,6 +57,17 @@ func _ready() -> void:
 		info_close_button.pressed.connect(close_info_popup)
 	if info_popup:
 		info_popup.hide()
+	_menu_controls = [start_button, tutorial_button, settings_button, quit_button, credits_button, group_button]
+	UiFocus.setup(_menu_controls, start_button)
+	UiFocus.setup([info_close_button])
+	UiFocus.link(start_button, SIDE_TOP, settings_button)
+	UiFocus.link(start_button, SIDE_RIGHT, settings_button)
+	UiFocus.link(tutorial_button, SIDE_RIGHT, settings_button)
+	UiFocus.link(quit_button, SIDE_RIGHT, credits_button)
+	UiFocus.link(settings_button, SIDE_LEFT, start_button)
+	UiFocus.link(settings_button, SIDE_BOTTOM, group_button)
+	UiFocus.link(group_button, SIDE_TOP, settings_button)
+	UiFocus.link(credits_button, SIDE_LEFT, quit_button)
 	if menu_music and menu_music.stream and not menu_music.playing:
 		menu_music.play()
 
@@ -99,12 +114,27 @@ func show_info_popup(title_text: String, body_text: String) -> void:
 	if info_body:
 		info_body.text = body_text
 	if info_popup:
+		if not info_popup.visible:
+			_focus_before_popup = get_viewport().gui_get_focus_owner()
+			for control in _menu_controls:
+				if control:
+					control.focus_mode = Control.FOCUS_NONE
 		info_popup.show()
+		if info_close_button:
+			info_close_button.grab_focus()
 
 
 func close_info_popup() -> void:
-	if info_popup:
-		info_popup.hide()
+	if not info_popup or not info_popup.visible:
+		return
+	info_popup.hide()
+	for control in _menu_controls:
+		if control:
+			control.focus_mode = Control.FOCUS_ALL
+	var restore := _focus_before_popup if _focus_before_popup in _menu_controls else start_button
+	if restore:
+		restore.grab_focus()
+	_focus_before_popup = null
 
 
 func _unhandled_input(event: InputEvent) -> void:

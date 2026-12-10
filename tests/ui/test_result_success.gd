@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 ## 个人结算界面测试：金额格式、星级、新纪录（历史最高显示包含本局后的最高值）。
 
 const RESULT := preload("res://scenes/ui/result_success.tscn")
@@ -55,4 +55,4 @@ func run() -> void:
 	scene.free()
 	if failures == 0:
 		print("result_success: receipt, updated history, stars and texture buttons passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

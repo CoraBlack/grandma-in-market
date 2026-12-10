@@ -27,6 +27,12 @@ const SAFE_AISLE := 64.0
 ## 每行并排放几排货架。1 表示单列纵向排列。
 @export_range(1, 8, 1) var columns := 1
 
+## 固定阵型在可摆放空间内的位置，(0.5, 0.5) 表示居中。
+@export var alignment := Vector2(0.5, 0.5)
+
+## 固定阵型每行相对于默认位置的偏移，单位像素。从上往下填写。
+@export var row_offsets := PackedVector2Array()
+
 ## 货架之间的过道宽度。改小会让货架更密。
 @export_range(0.0, 512.0, 1.0, "suffix:px") var aisle := 96.0
 

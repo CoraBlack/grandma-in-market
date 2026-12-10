@@ -4,12 +4,14 @@ extends RigidBody2D
 
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Rules := preload("res://scripts/characters/shop_interaction/throw_rules.gd")
-## 玩家与 NPC 购物车共用第 3 物理层，飞行商品只检测这一层。
+## 玩家与 NPC 购物车共用第 3 物理层。
 const TARGET_MASK := 1 << 2
 ## 高货架占用第 4 物理层挡住投掷物。低矮货柜（烘焙区）不占这一层，所以投掷物可以飞越。
 const THROW_BLOCKER_MASK := 1 << 3
 ## 飞行中的商品检测角色和高货架。
 const FLIGHT_MASK := TARGET_MASK | THROW_BLOCKER_MASK
+## 落地时给碰撞形状留一点间隙，避免恢复刚体后被重叠的货架弹开。
+const LANDING_CLEARANCE := 0.25
 
 ## 为此商品指定属性资源。拾取、放下和投掷时都会沿用这份数据。
 @export var data: ItemData:
@@ -42,6 +44,7 @@ var flight_height: float
 var flight_duration: float
 var thrower: CollisionObject2D
 var ground_bounds := Rect2()
+var _landing_time := 0.0
 var _hit_query := PhysicsShapeQueryParameters2D.new()
 var _recollect_owner: Node
 var _recollect_cooldown := 0.0
@@ -66,11 +69,12 @@ func _update_display() -> void:
 	if not icon:
 		return
 	icon.texture = data.texture if data else null
-	if not icon.texture or not collision_shape or not collision_shape.shape:
-		return
-	var fit := collision_shape.shape.get_rect().size / icon.texture.get_size().max(Vector2.ONE)
-	icon.scale = Vector2.ONE * minf(fit.x, fit.y)
-	icon.self_modulate = _category_tint() if icon.texture == ItemData.DEFAULT_TEXTURE else Color.WHITE
+	var uses_placeholder := icon.texture == ItemData.DEFAULT_TEXTURE
+	icon.scale = Vector2.ONE
+	if uses_placeholder and collision_shape and collision_shape.shape:
+		var fit := collision_shape.shape.get_rect().size / icon.texture.get_size().max(Vector2.ONE)
+		icon.scale *= minf(fit.x, fit.y)
+	icon.self_modulate = _category_tint() if uses_placeholder else Color.WHITE
 
 
 ## 没有美术图时，用板块颜色区分四类商品。
@@ -134,11 +138,14 @@ func launch(velocity: Vector2, rules: Rules) -> void:
 	collision_shape.disabled = true
 	info.hide()
 	icon.rotation = 0.0
-	flight_origin = global_position
+	flight_origin = Rules.ground_point(global_position, ground_bounds)
+	global_position = flight_origin
 	flight_velocity = velocity
 	flight_rules = rules
 	flight_height = rules.peak_height
 	flight_duration = rules.flight_seconds
+	_landing_time = flight_duration * Rules.ground_travel_fraction(
+		flight_origin, flight_velocity * flight_duration, ground_bounds)
 	flight_elapsed = 0.0
 	_hit_query.shape = collision_shape.shape
 	_hit_query.collision_mask = FLIGHT_MASK
@@ -147,7 +154,8 @@ func launch(velocity: Vector2, rules: Rules) -> void:
 
 
 func flight_position(progress: float, height: float) -> Vector2:
-	return flight_origin + Rules.arc_offset(flight_velocity * flight_duration, progress, height)
+	var point := flight_origin + Rules.arc_offset(flight_velocity * flight_duration, progress, height)
+	return Rules.ground_point(point, ground_bounds)
 
 
 # 使用商品自身的形状。cast_motion 会略过起点已重叠的物体，所以先检查一次起点。
@@ -160,6 +168,7 @@ func _sweep_flight(start: Vector2, end: Vector2) -> Dictionary:
 	_hit_query.motion = Vector2.ZERO
 	var overlaps := space.intersect_shape(_hit_query, 1)
 	var fraction := 0.0
+	var safe_fraction := 0.0
 	if overlaps.is_empty():
 		var motion := end - start
 		if motion.is_zero_approx():
@@ -169,13 +178,16 @@ func _sweep_flight(start: Vector2, end: Vector2) -> Dictionary:
 		if sweep[0] >= 1.0:
 			return {}
 		fraction = sweep[1]
+		safe_fraction = maxf(0.0, sweep[0] - LANDING_CLEARANCE / motion.length())
 		pose.origin += motion * fraction
 		_hit_query.transform = pose
 		_hit_query.motion = Vector2.ZERO
+		# 扫掠已确认有阻挡。贴边误差可能让接触点的查询返回空，仍应停在安全位置。
+		_hit_query.margin = LANDING_CLEARANCE
 		overlaps = space.intersect_shape(_hit_query, 1)
-	if overlaps.is_empty():
-		return {}
-	return {"target": overlaps[0].collider, "fraction": fraction, "position": start.lerp(end, fraction)}
+		_hit_query.margin = 0.0
+	var target: Object = overlaps[0].collider if not overlaps.is_empty() else null
+	return {"target": target, "fraction": fraction, "position": start.lerp(end, safe_fraction)}
 
 
 func _physics_process(delta: float) -> void:
@@ -189,7 +201,7 @@ func _physics_process(delta: float) -> void:
 			set_physics_process(false)
 		return
 	var start := flight_elapsed / flight_duration
-	var elapsed := minf(flight_elapsed + delta, flight_duration)
+	var elapsed := minf(flight_elapsed + delta, _landing_time)
 	var end := elapsed / flight_duration
 	# 快速投掷可能在一帧内飞完整条抛物线。将每段弦与弧的最大偏差限制在 1 px。
 	var steps := maxi(1, ceili((end - start) * sqrt(absf(flight_height))))
@@ -206,7 +218,7 @@ func _physics_process(delta: float) -> void:
 			flight_elapsed = lerpf(previous, next, hit.fraction) * flight_duration
 			global_position = hit.position
 			# 命中角色才砸晕；撞上高货架只是落地。
-			if hit.target.has_method(&"hit_by_item"):
+			if is_instance_valid(hit.target) and hit.target.has_method(&"hit_by_item"):
 				hit.target.hit_by_item(data, flight_velocity, flight_rules)
 			land()
 			return
@@ -215,7 +227,7 @@ func _physics_process(delta: float) -> void:
 	global_position = flight_position(end, 0.0)
 	icon.global_position = flight_position(end, flight_height)
 	icon.rotate(deg_to_rad(data.throw_spin_speed) * delta)
-	if elapsed >= flight_duration:
+	if elapsed >= _landing_time:
 		land()
 
 

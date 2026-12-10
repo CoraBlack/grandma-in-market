@@ -7,6 +7,7 @@ const HELP_SCENE := "res://scenes/ui/controls_help.tscn"
 const TUTORIAL_SCENE := "res://scenes/levels/tutorial_level.tscn"
 const AppSettings := preload("res://scripts/data/app_settings.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
+const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 const DIMMED := Color(0.62, 0.68, 0.8)
 
 @export var window_button: BaseButton
@@ -58,6 +59,10 @@ func _ready() -> void:
 			audio_button.disabled = true
 		if help_button:
 			help_button.disabled = true
+	var initial := fullscreen_button if bool(_settings.get("fullscreen", false)) else window_button
+	UiFocus.setup([window_button, fullscreen_button, resolution_button, reset_button, menu_button, back_button], initial)
+	if not overlay_mode:
+		UiFocus.setup([audio_button, help_button])
 	_refresh()
 
 
@@ -69,7 +74,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if overlay_mode and event.is_action_pressed(&"pause_menu") and not event.is_echo():
+	if event.is_action_pressed(&"ui_cancel") or (overlay_mode and event.is_action_pressed(&"pause_menu")):
 		get_viewport().set_input_as_handled()
 		_on_back_pressed()
 
@@ -83,10 +88,30 @@ func _refresh() -> void:
 		fullscreen_button.modulate = Color.WHITE if fullscreen else DIMMED
 	if resolution_button:
 		resolution_button.disabled = fullscreen
+		resolution_button.focus_mode = Control.FOCUS_NONE if fullscreen else Control.FOCUS_ALL
 		var label := resolution_button.get_node_or_null("Text") as Label
 		if label:
 			var size := AppSettings.size_for(_settings)
 			label.text = "%d × %d" % [size.x, size.y]
+	_link_vertical_focus(fullscreen)
+
+
+func _link_vertical_focus(fullscreen: bool) -> void:
+	var rows: Array[Control] = [window_button]
+	if not fullscreen:
+		rows.append(resolution_button)
+	if not overlay_mode:
+		rows.append_array([audio_button, help_button])
+	rows.append(reset_button)
+	rows = rows.filter(func(row: Control) -> bool: return row != null)
+	for index in range(1, rows.size()):
+		UiFocus.link(rows[index - 1], SIDE_BOTTOM, rows[index])
+		UiFocus.link(rows[index], SIDE_TOP, rows[index - 1])
+	if rows.size() > 1:
+		UiFocus.link(fullscreen_button, SIDE_BOTTOM, rows[1])
+		UiFocus.link(back_button, SIDE_TOP, rows[-2])
+		if overlay_mode:
+			UiFocus.link(menu_button, SIDE_TOP, rows[-2])
 
 
 func _apply() -> void:

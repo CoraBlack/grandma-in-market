@@ -343,7 +343,7 @@ static func _fixed_placements(zone: ZonePlan, plan: MarketLayout, area: Rect2, c
 	var used := Vector2(
 		size.x * float(columns) + gap_x * float(columns - 1),
 		size.y * float(rows) + gap_y * float(rows - 1))
-	var origin := area.get_center() - used * 0.5
+	var origin := area.position + (area.size - used) * zone.alignment.clamp(Vector2.ZERO, Vector2.ONE)
 	var placed_rects: Array[Rect2] = []
 	for index in count:
 		var row := floori(float(index) / float(columns))
@@ -351,6 +351,8 @@ static func _fixed_placements(zone: ZonePlan, plan: MarketLayout, area: Rect2, c
 		var center := origin + Vector2(
 			float(column) * (size.x + gap_x) + size.x * 0.5,
 			float(row) * (size.y + gap_y) + size.y * 0.5)
+		if row < zone.row_offsets.size():
+			center += zone.row_offsets[row]
 		center = _resolve_center(center, size, area, reserved_areas, placed_rects, sideways)
 		if is_nan(center.x):
 			continue

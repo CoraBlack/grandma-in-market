@@ -117,7 +117,6 @@ var _normal_head_texture: Texture2D
 var _stun_anim_elapsed := 0.0
 var _stun_frame_index := -1
 var _puddle_roll_done := false
-var _splash_sfx_cooldown := 0.0
 
 
 func _ready() -> void:
@@ -514,8 +513,6 @@ func _is_touching_puddle() -> bool:
 
 
 func _update_puddle(delta: float) -> void:
-	if _splash_sfx_cooldown > 0.0:
-		_splash_sfx_cooldown = maxf(0.0, _splash_sfx_cooldown - delta)
 	if puddle_slip_cooldown_left > 0.0:
 		puddle_slip_cooldown_left = maxf(0.0, puddle_slip_cooldown_left - delta)
 		if puddle_slip_cooldown_left == 0.0:
@@ -525,9 +522,8 @@ func _update_puddle(delta: float) -> void:
 	if not in_puddle:
 		_puddle_roll_done = false
 		return
-	if not was_in_puddle and _splash_sfx_cooldown <= 0.0:
+	if not was_in_puddle:
 		cart.sfx.play(Sound.Cue.SPLASH)
-		_splash_sfx_cooldown = 0.25
 	if is_puddle_high_load():
 		return
 	if not _puddle_roll_done and puddle_slip_cooldown_left <= 0.0 and vulnerable():
@@ -537,7 +533,7 @@ func _update_puddle(delta: float) -> void:
 			if puddle_slip_drop_count > 0:
 				cart.spill_items(puddle_slip_drop_count)
 			puddle_slip_cooldown_left = puddle_slip_cooldown
-			if _splash_sfx_cooldown <= 0.0:
+			# 进水当帧已经有一声溅水，只补播发生在水中的滑倒。
+			if was_in_puddle:
 				cart.sfx.play(Sound.Cue.SPLASH)
-				_splash_sfx_cooldown = 0.25
 			puddle_slipped.emit()

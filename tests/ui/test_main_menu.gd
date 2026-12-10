@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/gameplay_test.gd"
 ## 主菜单结构测试：项目拉伸保持等比留边、菜单在容器里、按钮尺寸与节点路径正确。
 
 const MENU := preload("res://scenes/ui/main_menu.tscn")
@@ -82,4 +82,4 @@ func run() -> void:
 	menu.free()
 	if failures == 0:
 		print("main_menu: keep-aspect stretch, container layout and button paths passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

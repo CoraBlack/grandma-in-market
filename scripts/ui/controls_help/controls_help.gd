@@ -4,6 +4,7 @@ extends Control
 ## @tool：表格由脚本生成，编辑器里也能直接看到（生成的节点不会被保存，运行时重建）。
 
 const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
+const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 const HEADER := ["操作", "键鼠", "手柄"]
 const ROWS := [
 	["移动 / 弹射", "WASD / 长按 空格", "左摇杆 / LT"],
@@ -33,6 +34,13 @@ func _ready() -> void:
 		return
 	if back_button:
 		back_button.pressed.connect(_on_back_pressed)
+	UiFocus.setup([back_button], back_button)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_on_back_pressed()
 
 
 func _on_back_pressed() -> void:

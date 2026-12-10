@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/map/market_spawner.tscn" id="1_spawner"]
+[ext_resource type="Resource" path="res://resources/map/new_market_spawn.tres" id="2_config"]
+
+[node name="MarketSpawner" instance=ExtResource("1_spawner")]
+y_sort_enabled = true
+config = ExtResource("2_config")
+
+[node name="Shelves" parent="." index="0"]
+y_sort_enabled = true
+
+[node name="Items" parent="." index="3"]
+y_sort_enabled = true
+
+[node name="Carts" parent="." index="4"]
+y_sort_enabled = true

@@ -1,0 +1,37 @@
+[gd_scene format=3 uid="uid://bo2b4ncikenvn"]
+
+[ext_resource type="PackedScene" path="res://scenes/map/new_market_map.tscn" id="1_map"]
+[ext_resource type="Script" uid="uid://5s88uiw3hk1g" path="res://scripts/shelves/shelf_generator.gd" id="2_generator"]
+[ext_resource type="Resource" uid="uid://bqwvygrh5borp" path="res://resources/map/new_market_layout.tres" id="3_layout"]
+
+[node name="NewMarketDemo" type="Node2D" unique_id=1748591192]
+texture_filter = 1
+
+[node name="Map" parent="." unique_id=1778834896 instance=ExtResource("1_map")]
+
+[node name="WorldEntities" type="Node2D" parent="." unique_id=1320720110]
+y_sort_enabled = true
+
+[node name="Items" type="Node2D" parent="WorldEntities" unique_id=1060559012]
+y_sort_enabled = true
+
+[node name="ShelfGenerator" type="Node2D" parent="." unique_id=227678917 node_paths=PackedStringArray("shelves_parent", "items_parent")]
+script = ExtResource("2_generator")
+layout = ExtResource("3_layout")
+total_goods = 85
+randomize_layout = false
+shelves_parent = NodePath("../WorldEntities")
+items_parent = NodePath("../WorldEntities/Items")
+draw_placeholders = false
+
+[node name="RestockTimer" type="Timer" parent="." unique_id=1840643880]
+wait_time = 30.0
+one_shot = true
+autostart = true
+
+[node name="PreviewCamera" type="Camera2D" parent="." unique_id=1197546165]
+position = Vector2(1136, 672)
+zoom = Vector2(0.75, 0.75)
+process_callback = 0
+
+[connection signal="timeout" from="RestockTimer" to="ShelfGenerator" method="restock"]

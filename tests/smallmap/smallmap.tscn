@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://xoayt8ougpnx"]
+
+[ext_resource type="PackedScene" path="res://tests/market_demo/market_demo.tscn" id="1_arena"]
+
+[node name="Smallmap" unique_id=1526648930 instance=ExtResource("1_arena")]

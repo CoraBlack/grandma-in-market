@@ -8,14 +8,16 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
+const MARKET_LAYOUT := preload("res://resources/map/new_market_layout.tres")
 const SHOPPERS := 7
 const ROUND_SECONDS := 60.0
+const READY_ZERO_SECONDS := 0.25
 const HUD_TOP_PADDING := 64.0
 enum Phase { READY, SHOPPING, FINISHED }
 
 @export_group("开局设置")
-## 可行走场地的宽和高（像素），与 scenes/map/market_map.tscn 的可通行地面保持一致。
-@export var arena_size := Vector2i(3840, 2048)
+## 可行走场地的宽和高（像素）。
+@export var arena_size := Vector2i(MARKET_LAYOUT.floor_rect.size)
 ## 0 表示随机开局。场地、生成配置相同的情况下，使用相同的非零种子可以复现商品和位置。
 @export var random_seed: int = 0
 ## 七名老奶按列表顺序从入口出发，各自使用一份偏好资源。
@@ -48,12 +50,12 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var player_status: Label
 ## 跟随玩家头顶的“你”字标记。镜头变焦时保持屏幕字号。
 @export var player_marker: Label
-## 选手出生矩形。默认从东侧大门前沿主干道竖向排开；留空时沿底边排开。
-@export var spawn_rect := Rect2(3686, 896, 100, 256)
+## 选手出生矩形。默认在底边大门前横排。
+@export var spawn_rect: Rect2 = MARKET_LAYOUT.spawn_rect
 
 @export_group("收银台")
 ## 收银触发区（竞技场局部坐标），与 MarketLayout.checkout_rect 保持一致。
-@export var checkout_rect := Rect2(3392, 1120, 416, 320)
+@export var checkout_rect: Rect2 = MARKET_LAYOUT.checkout_rect
 ## 每节尾接子车厢带来的串车加成系数；设为 0 时倍率恒为 1。
 @export_range(0.0, 1.0, 0.01) var chain_bonus_rate := 0.1
 ## 局内收银成功时显示的金额与倍率提示（可选）。
@@ -90,9 +92,6 @@ var products: Array[ItemData]:
 
 func _ready() -> void:
 	floor_rect = Rect2(Vector2.ZERO, Vector2(arena_size))
-	var map_camera := get_node_or_null("Map/Camera2D") as Camera2D
-	if map_camera:
-		map_camera.enabled = false
 	if not spawner:
 		spawner = get_node_or_null("MarketSpawner") as MarketSpawner
 	configure_obstacles()
@@ -157,6 +156,7 @@ func _ready() -> void:
 			if block.visible and not sources.has(block):
 				sources.append(block)
 	navigation.build(global_transform * floor_rect, contestants[0].cart_radius(), sources, contestants[0].collision_mask)
+	_add_spawn_obstacles(contestants[0].collision_mask)
 	if player and camera:
 		camera.limit_left = -96
 		camera.limit_top = -96
@@ -172,7 +172,20 @@ func _ready() -> void:
 	_warm_up_navigation()
 	update_player_status()
 	update_clock()
+	_sync_hud()
 	arrange_captions()
+
+
+## 刷车与散落商品避开地图摆件和货架上的实体碰撞形状。
+func _add_spawn_obstacles(collision_mask: int) -> void:
+	var arena_inverse := global_transform.affine_inverse()
+	for source in navigation_sources:
+		for collider: CollisionShape2D in source.find_children("*", "CollisionShape2D", true, false):
+			var body := collider.get_parent() as StaticBody2D
+			if body and (body.collision_layer & collision_mask) != 0 and collider.shape and not collider.disabled:
+				var bounds := arena_inverse * collider.global_transform * collider.shape.get_rect()
+				if floor_rect.intersects(bounds):
+					obstacle_bounds.append(bounds)
 
 
 ## 预热初始出生点到货架商品、散落车与收银区的静态锚点及拐点路径，避免开局同帧决策卡顿。
@@ -204,8 +217,7 @@ func _warm_up_navigation() -> void:
 	navigation.warm_up(starts, goals)
 
 
-## 选手开局站位。设了 spawn_rect 就沿它的长边排开（右侧大门 → 沿竖直方向排），
-## 否则保持原来的底边一字排开。
+## 选手沿出生矩形长边排开，未配置出生区时沿场地底边排开。
 func _spawn_position(index: int, seats: int) -> Vector2:
 	var ratio := (float(index) + 0.5) / float(seats)
 	if spawn_rect.has_area():
@@ -288,6 +300,8 @@ func _physics_process(delta: float) -> void:
 		if phase == Phase.READY:
 			phase = Phase.SHOPPING
 			remaining = ROUND_SECONDS
+			if hud:
+				hud.set_broadcast_text("今日特价，手慢无！")
 			_sync_contestants_market_state()
 			round_music.play()
 			for npc in contestants:
@@ -307,6 +321,10 @@ func _sync_hud() -> void:
 		return
 	# 准备阶段显示整局时长 60s，开抢后再走真实倒计时。
 	hud.set_time(ROUND_SECONDS if phase == Phase.READY else remaining)
+	if phase == Phase.READY:
+		# 在准备阶段末尾露出 0，不延长准备时间。
+		var seconds := 0 if remaining <= READY_ZERO_SECONDS else ceili(remaining)
+		hud.set_broadcast_text("%ds后准备开抢！手慢无！" % seconds)
 	if player:
 		hud.set_income(player.settled_score_cents)
 		hud.set_cart_chain(player.cart_train.sub_carts.size() if player.cart_train else 0)

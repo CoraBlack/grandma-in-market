@@ -5,6 +5,8 @@ extends "res://tests/gameplay_test.gd"
 ## - 低载（已占格数 <= 4）进水 20% 概率滑倒（晕 1.0s + 掉 1 件 + 5.0s 冷却）
 
 const MAP_SCENE := preload("res://scenes/map/market_map.tscn")
+const DEMO := preload("res://tests/market_demo/market_demo.tscn")
+const Arena := preload("res://tests/npc_market/npc_market.gd")
 const PLAYER_SCENE := preload("res://scenes/characters/player.tscn")
 const CART_SCENE := preload("res://scenes/items/market_cart.tscn")
 const APPLE := preload("res://resources/items/apple.res")
@@ -40,7 +42,47 @@ func _step_physics(frames: int) -> void:
 		await physics_frame
 
 
+func test_market_splash_audio() -> void:
+	var demo: Arena = DEMO.instantiate()
+	var player := demo.player
+	var sfx := player.cart.sfx
+	sfx.set_script(Recorder)
+	sfx.local_player = true
+	var recorder := sfx as Recorder
+	var dry_pos := Vector2(544, 224)
+	player.puddle_slip_chance = 0.0
+	root.add_child(demo)
+	demo._physics_process(demo.remaining)
+	demo.round_music.stop()
+	demo.set_physics_process(false)
+	for npc in demo.contestants:
+		npc.active = false
+	player.global_position = dry_pos
+	await _step_physics(2)
+	check(not player.in_puddle and recorder.cues.count(Sound.Cue.SPLASH) == 0, "干地上不播放溅水声")
+
+	var splash_voice := recorder.get_node("SPLASH") as AudioStreamPlayer2D
+	var move_voice := recorder.get_node("MOVE_LOOP") as AudioStreamPlayer2D
+	recorder.set_motion(400.0)
+	check(splash_voice.volume_db >= move_voice.volume_db + 5.0 and splash_voice.max_polyphony == 1,
+		"入水声应高于全速车轮声，单辆车的溅水声不叠播")
+	for wet_pos in [Vector2(432, 224), Vector2(432, 224), Vector2(752, 352)]:
+		recorder.cues.clear()
+		player.global_position = wet_pos
+		await _step_physics(2)
+		check(player.in_puddle and splash_voice.playing, "新版地图的积水应启动实际播放声源")
+		await _step_physics(2)
+		check(recorder.cues == [Sound.Cue.SPLASH] and player.stun_left == 0.0,
+			"每次入水只播放一次，即使不滑倒或很快重新入水")
+		player.global_position = dry_pos
+		await _step_physics(2)
+		check(not player.in_puddle, "驶离积水后应重新允许入水音效")
+	demo.queue_free()
+	await process_frame
+
+
 func run_tests() -> void:
+	await test_market_splash_audio()
 	var world := Node2D.new()
 	var map := MAP_SCENE.instantiate() as Node2D
 	var map_camera := map.get_node_or_null("Camera2D") as Camera2D
@@ -169,8 +211,8 @@ func run_tests() -> void:
 	check(items.get_child_count() == 1, "场上应新增 1 件掉落商品")
 	check(player.puddle_slip_cooldown_left > 4.8 and player.puddle_slip_cooldown_left <= 5.0,
 		"滑倒后应进入 5.0s 冷却（实际 %.3f）" % player.puddle_slip_cooldown_left)
-	check(recorder.cues.has(Sound.Cue.SPLASH) and recorder.cues.has(Sound.Cue.DROP),
-		"滑倒时应播放 sfx_splash.ogg 与掉落音效")
+	check(recorder.cues.count(Sound.Cue.SPLASH) == 1 and recorder.cues.has(Sound.Cue.DROP),
+		"入水当帧滑倒只播放一次溅水声，并播放掉落音效")
 
 	# 4. 5s 冷却期间再次进入积水不会滑倒，冷却结束后可再次滑倒。
 	player.global_position = dry_pos
@@ -196,4 +238,4 @@ func run_tests() -> void:
 	await process_frame
 	if failures == 0:
 		print("puddles: fresh zone high-load boost, low-load 20% slip (1s stun + 1 drop + 5s cooldown) and sfx_splash passed")
-	quit(1 if failures else 0)
+	await finish_suite(1 if failures else 0)

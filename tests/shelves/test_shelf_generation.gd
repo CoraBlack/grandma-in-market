@@ -190,7 +190,7 @@ func test_scene_random_seed_zero() -> void:
 		if gen:
 			seen_npc[shelf_signature(gen)] = true
 		scene.free()
-	check(seen_npc.size() >= 2, "npc_market.tscn 在 random_seed 为 0 时应随机生成货架排布")
+	check(seen_npc.size() == 1, "npc_market.tscn 使用新地图的固定货架排布")
 
 	var seen_demo := {}
 	var demo_config_path := ""
@@ -205,12 +205,12 @@ func test_scene_random_seed_zero() -> void:
 		if gen:
 			seen_demo[shelf_signature(gen)] = true
 		demo.free()
-	check(seen_demo.size() >= 2, "market_demo.tscn 在 random_seed 为 0 时应随机生成货架排布")
+	check(seen_demo == seen_npc, "market_demo.tscn 与 npc_market.tscn 使用同样的固定货架排布")
 	var shared_npc := NPC_MARKET_SCENE.instantiate()
 	var shared_demo := MARKET_DEMO_SCENE.instantiate()
 	check(shared_npc.get_node("MarketSpawner").config == shared_demo.get_node("MarketSpawner").config
-		and shared_npc.get_node("MarketSpawner").config.resource_path == "res://resources/map/default_market_spawn.tres",
-		"market_demo 与 npc_market 共享同一份 resources/map/default_market_spawn.tres 生成配置")
+		and shared_npc.get_node("MarketSpawner").config.resource_path == "res://resources/map/new_market_spawn.tres",
+		"market_demo 与 npc_market 共享新版地图生成配置")
 	shared_npc.free()
 	shared_demo.free()
 

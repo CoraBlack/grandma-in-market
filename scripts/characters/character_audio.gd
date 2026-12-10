@@ -21,6 +21,8 @@ const STREAMS := {
 const MOVE_MIN_SPEED := 30.0
 const MOVE_FULL_SPEED := 300.0
 const MOVE_QUIET_DB := -18.0
+## 提高入水瞬间的溅水声，让它在车轮声和背景音乐中更容易听清。
+const SPLASH_GAIN_DB := 5.0
 
 ## 本地玩家居中播放，并将附近角色的听点设在自己的车上。
 @export var local_player := false
@@ -48,7 +50,9 @@ func _ready() -> void:
 		voice.max_distance = hearing_distance
 		voice.volume_db = player_volume_db if local_player else player_volume_db - npc_reduction_db
 		voice.panning_strength = 0.0 if local_player else 1.0
-		voice.max_polyphony = 1 if cue in [Cue.DRIVE_CHARGE, Cue.THROW_CHARGE, Cue.MOVE_LOOP] else 2
+		voice.max_polyphony = 1 if cue in [Cue.DRIVE_CHARGE, Cue.THROW_CHARGE, Cue.MOVE_LOOP, Cue.SPLASH] else 2
+		if cue == Cue.SPLASH:
+			voice.volume_db += SPLASH_GAIN_DB
 		add_child(voice)
 		_voices[cue] = voice
 

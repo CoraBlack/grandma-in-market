@@ -23,12 +23,12 @@ func check(ok: bool, description: String) -> void:
 		push_error(description)
 
 
-func make_arena(seed_value: int, field_size := Vector2i(3840, 2048), count := 0, with_shelves := true) -> Arena:
+func make_arena(seed_value: int, field_size := Vector2i(Arena.MARKET_LAYOUT.floor_rect.size), count := 0, with_shelves := true) -> Arena:
 	var arena: Arena = ARENA.instantiate()
 	arena.spawner.enable_shelves = with_shelves
 	arena.random_seed = seed_value
 	arena.arena_size = field_size
-	if field_size != Vector2i(3840, 2048):
+	if field_size != Vector2i(Arena.MARKET_LAYOUT.floor_rect.size):
 		arena.spawn_rect = Rect2()
 	arena.spawner.editable_config().scatter_product_count = count
 	root.add_child(arena)
@@ -86,10 +86,10 @@ func round_is_consistent(arena: Arena, expected_goods := -1) -> bool:
 
 
 func test_pickup_behind_obstacle() -> void:
-	var arena := make_arena(23, Vector2i(3840, 2048), 0, false)
+	var arena := make_arena(23, Vector2i(Arena.MARKET_LAYOUT.floor_rect.size), 0, false)
 	arena.set_physics_process(false)
 	var npc := arena.contestants[0]
-	var counter: StaticBody2D = arena.get_node("Map/Fixtures/StaticBody2D")
+	var counter: StaticBody2D = arena.get_node("Map/Fixtures/CounterLeft")
 	npc.freeze_mode = RigidBody2D.FREEZE_MODE_STATIC
 	npc.position = counter.global_position + Vector2.LEFT * 120
 	npc.cart.spawn_item(arena.products[0], counter.global_position + Vector2.RIGHT * 120)
@@ -106,11 +106,15 @@ func test_pickup_behind_obstacle() -> void:
 
 func test_arena_configuration() -> void:
 	var arena := make_arena(23)
-	var floor_rect := Rect2(Vector2.ZERO, Vector2(3840, 2048))
-	check(arena.floor_rect == floor_rect, "Apply the full 3840x2048 supermarket play area")
+	var floor_rect := Rect2(0, 0, 2272, 1344)
+	check(arena.floor_rect == floor_rect, "Apply the new 2272x1344 supermarket play area")
 	check(arena.walls != null and _walls_match_rect(arena.walls, floor_rect),
 		"Align perimeter walls with the supermarket map")
 	check(arena.get_node_or_null("Map") != null, "Mount MarketMap as a child node")
+	var checkout := arena.get_node("Map/CheckoutArea/CollisionShape2D") as CollisionShape2D
+	var checkout_size := (checkout.shape as RectangleShape2D).size
+	check(arena.checkout_rect == Rect2(checkout.global_position - checkout_size * 0.5, checkout_size),
+		"Align the checkout trigger with the new bottom checkout lane")
 	var gen := arena.spawner.shelf_generator
 	var shelves_node := arena.spawner.shelves_parent
 	var shelf_count := shelves_node.get_child_count()
@@ -120,14 +124,15 @@ func test_arena_configuration() -> void:
 		var r := zone.shelf_count_range(ShelfGenerator.MAX_SHELVES_PER_ZONE)
 		min_shelves += r.x
 		max_shelves += r.y
-	check(shelf_count >= min_shelves and shelf_count <= max_shelves and gen.goods_count() > 0 and arena.items.get_child_count() == gen.goods_count(),
-		"Populate supermarket shelves and initial shelf stock")
+	check(shelf_count == 29 and shelf_count >= min_shelves and shelf_count <= max_shelves
+		and gen.goods_count() == 85 and arena.items.get_child_count() == gen.goods_count(),
+		"Populate the new market layout with 29 shelves and 85 opening goods")
 	check(arena.navigation_sources.has(arena.get_node("Map/Fixtures")) and arena.navigation_sources.has(shelves_node),
 		"Register checkout fixtures and generated shelves as navigation obstacles")
 	check(arena.visible_field().encloses(floor_rect), "Fit the full supermarket map inside the overhead camera")
 	for npc in arena.contestants:
 		check(npc.cart.ground_bounds == floor_rect.grow(-16) and arena.spawn_rect.has_point(npc.position),
-			"Place all NPCs inside the east entrance spawn_rect")
+			"Place all NPCs inside the south entrance spawn_rect")
 		var caption_rect := npc.caption.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, npc.caption.size)
 		var sprite_rect := npc.icon.get_global_transform_with_canvas() * npc.icon.get_rect()
 		check(caption_rect.size.is_equal_approx(npc.caption.size) and not caption_rect.intersects(sprite_rect),
@@ -1225,8 +1230,8 @@ func test_combat(arena: Arena) -> void:
 	var box: Data = apple.duplicate()
 	box.length = 2
 	box.width = 1
-	a.position = Vector2(280, 400)
-	b.position = Vector2(310, 400)
+	a.position = Vector2(280, 620)
+	b.position = Vector2(310, 620)
 	check(give(a, box) and give(a, apple), "Fit a 2x1 box and an apple in an empty 2x2 cart")
 	var rejected := a.cart.spawn_item(rice, a.global_position)
 	var loaded_mass := a.mass
@@ -1248,8 +1253,8 @@ func test_combat(arena: Arena) -> void:
 	check(b.vulnerable() and b.action != Npc.Action.STUN and b.cart.held_items == [apple], "Zero throw stun keeps cargo and control")
 	rules.stun_limits = Vector2(0.5, 2.5)
 	# The projectile follows its configured directional arc, ignoring the thrower.
-	a.position = Vector2(320, 270)
-	b.position = Vector2(400, 234)
+	a.position = Vector2(320, 620)
+	b.position = Vector2(400, 584)
 	await physics_frame
 	await physics_frame
 	check(give(a, apple), "Place a light projectile on top of the rice")
@@ -1582,7 +1587,7 @@ func run_tests() -> void:
 			for npc in arena.contestants:
 				last_positions.append(npc.position)
 	check(longest_still < 3, "Shoppers must not all stand still through the second half")
-	check(consistent, "All 20 goods conserved, carts within capacity and weights displayed through the entire round")
+	check(consistent, "All opening goods conserved, carts within capacity and weights displayed through the entire round")
 	check(seen.has(Npc.Action.PICK) and seen.has(Npc.Action.DASH) and seen.has(Npc.Action.THROW) and seen.has(Npc.Action.STUN), "Seeded match exhibits shopping and both forms of combat")
 	check(arena.phase == Arena.Phase.FINISHED and arena.results.visible, "Finish and show standings")
 	# 排名口径是累计收银收益：给两位老奶记两笔结算后重排，验证名次与并列。

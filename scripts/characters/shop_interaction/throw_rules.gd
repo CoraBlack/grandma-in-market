@@ -53,6 +53,18 @@ static func ground_point(point: Vector2, bounds: Rect2) -> Vector2:
 	return point.clamp(bounds.position, bounds.end) if bounds.has_area() else point
 
 
+## 从边界内出发，返回直线首次抵达场地边界时的飞行进度。
+static func ground_travel_fraction(origin: Vector2, travel: Vector2, bounds: Rect2) -> float:
+	var end := origin + travel
+	var clipped := ground_point(end, bounds)
+	var fraction := 1.0
+	if clipped.x != end.x and travel.x != 0.0:
+		fraction = minf(fraction, (clipped.x - origin.x) / travel.x)
+	if clipped.y != end.y and travel.y != 0.0:
+		fraction = minf(fraction, (clipped.y - origin.y) / travel.y)
+	return clampf(fraction, 0.0, 1.0)
+
+
 func stun_seconds(weight: float, relative_velocity: Vector2) -> float:
 	var hit_speed := clampf(relative_velocity.length() / base_speed, hit_speed_limits.x, hit_speed_limits.y)
 	var seconds := (base_stun + weight_stun * log(1.0 + weight)) * (stun_speed_offset + stun_speed_gain * hit_speed)

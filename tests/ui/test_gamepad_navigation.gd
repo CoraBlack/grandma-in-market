@@ -1,0 +1,187 @@
+extends "res://tests/gameplay_test.gd"
+
+const MENU := preload("res://scenes/ui/main_menu.tscn")
+const HUD := preload("res://scenes/ui/hud.tscn")
+const RECEIPT := preload("res://scenes/ui/checkout_receipt.tscn")
+const RESULTS := [
+	preload("res://scenes/ui/result_success.tscn"),
+	preload("res://scenes/ui/result_failure.tscn"),
+]
+
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
+
+
+func tap(button: JoyButton) -> void:
+	for down in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.device = 2
+		event.button_index = button
+		event.pressed = down
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+
+
+func move_stick(axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = 2
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func focus_is(control: Control, message: String) -> void:
+	var focus := root.gui_get_focus_owner()
+	check(focus == control, "%s (focus: %s)" % [message, focus])
+
+
+func test_menu_and_settings() -> void:
+	var menu: Control = MENU.instantiate()
+	menu.auto_redirect_tutorial = false
+	root.add_child(menu)
+	current_scene = menu
+	await process_frame
+	focus_is(menu.start_button, "Start has initial focus")
+	tap(JOY_BUTTON_DPAD_DOWN)
+	focus_is(menu.tutorial_button, "D-pad navigates to Tutorial")
+	tap(JOY_BUTTON_DPAD_DOWN)
+	focus_is(menu.quit_button, "Navigation skips disabled Multiplayer")
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	focus_is(menu.credits_button, "D-pad reaches Credits")
+	tap(JOY_BUTTON_A)
+	check(menu.info_popup.visible, "A opens the focused popup")
+	focus_is(menu.info_close_button, "The popup owns focus")
+	tap(JOY_BUTTON_DPAD_LEFT)
+	focus_is(menu.info_close_button, "Focus stays in the popup")
+	tap(JOY_BUTTON_B)
+	check(not menu.info_popup.visible, "B closes the popup")
+	focus_is(menu.credits_button, "Closing the popup restores focus")
+	tap(JOY_BUTTON_DPAD_LEFT)
+	tap(JOY_BUTTON_DPAD_UP)
+	move_stick(JOY_AXIS_LEFT_X, 1.0)
+	move_stick(JOY_AXIS_LEFT_X, 0.0)
+	focus_is(menu.settings_button, "Left stick reaches Settings")
+	tap(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+
+	var settings := current_scene
+	check(settings != null and settings.scene_file_path.ends_with("/settings.tscn"), "A opens Settings")
+	if not settings or not settings.scene_file_path.ends_with("/settings.tscn"):
+		return
+	var mode: Control = settings.fullscreen_button if settings.resolution_button.disabled else settings.window_button
+	focus_is(mode, "Settings focuses the current display mode")
+	for step in range(2):
+		if root.gui_get_focus_owner() != settings.audio_button:
+			tap(JOY_BUTTON_DPAD_DOWN)
+	focus_is(settings.audio_button, "Down reaches Audio even if resolution is disabled")
+	tap(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+
+	var audio := current_scene
+	check(audio != null and audio.scene_file_path.ends_with("/audio_settings.tscn"), "A opens Audio Settings")
+	if not audio or not audio.scene_file_path.ends_with("/audio_settings.tscn"):
+		return
+	focus_is(audio.master_slider, "Audio Settings focuses Master Volume")
+	# Exercise Slider input without persisting a test value to the player's settings file.
+	audio.master_slider.set_block_signals(true)
+	audio.master_slider.value = 50
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	check(audio.master_slider.value == 51, "Right adjusts the focused slider")
+	tap(JOY_BUTTON_DPAD_DOWN)
+	focus_is(audio.music_slider, "Down moves to the next slider")
+	tap(JOY_BUTTON_B)
+	await process_frame
+	await process_frame
+	settings = current_scene
+	check(settings != null and settings.scene_file_path.ends_with("/settings.tscn"), "B returns from Audio Settings")
+	if not settings or not settings.scene_file_path.ends_with("/settings.tscn"):
+		return
+	for step in range(3):
+		if root.gui_get_focus_owner() != settings.help_button:
+			tap(JOY_BUTTON_DPAD_DOWN)
+	focus_is(settings.help_button, "Down reaches Controls Help")
+	tap(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	var help := current_scene
+	check(help != null and help.scene_file_path.ends_with("/controls_help.tscn"), "A opens Controls Help")
+	if help and help.scene_file_path.ends_with("/controls_help.tscn"):
+		focus_is(help.back_button, "Controls Help focuses Back")
+		tap(JOY_BUTTON_B)
+		await process_frame
+		await process_frame
+		check(current_scene != null and current_scene.scene_file_path.ends_with("/settings.tscn"),
+			"B returns from Controls Help")
+
+
+func test_pause() -> void:
+	var hud := HUD.instantiate()
+	root.add_child(hud)
+	tap(JOY_BUTTON_START)
+	await process_frame
+	check(paused, "Start opens pause settings")
+	var focus := root.gui_get_focus_owner()
+	check(focus != null and focus.name in [&"WindowButton", &"FullscreenButton"], "Pause takes focus")
+	tap(JOY_BUTTON_DPAD_DOWN)
+	tap(JOY_BUTTON_DPAD_DOWN)
+	focus = root.gui_get_focus_owner()
+	check(focus != null and focus.name in [&"ResetButton", &"BackButton", &"MenuButton"],
+		"Pause navigation skips scene-changing controls")
+	tap(JOY_BUTTON_B)
+	await process_frame
+	check(not paused, "B resumes the round")
+	hud.free()
+
+
+func test_results() -> void:
+	var receipt := RECEIPT.instantiate()
+	receipt.score_cents = 4000
+	receipt.base_cents = 4000
+	for i in range(40):
+		receipt.item_entries.append({"name": "商品 %d" % i, "count": 1, "total_cents": 100})
+	root.add_child(receipt)
+	tap(JOY_BUTTON_A)
+	await process_frame
+	await process_frame
+	check(receipt.is_ready_to_continue(), "A skips printing")
+	focus_is(receipt.continue_button, "Continue takes focus when the receipt is ready")
+	var scroll: ScrollContainer = receipt.scroll_container
+	scroll.scroll_vertical = 0
+	tap(JOY_BUTTON_DPAD_DOWN)
+	check(scroll.scroll_vertical > 0, "D-pad scrolls the long receipt")
+	tap(JOY_BUTTON_A)
+	check(receipt.is_exiting(), "A advances to the results")
+	receipt.free()
+	for packed in RESULTS:
+		var result: Control = packed.instantiate()
+		root.add_child(result)
+		await process_frame
+		focus_is(result.replay_button, "Results initially focus Replay")
+		tap(JOY_BUTTON_DPAD_RIGHT)
+		focus_is(result.menu_button, "D-pad reaches Return to Menu")
+		result.free()
+
+
+func run() -> void:
+	await test_menu_and_settings()
+	if current_scene:
+		var screen := current_scene
+		current_scene = null
+		screen.free()
+	await test_pause()
+	await test_results()
+	if failures == 0:
+		print("gamepad_navigation: menu, popups, settings, pause, receipt and results passed")
+	await finish_suite(1 if failures else 0)

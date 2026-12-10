@@ -2,7 +2,7 @@ extends SceneTree
 
 
 func finish_suite(exit_code: int) -> void:
-	# --fixed-fps 可在音频线程处理淡出前跑完整个场景。退出前让混音器回收刚停播的 WAV。
+	# --fixed-fps 可能先于音频线程跑完整个场景。退出前留出几个混音周期，让混音器释放已停播的音频。
 	paused = true
 	for voice: AudioStreamPlayer2D in root.find_children("*", "AudioStreamPlayer2D", true, false):
 		if voice.bus == &"SFX":
