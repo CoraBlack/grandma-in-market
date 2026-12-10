@@ -28,7 +28,7 @@ atlas = ExtResource("22_group_qr")
 region = Rect2(160, 704, 964, 964)
 filter_clip = true
 
-[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "multiplayer_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_body", "group_card", "info_close_button", "menu_music")]
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_details", "info_body", "group_card", "mode_options", "solo_button", "info_close_button", "info_close_label", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -38,7 +38,6 @@ grow_vertical = 2
 script = ExtResource("1_script")
 start_button = NodePath("Content/BoxContainer/MenuColumn/StartButton")
 tutorial_button = NodePath("Content/BoxContainer/MenuColumn/TutorialButton")
-multiplayer_button = NodePath("Content/BoxContainer/MenuColumn/MultiplayerButton")
 settings_button = NodePath("TopRight/SettingsButton")
 quit_button = NodePath("Content/BoxContainer/MenuColumn/QuitButton")
 credits_button = NodePath("BottomRight/CreditsButton")
@@ -47,9 +46,13 @@ group_button = NodePath("BottomRight/GroupButton")
 info_popup = NodePath("InfoPopup")
 info_panel = NodePath("InfoPopup/Panel")
 info_title = NodePath("InfoPopup/Panel/Title")
+info_details = NodePath("InfoPopup/Panel/Content/VBox/Details")
 info_body = NodePath("InfoPopup/Panel/Content/VBox/Details/Body")
 group_card = NodePath("InfoPopup/Panel/Content/VBox/Details/CommunityCard")
+mode_options = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions")
+solo_button = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions/SoloButton")
 info_close_button = NodePath("InfoPopup/Panel/Content/VBox/CloseButton")
+info_close_label = NodePath("InfoPopup/Panel/Content/VBox/CloseButton/Text")
 menu_music = NodePath("MenuMusic")
 
 [node name="Background" type="TextureRect" parent="." unique_id=1789766953]
@@ -95,7 +98,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 150
-theme_override_constants/margin_top = 130
+theme_override_constants/margin_top = 176
 theme_override_constants/margin_right = 100
 theme_override_constants/margin_bottom = 40
 
@@ -140,7 +143,7 @@ theme_override_font_sizes/font_size = 50
 text = "手慢无，车慢输！"
 
 [node name="GapB" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=1807590325]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 212)
 layout_mode = 2
 mouse_filter = 2
 
@@ -164,7 +167,7 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.0431373, 0.0705882, 0.109804, 1)
 theme_override_font_sizes/font_size = 45
-text = "开始抢购"
+text = "开始游玩"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -198,36 +201,6 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="GapD" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=32218632]
-custom_minimum_size = Vector2(0, 26)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="MultiplayerButton" type="TextureButton" parent="Content/BoxContainer/MenuColumn" unique_id=1842764503]
-custom_minimum_size = Vector2(620, 90)
-layout_mode = 2
-focus_mode = 0
-disabled = true
-texture_normal = ExtResource("9_secondary_normal")
-texture_pressed = ExtResource("11_secondary_pressed")
-texture_hover = ExtResource("10_secondary_hover")
-texture_disabled = ExtResource("12_secondary_disabled")
-ignore_texture_size = true
-stretch_mode = 0
-
-[node name="Text" type="Label" parent="Content/BoxContainer/MenuColumn/MultiplayerButton" unique_id=1842764504]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(0.62, 0.68, 0.76, 1)
-theme_override_font_sizes/font_size = 40
-text = "联机模式（暂未开放）"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="GapE" type="Control" parent="Content/BoxContainer/MenuColumn" unique_id=1842764505]
 custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
 mouse_filter = 2
@@ -525,6 +498,89 @@ offset_bottom = 346.0
 theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
 theme_override_font_sizes/font_size = 24
 text = "群号 1104658424"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ModeOptions" type="VBoxContainer" parent="InfoPopup/Panel/Content/VBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="SoloButton" type="TextureButton" parent="InfoPopup/Panel/Content/VBox/ModeOptions"]
+custom_minimum_size = Vector2(620, 116)
+layout_mode = 2
+texture_normal = ExtResource("5_primary_normal")
+texture_pressed = ExtResource("7_primary_pressed")
+texture_hover = ExtResource("6_primary_hover")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="InfoPopup/Panel/Content/VBox/ModeOptions/SoloButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 10.0
+offset_bottom = -18.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0431373, 0.0705882, 0.109804, 1)
+theme_override_constants/line_spacing = 0
+theme_override_font_sizes/font_size = 26
+text = "单人抢购
+60 秒限时抢购"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SpectatorButton" type="TextureButton" parent="InfoPopup/Panel/Content/VBox/ModeOptions"]
+custom_minimum_size = Vector2(620, 116)
+layout_mode = 2
+focus_mode = 0
+disabled = true
+texture_normal = ExtResource("9_secondary_normal")
+texture_disabled = ExtResource("12_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="InfoPopup/Panel/Content/VBox/ModeOptions/SpectatorButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 10.0
+offset_bottom = -18.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.62, 0.68, 0.76, 1)
+theme_override_constants/line_spacing = 0
+theme_override_font_sizes/font_size = 26
+text = "斗蛐蛐模式（观战模式）
+围观 AI 老奶混战 · 敬请期待"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MultiplayerButton" type="TextureButton" parent="InfoPopup/Panel/Content/VBox/ModeOptions"]
+custom_minimum_size = Vector2(620, 116)
+layout_mode = 2
+focus_mode = 0
+disabled = true
+texture_normal = ExtResource("9_secondary_normal")
+texture_disabled = ExtResource("12_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="InfoPopup/Panel/Content/VBox/ModeOptions/MultiplayerButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 10.0
+offset_bottom = -18.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.62, 0.68, 0.76, 1)
+theme_override_font_sizes/font_size = 26
+text = "联机模式（暂未开放）"
 horizontal_alignment = 1
 vertical_alignment = 1
 

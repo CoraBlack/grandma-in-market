@@ -2,6 +2,7 @@ extends "res://tests/gameplay_test.gd"
 ## 主菜单结构测试：项目拉伸保持等比留边、菜单在容器里、按钮尺寸与节点路径正确。
 
 const MENU := preload("res://scenes/ui/main_menu.tscn")
+const Keyboard := preload("res://tests/keyboard_input.gd")
 
 var failures := 0
 
@@ -37,7 +38,6 @@ func run() -> void:
 	var buttons := {
 		"StartButton": Vector2(620, 90),
 		"TutorialButton": Vector2(620, 90),
-		"MultiplayerButton": Vector2(620, 90),
 		"QuitButton": Vector2(620, 90),
 	}
 	for button_name in buttons:
@@ -45,8 +45,9 @@ func run() -> void:
 		check(button != null and button.custom_minimum_size == buttons[button_name],
 			"%s uses the container size instead of fixed offsets" % button_name)
 		check(button is TextureButton, "%s is a TextureButton like the button kit" % button_name)
-	var mp_btn: BaseButton = column.get_node_or_null("MultiplayerButton") if column else null
-	check(mp_btn != null and mp_btn.disabled, "MultiplayerButton is disabled")
+	check(column.find_children("*", "BaseButton", true, false).size() == 3,
+		"The main column offers only Start, Tutorial and Quit")
+	check(menu.start_button.get_node("Text").text == "开始游玩", "Start opens play mode selection")
 	var settings_btn: BaseButton = menu.get_node_or_null("TopRight/SettingsButton")
 	check(settings_btn != null and settings_btn is TextureButton, "Settings icon button sits in top-right")
 	var credits_btn: BaseButton = menu.get_node_or_null("BottomRight/CreditsButton")
@@ -67,6 +68,30 @@ func run() -> void:
 	check(number.text == "群号 1104658424", "The group card shows the correct number")
 	var popup: Control = menu.get_node_or_null("InfoPopup")
 	check(popup != null and not popup.visible, "InfoPopup is hidden initially")
+	menu.start_button.pressed.emit()
+	await process_frame
+	await process_frame
+	check(popup.visible and menu.info_title.text == "选择模式" and menu.mode_options.is_visible_in_tree()
+		and not menu.info_details.is_visible_in_tree() and menu.info_close_label.text == "返回",
+		"Start opens the shared popup with three mode choices and a Back button")
+	check(menu.mode_options.get_child_count() == 3 and not menu.solo_button.disabled
+		and "60 秒限时抢购" in menu.solo_button.get_node("Text").text,
+		"Solo is available with its round duration shown")
+	var spectator: BaseButton = menu.mode_options.get_node("SpectatorButton")
+	var multiplayer: BaseButton = menu.mode_options.get_node("MultiplayerButton")
+	check(spectator.disabled and "敬请期待" in spectator.get_node("Text").text
+		and multiplayer.disabled and "暂未开放" in multiplayer.get_node("Text").text,
+		"Spectator and multiplayer are disabled with their availability shown")
+	check(multiplayer.get_global_rect().end.y <= menu.info_close_button.get_global_rect().position.y,
+		"All mode buttons fit above Back")
+	for mode_button: BaseButton in menu.mode_options.get_children():
+		var label := mode_button.get_node("Text") as Label
+		check(label.get_line_count() == label.get_visible_line_count()
+			and label.get_global_rect().end.y <= mode_button.get_global_rect().end.y - 16.0,
+			"%s fits its text above the button texture's bottom bevel" % mode_button.name)
+	Keyboard.send_key(KEY_ESCAPE, true)
+	Keyboard.send_key(KEY_ESCAPE, false)
+	check(not popup.visible and menu.start_button.has_focus(), "Escape closes mode selection and restores focus")
 	if credits_btn and popup:
 		credits_btn.pressed.emit()
 		check(popup.visible and menu.info_title.text == "制作成员", "Credits button opens credits popup")
@@ -111,10 +136,19 @@ func run() -> void:
 	check(music != null and music.bus == &"BGM" and music.autoplay and music.playing,
 		"Main menu BGM plays automatically on the BGM bus")
 	var consts: Dictionary = menu.get_script().get_script_constant_map()
-	check(consts.get("LOADING_SCENE") == "res://scenes/ui/loading.tscn",
-		"Start enters the loading screen before the game")
-	check(ResourceLoader.exists("res://scenes/ui/loading.tscn"), "The loading scene exists")
-	menu.free()
+	current_scene = menu
+	menu.start_button.pressed.emit()
+	menu.solo_button.pressed.emit()
+	await scene_changed
+	check(current_scene.scene_file_path == consts.get("LOADING_SCENE")
+		and current_scene.next_scene == consts.get("MARKET_SCENE"),
+		"Solo goes straight to the existing game through the loading screen")
+	await scene_changed
+	check(current_scene.scene_file_path == consts.get("MARKET_SCENE"),
+		"Solo enters the market demo without another selection")
+	var market := current_scene
+	current_scene = null
+	market.free()
 	if failures == 0:
 		print("main_menu: keep-aspect stretch, container layout and button paths passed")
 	await finish_suite(1 if failures else 0)

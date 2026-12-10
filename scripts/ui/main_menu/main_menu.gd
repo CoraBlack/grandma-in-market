@@ -26,7 +26,6 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 ## 按钮与节点由场景注入，便于美术/策划在编辑器里调整布局而不改代码。
 @export var start_button: BaseButton
 @export var tutorial_button: BaseButton
-@export var multiplayer_button: BaseButton
 @export var settings_button: BaseButton
 @export var quit_button: BaseButton
 @export var credits_button: BaseButton
@@ -35,9 +34,13 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 @export var info_popup: Control
 @export var info_panel: Control
 @export var info_title: Label
+@export var info_details: Container
 @export var info_body: Label
 @export var group_card: Control
+@export var mode_options: Container
+@export var solo_button: BaseButton
 @export var info_close_button: BaseButton
+@export var info_close_label: Label
 @export var menu_music: AudioStreamPlayer
 
 var _menu_controls: Array[Control]
@@ -52,8 +55,8 @@ func _ready() -> void:
 		start_button.pressed.connect(_on_start_pressed)
 	if tutorial_button:
 		tutorial_button.pressed.connect(_on_tutorial_pressed)
-	if multiplayer_button:
-		multiplayer_button.disabled = true
+	if solo_button:
+		solo_button.pressed.connect(_on_solo_pressed)
 	if settings_button:
 		settings_button.pressed.connect(_on_settings_pressed)
 	if quit_button:
@@ -70,7 +73,9 @@ func _ready() -> void:
 		info_popup.hide()
 	_menu_controls = [start_button, tutorial_button, settings_button, quit_button, credits_button, asset_credits_button, group_button]
 	UiFocus.setup(_menu_controls, start_button)
-	UiFocus.setup([info_close_button])
+	UiFocus.setup([solo_button, info_close_button])
+	UiFocus.link(solo_button, SIDE_BOTTOM, info_close_button)
+	UiFocus.link(info_close_button, SIDE_TOP, solo_button)
 	UiFocus.link(start_button, SIDE_TOP, settings_button)
 	UiFocus.link(start_button, SIDE_RIGHT, settings_button)
 	UiFocus.link(tutorial_button, SIDE_RIGHT, settings_button)
@@ -101,6 +106,14 @@ func _enter_via_loading(target_scene: String) -> void:
 
 
 func _on_start_pressed() -> void:
+	info_title.text = "选择模式"
+	info_details.hide()
+	mode_options.show()
+	info_close_label.text = "返回"
+	_open_info_popup(solo_button, 365.0)
+
+
+func _on_solo_pressed() -> void:
 	_enter_via_loading(MARKET_SCENE)
 
 
@@ -134,18 +147,27 @@ func show_info_popup(title_text: String, body_text: String, show_group_card := f
 		info_body.text = body_text
 	if group_card:
 		group_card.visible = show_group_card
+	info_details.show()
+	mode_options.hide()
+	info_close_label.text = "关闭"
+	_open_info_popup(info_close_button, half_height)
+
+
+func _open_info_popup(initial_focus: BaseButton, half_height: float) -> void:
 	if info_panel:
 		info_panel.offset_top = -half_height
 		info_panel.offset_bottom = half_height
 	if info_popup:
 		if not info_popup.visible:
 			_focus_before_popup = get_viewport().gui_get_focus_owner()
+			if initial_focus == solo_button:
+				_focus_before_popup = start_button
 			for control in _menu_controls:
 				if control:
 					control.focus_mode = Control.FOCUS_NONE
 		info_popup.show()
-		if info_close_button:
-			info_close_button.grab_focus()
+		if initial_focus:
+			initial_focus.grab_focus()
 
 
 func close_info_popup() -> void:

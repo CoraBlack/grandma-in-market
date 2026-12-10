@@ -1,5 +1,5 @@
 extends Control
-## 加载界面：从主菜单点「开始抢购」后进入，进度条走完后加载并进入对局。本界面没有可点击的按钮。
+## 加载界面：进度条走完后进入指定场景。本界面没有可点击的按钮。
 
 const NEXT_SCENE := "res://scenes/levels/market_demo.tscn"
 const LOADING_SCENE_PATH := "res://scenes/ui/loading.tscn"
