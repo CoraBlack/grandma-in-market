@@ -203,6 +203,13 @@ func _ready() -> void:
 	refresh_caption()
 
 
+func settlement_record(player_id: int) -> Dictionary:
+	var record := super(player_id)
+	record["tag"] = preference.tag
+	record["nickname"] = preference.nickname
+	return record
+
+
 func _on_inventory_changed() -> void:
 	crowd.reset_observation()
 	if action == Action.AIM_THROW and pending_ammo not in cart.all_held_items():
@@ -1930,7 +1937,7 @@ func _time_error_factor() -> float:
 		return 1.0
 	if drive_time >= _time_bias_expires:
 		if not _time_rng_ready:
-			_time_rng.seed = hash(preference.nickname)
+			_time_rng.seed = preference.checkout_time_seed
 			_time_rng_ready = true
 		_time_bias = _time_rng.randf_range(-error, error)
 		_time_bias_expires = drive_time + TIME_BIAS_SECONDS

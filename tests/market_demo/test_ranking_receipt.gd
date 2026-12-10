@@ -2,6 +2,15 @@ extends "res://tests/gameplay_test.gd"
 
 const DEMO := preload("res://scenes/levels/market_demo.tscn")
 const Arena := preload("res://scripts/levels/market_round.gd")
+const NPC_NAMES := {
+	"就近拿货": "老太",
+	"精打细算": "老王",
+	"专挑清静": "老梅",
+	"爱凑热闹": "老野",
+	"眼疾脚快": "老海",
+	"认准一件": "老水",
+	"错峰淘货": "老kie",
+}
 
 var failures := 0
 
@@ -41,6 +50,16 @@ func open_settlement(player_score := 0) -> Control:
 func run_tests() -> void:
 	var receipt := open_settlement()
 	var arena := current_scene as Arena
+	var seen_tags := {}
+	for npc in arena.contestants:
+		var tag: String = npc.preference.tag
+		var nickname: String = npc.preference.nickname
+		check(NPC_NAMES.get(tag) == nickname and not seen_tags.has(tag),
+			"Each NPC has the matching display name and a unique internal tag")
+		seen_tags[tag] = true
+		check(npc.caption.text.begins_with(nickname + " · ") and tag not in npc.caption.text,
+			"NPC captions show display names and hide internal tags")
+	check(seen_tags.size() == NPC_NAMES.size(), "All seven named NPCs play in the round")
 	check(receipt != null and receipt.is_entering() and not arena.results.visible,
 		"A zero-score player still sees the personal receipt first")
 	receipt.skip_printing(false, false)
@@ -62,6 +81,9 @@ func run_tests() -> void:
 		var rank_label := row.find_child("Rank", true, false) as Label
 		var amount := row.find_child("Amount", true, false) as Label
 		var style := row.get_theme_stylebox("panel") as StyleBoxFlat
+		if record.player_id != arena.player.get_index():
+			check(NPC_NAMES.get(record.tag) == record.nickname and record.tag not in name_label.text,
+				"NPC settlement records keep the tag while the ranking shows the display name")
 		check(name_label.text == record.nickname and rank_label.text == str(record.rank)
 			and amount.text == "¥ %.2f" % (int(record.final_score) / 100.0) and portrait.texture != null,
 			"Ranking row matches the settlement record including portrait and exact amount")

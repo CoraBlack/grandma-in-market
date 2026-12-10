@@ -501,9 +501,9 @@ func finish_round() -> void:
 		var cents := shopper.settled_score_cents
 		if index == 0 or cents != previous:
 			rank = index + 1
-		var nickname: String = shopper.preference.nickname if shopper is Npc else "玩家（你）"
-		rows.append("%d　%s　¥%.2f" % [rank, nickname, cents / 100.0])
 		var record := shopper.settlement_record(shopper.get_index())
+		var nickname: String = record.get("nickname", "玩家（你）")
+		rows.append("%d　%s　¥%.2f" % [rank, nickname, cents / 100.0])
 		record["rank"] = rank
 		record["nickname"] = nickname
 		results_data.append(record)

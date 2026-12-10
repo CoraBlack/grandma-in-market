@@ -181,7 +181,7 @@ func test_upgrade_cart(seat: int) -> void:
 	shopper.set_action(Npc.Action.PATROL)
 	shopper.decide()
 	check(shopper.action == Npc.Action.SWAP and shopper.target == item and "挑货换货" in shopper.caption.text,
-		"%s leaves patrol for a profitable upgrade" % shopper.preference.nickname)
+		"%s leaves patrol for a profitable upgrade" % shopper.preference.tag)
 	check(not shopper.cart.try_pick_up(item, true) and shopper.cart.used_slots() == 4, "No advance payment for a distant item")
 	rival.position = item.position
 	rival.cart.try_pick_up(item)

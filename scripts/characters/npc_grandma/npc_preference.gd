@@ -1,6 +1,8 @@
 class_name NpcPreference
 extends Resource
 
+## 用于查找与调试记录的内部标签。
+@export var tag := ""
 ## 头顶标签和结算榜使用的名字。
 @export var nickname := "老奶"
 ## 用于头顶标签和指引线的识别色。
@@ -69,6 +71,8 @@ extends Resource
 @export_range(0.0, 1.0, 0.05) var deadline_risk := 0.5
 ## 对「回收银台还要多久」的估算误差比例。每隔几秒重新抽一次偏差，所以有的 NPC 会误判，踩点才到或赶不上。
 @export_range(0.0, 0.5, 0.05) var time_estimate_error := 0.2
+## 保存独立随机种子，改名时可以保留原来的估时偏差序列。
+@export_storage var checkout_time_seed := hash("老奶")
 
 @export_group("视野与探索")
 ## 无货架遮挡时的直视寻货半径倍率（乘以角色基础 sight_radius）。
