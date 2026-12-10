@@ -122,7 +122,17 @@ func try_pick_up_at(world_position: Vector2) -> bool:
 	return false
 
 
-func nearest_pickable_item(search_from := Vector2.INF, search_radius := INF) -> Item:
+func capacity_blocked_item_at(world_position: Vector2) -> Item:
+	if not items_parent:
+		return null
+	for index in range(items_parent.get_child_count() - 1, -1, -1):
+		var item: Item = items_parent.get_child(index)
+		if item.contains_point(world_position) and item.can_pick_up(global_position, pickup_radius, get_parent()) and not can_fit(item.data):
+			return item
+	return null
+
+
+func nearest_pickable_item(search_from := Vector2.INF, search_radius := INF, require_space := true) -> Item:
 	if not items_parent:
 		return null
 	var origin := search_from if search_from.is_finite() else global_position
@@ -133,7 +143,7 @@ func nearest_pickable_item(search_from := Vector2.INF, search_radius := INF) -> 
 		var distance := origin.distance_squared_to(item.global_position)
 		if distance > radius_squared or distance >= best_distance:
 			continue
-		if item.can_pick_up(global_position, pickup_radius, get_parent()) and can_fit(item.data):
+		if item.can_pick_up(global_position, pickup_radius, get_parent()) and (not require_space or can_fit(item.data)):
 			nearest = item
 			best_distance = distance
 	return nearest

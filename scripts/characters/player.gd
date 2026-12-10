@@ -1,6 +1,7 @@
 extends "res://scripts/characters/market_character.gd"
 
 signal world_clicked(world_position: Vector2)
+signal pickup_capacity_blocked
 
 const AIM_ACTIONS := [&"aim_left", &"aim_right", &"aim_up", &"aim_down"]
 const CLICK_ASSIST_RADIUS := 42.0
@@ -22,6 +23,8 @@ const CLICK_ASSIST_RADIUS := 42.0
 @export var pull_indicator: Line2D
 ## 跟随角色并在蓄力时拉远的镜头。
 @export var camera: Camera2D
+## 以屏幕像素绘制在车头上方的拾取反馈。
+@export var pickup_hint: Label
 
 var allow_ready_charge := false
 var charging := false
@@ -38,6 +41,7 @@ var _item_input: InputEvent
 var _cutting := false
 var _cut_held_seconds := 0.0
 var _cut_input: InputEvent
+var _pickup_hint_tween: Tween
 
 
 func _ready() -> void:
@@ -206,7 +210,36 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 func _on_world_clicked(world_position: Vector2) -> void:
 	if cart_train.try_attach_cart_at(world_position) or cart.try_pick_up_at(world_position):
 		return
-	try_interact_nearest(world_position, CLICK_ASSIST_RADIUS)
+	var blocked_item := cart.capacity_blocked_item_at(world_position)
+	if not blocked_item:
+		if try_interact_nearest(world_position, CLICK_ASSIST_RADIUS):
+			return
+		blocked_item = cart.nearest_pickable_item(world_position, CLICK_ASSIST_RADIUS, false)
+	if blocked_item:
+		_show_pickup_capacity_feedback()
+
+
+func _show_pickup_capacity_feedback() -> void:
+	if pickup_hint:
+		if _pickup_hint_tween:
+			_pickup_hint_tween.kill()
+		var grid_size := cart.active_grid_size()
+		pickup_hint.text = "车满了！" if cart.used_slots() >= grid_size.x * grid_size.y else "装不下大件！"
+		pickup_hint.reset_size()
+		pickup_hint.modulate.a = 1.0
+		pickup_hint.show()
+		_update_pickup_hint_position()
+		_pickup_hint_tween = create_tween()
+		_pickup_hint_tween.tween_property(pickup_hint, "modulate:a", 0.0, 0.72).set_delay(0.18)
+		_pickup_hint_tween.tween_callback(pickup_hint.hide)
+	cart.sfx.play(Sound.Cue.PICKUP_BLOCKED)
+	pickup_capacity_blocked.emit()
+
+
+func _update_pickup_hint_position() -> void:
+	var head := head_sprite.get_global_transform_with_canvas().origin
+	var rise := (1.0 - pickup_hint.modulate.a) * 22.0
+	pickup_hint.position = head - Vector2(pickup_hint.size.x * 0.5, pickup_hint.size.y + 16.0 + rise)
 
 
 ## 手柄从车头查找最近目标，鼠标点空时从落点查找。
@@ -246,6 +279,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if pickup_hint and pickup_hint.visible:
+		_update_pickup_hint_position()
 	if zoom_progress != charge_progress:
 		zoom_progress = move_toward(zoom_progress, charge_progress, delta / zoom_seconds)
 		camera.zoom = normal_zoom * lerpf(1.0, pull_zoom, zoom_progress)

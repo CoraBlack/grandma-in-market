@@ -13,6 +13,11 @@ const Interaction := preload("res://scripts/characters/shop_interaction/shop_int
 var _grid_size := Vector2i(2, 2)
 var _target_panel_size := Vector2(112.0, 112.0)
 var _cur_panel_size := Vector2(112.0, 112.0)
+var _flash_tween: Tween
+var _flash_alpha := 0.0:
+	set(value):
+		_flash_alpha = value
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -20,9 +25,18 @@ func _ready() -> void:
 	player.cart.inventory_changed.connect(_sync_items)
 	player.cart.selection_changed.connect(_sync_selection)
 	player.cart.throw_mode_changed.connect(_sync_selection)
+	player.pickup_capacity_blocked.connect(_flash_capacity_border)
 	resized.connect(_layout_slots)
 	_sync_items()
 	snap_animations()
+
+
+func _flash_capacity_border() -> void:
+	if _flash_tween:
+		_flash_tween.kill()
+	_flash_alpha = 1.0
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(self, "_flash_alpha", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func snap_animations() -> void:
@@ -111,6 +125,8 @@ func _draw() -> void:
 				continue
 			draw_rect(rect, Color(0.08, 0.11, 0.12, 0.86))
 			draw_rect(rect.grow(-0.5), Color(0.40, 0.48, 0.48, 1.0), false, 1.0)
+	if _flash_alpha > 0.0:
+		draw_rect(border_box.grow(2.0), Color(1.0, 0.25, 0.20, _flash_alpha), false, 3.0)
 
 
 func _layout_slots() -> void:

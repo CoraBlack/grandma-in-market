@@ -90,6 +90,41 @@ func test_mouse_click_assist() -> void:
 	scene.free()
 
 
+func test_pickup_capacity_feedback() -> void:
+	var scene: ShopTest = FIXTURE.instantiate()
+	scene.player.camera.position_smoothing_enabled = false
+	root.add_child(scene)
+	await ticks(2)
+	var player := scene.player
+	var cart := player.cart
+	var bar: InventoryBar = player.get_node("Hud/InventoryBar")
+	var voice := cart.sfx.get_node("PICKUP_BLOCKED") as AudioStreamPlayer2D
+	var origin := cart.global_position
+	for index in 3:
+		check(cart.try_pick_up(cart.spawn_item(scene.samples[0], origin)), "Fill three inventory slots")
+	var large_item := cart.spawn_item(scene.samples[1], origin + Vector2.RIGHT * 36.0)
+	tap_mouse(large_item.global_position)
+	check(player.pickup_hint.visible and player.pickup_hint.text == "装不下大件！" and not large_item.is_queued_for_deletion(),
+		"Clicking a large item with one slot left shows the capacity hint")
+	check(bar._flash_alpha > 0.0 and voice.playing, "The failed pickup flashes the border and plays the cue")
+	check(player.pickup_hint.mouse_filter == Control.MOUSE_FILTER_IGNORE and not paused and not player.freeze,
+		"Capacity feedback leaves gameplay and mouse input active")
+	await ticks(24)
+	check(player.pickup_hint.visible and player.pickup_hint.modulate.a < 1.0 and is_zero_approx(bar._flash_alpha),
+		"The border clears while the floating hint fades")
+	await ticks(36)
+	check(not player.pickup_hint.visible, "The hint disappears within one second")
+
+	check(cart.try_pick_up(cart.spawn_item(scene.samples[0], origin)), "Fill the last inventory slot")
+	var small_item := cart.spawn_item(scene.samples[0], origin + Vector2.LEFT * 36.0)
+	tap_mouse(origin + Vector2.UP * 100.0)
+	check(not player.pickup_hint.visible, "Clicking away from reachable items is silent with a full cart")
+	tap_mouse(small_item.global_position + Vector2.UP * 25.0)
+	check(player.pickup_hint.visible and player.pickup_hint.text == "车满了！" and not small_item.is_queued_for_deletion(),
+		"A click near a reachable item shows the full-cart hint")
+	scene.free()
+
+
 func test_spawn_and_attachment_rules() -> void:
 	var scene: ShopTest = FIXTURE.instantiate()
 	scene.player.camera.position_smoothing_enabled = false
@@ -941,6 +976,7 @@ func test_cart_cutting_and_cart_queue_ui() -> void:
 
 func run_tests() -> void:
 	await test_mouse_click_assist()
+	await test_pickup_capacity_feedback()
 	await test_spawn_and_attachment_rules()
 	await test_capacity_expansion_bundled_cargo_and_hud()
 	await test_train_weight_slowdown_player_and_npc()

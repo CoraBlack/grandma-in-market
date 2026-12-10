@@ -1,7 +1,7 @@
 extends Node2D
 ## 每辆车自带声源。长按声各占独立声道，以便弹射与投掷分别取消。
 
-enum Cue { PICKUP, DROP, DASH, THROW, RAM_HIT, SIDE_PUSH, STUN, DRIVE_CHARGE, THROW_CHARGE, CHECKOUT, MOVE_LOOP, SPLASH }
+enum Cue { PICKUP, DROP, DASH, THROW, RAM_HIT, SIDE_PUSH, STUN, DRIVE_CHARGE, THROW_CHARGE, CHECKOUT, MOVE_LOOP, SPLASH, PICKUP_BLOCKED }
 const CHARGE := preload("res://asserts/audio/sfx/sfx_charge.ogg")
 const STREAMS := {
 	Cue.PICKUP: preload("res://asserts/audio/sfx/sfx_pickup.ogg"),
@@ -16,6 +16,7 @@ const STREAMS := {
 	Cue.CHECKOUT: preload("res://asserts/audio/sfx/sfx_checkout.ogg"),
 	Cue.MOVE_LOOP: preload("res://asserts/audio/sfx/sfx_cart_move_loop.ogg"),
 	Cue.SPLASH: preload("res://asserts/audio/sfx/sfx_splash.ogg"),
+	Cue.PICKUP_BLOCKED: preload("res://asserts/audio/alts/sfx_checkout_scanner_beep.wav"),
 }
 ## 车速超过此值才播放滚动声，达到巡航速度参考值时音量最大。
 const MOVE_MIN_SPEED := 30.0
@@ -41,7 +42,7 @@ func _ready() -> void:
 		add_child(listener)
 		listener.make_current()
 	for cue: Cue in STREAMS:
-		if cue == Cue.STUN and not local_player:
+		if cue in [Cue.STUN, Cue.PICKUP_BLOCKED] and not local_player:
 			continue
 		var voice := AudioStreamPlayer2D.new()
 		voice.name = Cue.keys()[cue]
@@ -53,6 +54,10 @@ func _ready() -> void:
 		voice.max_polyphony = 1 if cue in [Cue.DRIVE_CHARGE, Cue.THROW_CHARGE, Cue.MOVE_LOOP, Cue.SPLASH] else 2
 		if cue == Cue.SPLASH:
 			voice.volume_db += SPLASH_GAIN_DB
+		elif cue == Cue.PICKUP_BLOCKED:
+			voice.volume_db -= 8.0
+			voice.pitch_scale = 0.75
+			voice.max_polyphony = 1
 		add_child(voice)
 		_voices[cue] = voice
 
