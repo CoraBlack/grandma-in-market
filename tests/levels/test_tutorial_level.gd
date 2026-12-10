@@ -42,6 +42,14 @@ func _teleport(body: RigidBody2D, pos: Vector2) -> void:
 	PhysicsServer2D.body_set_state(body.get_rid(), PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.ZERO)
 
 
+func _throw_selected(level: TutorialScript, aim_point: Vector2) -> void:
+	var cart := level.player.cart
+	cart.pointer_world_position = aim_point
+	cart.begin_use()
+	cart.press_started_ms -= ceili((cart.throw_rules.hold_seconds + cart.throw_rules.charge_seconds) * 1000)
+	cart.finish_use()
+
+
 func run_tests() -> void:
 	await _test_tutorial_map()
 	await _test_tutorial_flow()
@@ -159,13 +167,46 @@ func _test_tutorial_flow() -> void:
 
 	_teleport(player, level.lettuce_item.global_position)
 	check(player.cart.try_pick_up(level.lettuce_item), "拾取生菜准备投掷")
-	check("Tab / RB" in level.hud.broadcast_label.text, "投掷教学显示正确的模式切换键")
-	var dir_to_npc := player.global_position.direction_to(npc.global_position)
-	player.cart.throw_at(0, dir_to_npc, 0.8)
+	_throw_selected(level, npc.global_position)
+	var thrown_lettuce := level.lettuce_item
 	await _step_frames(30)
 	check(level.step == TutorialScript.Step.WAIT_NPC_RECOVER, "生菜命中 NPC 后进入眩晕等待")
 
-	# 等待眩晕预览结束进入 RAM_NPC
+	await _wait_for_step(level, TutorialScript.Step.REPICK_LETTUCE)
+	check(npc.stun_left <= 0.0 and level.lettuce_item == thrown_lettuce, "等老奶恢复后，提示捡回实际扔出的生菜")
+	var watermelon := level._watermelon_data
+	check(watermelon not in player.cart.held_items, "捡回生菜前不会发放西瓜")
+	_teleport(player, thrown_lettuce.global_position)
+	check(player.cart.try_pick_up(thrown_lettuce), "捡回生菜后发放西瓜")
+	check(level.step == TutorialScript.Step.THROW_HEAVY and player.cart.held_items.size() == 2
+		and watermelon in player.cart.held_items, "西瓜直接进入背包并保留生菜")
+	check("Tab / RB" in level.hud.broadcast_label.text and player.cart.next_use_item() != watermelon,
+		"默认投掷模式选中生菜，并提示玩家切换")
+	Keyboard.send_key(KEY_TAB, true)
+	Keyboard.send_key(KEY_TAB, false)
+	check(player.cart.next_use_item() == watermelon and "已选中西瓜" in level.hud.broadcast_label.text,
+		"实际按 Tab 切到重物优先，并选中西瓜")
+	_teleport(player, npc.global_position + Vector2.RIGHT * 90.0)
+	_throw_selected(level, npc.global_position + Vector2.DOWN * 160.0)
+	await _step_frames(38)
+	check(level.step == TutorialScript.Step.THROW_HEAVY and "捡回西瓜" in level.hud.broadcast_label.text,
+		"西瓜未命中时可捡回重试")
+	var watermelon_position := level.watermelon_item.global_position
+	screen_transform = level.get_viewport().get_canvas_transform()
+	level.watermelon_item.global_position = screen_transform.affine_inverse() * Vector2(-100, view.get_center().y)
+	level._update_objective_indicator()
+	check(level.objective_indicator.visible and level.objective_label.text == "西瓜", "扔偏的西瓜在屏幕外时显示方向")
+	level.watermelon_item.global_position = watermelon_position
+	_teleport(player, watermelon_position)
+	check(player.cart.try_pick_up(level.watermelon_item), "可以捡回扔偏的西瓜")
+	_teleport(player, npc.global_position + Vector2.RIGHT * 90.0)
+	_throw_selected(level, npc.global_position)
+	await _step_frames(20)
+	check(level.step == TutorialScript.Step.WAIT_NPC_RECOVER and npc.stun_left > 0
+		and "恭喜你学会了重物投掷" in level.hud.broadcast_label.text,
+		"重物优先模式下西瓜命中后，播放成功提示并等待 NPC 恢复")
+
+	# 等待西瓜命中后的眩晕结束，进入冲撞教学。
 	await _wait_for_step(level, TutorialScript.Step.RAM_NPC)
 	check(level.step == TutorialScript.Step.RAM_NPC, "NPC 解晕后直接解除保护并进入冲撞教学 RAM_NPC")
 	check(npc.recovery_left <= 0.0 and npc.allow_ram_stun, "教学 NPC 已解除受击保护且允许冲撞致晕")

@@ -6,10 +6,12 @@ const Player := preload("res://scripts/characters/player.gd")
 const Profile := preload("res://scripts/characters/npc_grandma/npc_preference.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
+const Interaction := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
 const Catalog := preload("res://scripts/items/item_catalog.gd")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
 const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
+const WATERMELON_TEMPLATE: ItemData = preload("res://resources/items/watermelon.res")
 
 enum Phase { TUTORIAL, SHOPPING, FINISHED }
 enum Step {
@@ -19,6 +21,8 @@ enum Step {
 	DROP_LETTUCE,
 	THROW_HIT_NPC,
 	WAIT_NPC_RECOVER,
+	REPICK_LETTUCE,
+	THROW_HEAVY,
 	RAM_NPC,
 	LINK_BOTH_FOR_CUT_ALL,
 	LINK_BOTH_FOR_CUT_PART,
@@ -26,7 +30,7 @@ enum Step {
 	CHECKOUT_ROUND,
 	DONE,
 }
-enum Lesson { MOVE, DASH, PICKUP, DROP, THROW, RAM, LINK, CUT_ALL, CUT_TAIL, CHECKOUT }
+enum Lesson { MOVE, DASH, PICKUP, DROP, THROW, THROW_HEAVY, RAM, LINK, CUT_ALL, CUT_TAIL, CHECKOUT }
 
 const MOVE_DISTANCE := 120.0
 const MIN_DASH_CHARGE := 0.3
@@ -42,6 +46,7 @@ const LESSON_FEEDBACK := {
 	Lesson.PICKUP: ["拾取商品", preload("res://asserts/audio/tutorial/pickup.wav")],
 	Lesson.DROP: ["放下商品", preload("res://asserts/audio/tutorial/drop.wav")],
 	Lesson.THROW: ["投掷商品", preload("res://asserts/audio/tutorial/throw.wav")],
+	Lesson.THROW_HEAVY: ["重物投掷", preload("res://asserts/audio/tutorial/throw_heavy.wav")],
 	Lesson.RAM: ["冲撞对手", preload("res://asserts/audio/tutorial/ram.wav")],
 	Lesson.LINK: ["挂接购物车", preload("res://asserts/audio/tutorial/link.wav")],
 	Lesson.CUT_ALL: ["断开全部副车", preload("res://asserts/audio/tutorial/cut_all.wav")],
@@ -91,6 +96,7 @@ var tutorial_npc: Npc
 var companion_npc: Npc
 var shoppers: Array[MarketCharacter] = []
 var lettuce_item: Item
+var watermelon_item: Item
 var tutorial_carts: Array[MarketCart] = []
 var results_data: Array[Dictionary] = []
 
@@ -98,6 +104,7 @@ var _move_origin := Vector2.ZERO
 var _dash_warning := false
 var _drop_warning := false
 var _throw_missed := false
+var _valid_watermelon_throw := false
 var _ram_warning := false
 var _cut_all_warning := false
 var _cut_part_warning := false
@@ -109,6 +116,7 @@ var _checkout_ready_left := 0.0
 var _checkout_inside: Dictionary = {}
 var _checkout_note_left := 0.0
 var _lettuce_data: ItemData
+var _watermelon_data: ItemData
 
 var items: Node2D:
 	get: return spawner.items_parent if spawner else null
@@ -132,7 +140,7 @@ func _ready() -> void:
 	if spawner:
 		spawner.configure(random_seed, self)
 		spawner.generate_shelves(random_seed, rng)
-	_lettuce_data = _load_lettuce_data()
+	_load_training_items()
 	_setup_player()
 	_setup_hud()
 	camera.limit_left = -96
@@ -165,6 +173,7 @@ func _setup_player() -> void:
 	player.cart.item_picked_up.connect(_on_player_picked_up)
 	player.cart.item_dropped.connect(_on_player_dropped)
 	player.cart.item_thrown.connect(_on_player_thrown)
+	player.cart.throw_mode_changed.connect(_refresh_prompt)
 	player.launched.connect(_on_player_launched)
 	player.stun_started.connect(update_player_status)
 	player.stun_ended.connect(update_player_status)
@@ -186,18 +195,23 @@ func _setup_hud() -> void:
 		hud.set_cart_chain(0)
 
 
-func _load_lettuce_data() -> ItemData:
+func _load_training_items() -> void:
 	for entry in Catalog.load_items():
-		if entry.item_name == "生菜":
-			return entry
-	var fallback := ItemData.new()
-	fallback.item_name = "生菜"
-	fallback.category = ItemData.Category.FRESH
-	fallback.price = 6.5
-	fallback.discount_percent = 20
-	fallback.weight = 0.3
-	fallback.slots = 1
-	return fallback
+		match entry.item_name:
+			"生菜": _lettuce_data = entry
+			"西瓜": _watermelon_data = entry
+	if not _lettuce_data:
+		_lettuce_data = ItemData.new()
+		_lettuce_data.item_name = "生菜"
+		_lettuce_data.price = 70
+		_lettuce_data.discount_percent = 40
+		_lettuce_data.weight = 0.8
+	if not _watermelon_data:
+		_watermelon_data = WATERMELON_TEMPLATE.duplicate()
+		_watermelon_data.slots = 1
+		_watermelon_data.price = 110
+		_watermelon_data.discount_percent = 50
+		_watermelon_data.weight = 5.0
 
 
 func _enter_step(next_step: Step) -> void:
@@ -221,6 +235,12 @@ func _enter_step(next_step: Step) -> void:
 		Step.THROW_HIT_NPC:
 			_spawn_tutorial_npc()
 			_ensure_lettuce_available()
+		Step.REPICK_LETTUCE:
+			_ensure_lettuce_available()
+		Step.THROW_HEAVY:
+			player.cart.set_throw_mode(Interaction.ThrowMode.CHEAPEST)
+			watermelon_item = player.cart.spawn_item(_watermelon_data, player.cart.global_position)
+			player.cart.try_pick_up(watermelon_item)
 		Step.RAM_NPC:
 			if is_instance_valid(tutorial_npc):
 				tutorial_npc.recovery_left = 0.0
@@ -228,7 +248,7 @@ func _enter_step(next_step: Step) -> void:
 				tutorial_npc.allow_ram_stun = true
 		Step.LINK_BOTH_FOR_CUT_ALL:
 			_despawn_tutorial_npc()
-			_cleanup_lettuce()
+			_cleanup_training_items()
 			_spawn_two_carts()
 		Step.LINK_BOTH_FOR_CUT_PART:
 			_clear_cart_cooldowns()
@@ -285,9 +305,22 @@ func _refresh_prompt() -> void:
 				else:
 					text = "重新捡起生菜，长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷"
 			else:
-				text = "长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷。Tab / RB 可切换投掷模式"
+				text = "长按鼠标右键 / RT 蓄力，瞄准老奶后松手扔出生菜"
 		Step.WAIT_NPC_RECOVER:
 			text = "等老奶从眩晕中恢复"
+		Step.REPICK_LETTUCE:
+			text = "把刚才扔出的生菜捡回来。用鼠标左键点击，或靠近后按 A / X"
+		Step.THROW_HEAVY:
+			if is_instance_valid(watermelon_item) and watermelon_item.in_flight:
+				text = "西瓜已扔出！"
+			elif _watermelon_data not in player.cart.held_items:
+				text = "捡回西瓜，再用重物优先模式瞄准老奶重试"
+			elif _lettuce_data not in player.cart.held_items:
+				text = "先捡回生菜，让背包同时装着生菜和西瓜"
+			elif player.cart.throw_mode != Interaction.ThrowMode.HEAVIEST:
+				text = "背包里有生菜和西瓜。按 Tab / RB 切换到「重物优先」，选中西瓜"
+			else:
+				text = "已选中西瓜！靠近老奶，长按鼠标右键 / RT 蓄力后瞄准投掷"
 		Step.RAM_NPC:
 			if _ram_warning:
 				text = "请用购物车高速冲撞老奶（可用空格 / LT 冲刺），不要向她投掷商品"
@@ -345,27 +378,29 @@ func _safe_ground_point(desired: Vector2, radius := 18.0) -> Vector2:
 	return Vector2(clampf(clamped.x, 200.0, 1400.0), 1024.0)
 
 
-func _spawn_lettuce_near_player() -> void:
-	if is_instance_valid(lettuce_item) and not lettuce_item.is_queued_for_deletion():
-		return
+func _spawn_training_item(data: ItemData) -> Item:
 	var local_player := to_local(player.global_position)
 	var offset := Vector2(-100.0, 0.0) if local_player.x > 320.0 else Vector2(100.0, 0.0)
 	var pos := _safe_ground_point(local_player + offset, 16.0)
-	lettuce_item = player.cart.spawn_item(_lettuce_data, to_global(pos))
+	return player.cart.spawn_item(data, to_global(pos))
+
+
+func _spawn_lettuce_near_player() -> void:
+	if not is_instance_valid(lettuce_item) or lettuce_item.is_queued_for_deletion():
+		lettuce_item = _spawn_training_item(_lettuce_data)
 
 
 func _ensure_lettuce_available() -> void:
-	if not player.cart.held_items.is_empty():
-		return
-	if is_instance_valid(lettuce_item) and not lettuce_item.is_queued_for_deletion():
+	if _lettuce_data in player.cart.held_items:
 		return
 	_spawn_lettuce_near_player()
 
 
-func _cleanup_lettuce() -> void:
+func _cleanup_training_items() -> void:
 	if is_instance_valid(lettuce_item) and not lettuce_item.is_queued_for_deletion():
 		lettuce_item.queue_free()
 	lettuce_item = null
+	watermelon_item = null
 	if items:
 		for child in items.get_children():
 			var item := child as Item
@@ -488,7 +523,11 @@ func _on_player_launched(_direction: Vector2, strength: float) -> void:
 		_refresh_prompt()
 
 
-func _on_player_picked_up(_data: ItemData) -> void:
+func _on_player_picked_up(data: ItemData) -> void:
+	if data == _lettuce_data:
+		lettuce_item = null
+	elif data == _watermelon_data:
+		watermelon_item = null
 	if step == Step.PICK_LETTUCE:
 		_complete_lesson(Lesson.PICKUP, Step.DROP_LETTUCE)
 	elif step == Step.DROP_LETTUCE:
@@ -496,35 +535,50 @@ func _on_player_picked_up(_data: ItemData) -> void:
 	elif step == Step.THROW_HIT_NPC:
 		_throw_missed = false
 		_refresh_prompt()
+	elif step == Step.REPICK_LETTUCE and data == _lettuce_data:
+		_enter_step(Step.THROW_HEAVY)
+	elif step == Step.THROW_HEAVY:
+		_refresh_prompt()
 
 
-func _on_player_dropped(_data: ItemData, spawned: Item) -> void:
-	if is_instance_valid(spawned):
+func _on_player_dropped(data: ItemData, spawned: Item) -> void:
+	if data == _lettuce_data:
 		lettuce_item = spawned
+	elif data == _watermelon_data:
+		watermelon_item = spawned
 	if step == Step.DROP_LETTUCE:
 		_complete_lesson(Lesson.DROP, Step.THROW_HIT_NPC)
-	elif step == Step.THROW_HIT_NPC:
+	elif step in [Step.THROW_HIT_NPC, Step.THROW_HEAVY]:
 		_refresh_prompt()
 
 
 func _on_player_thrown(thrown: Item) -> void:
-	if is_instance_valid(thrown):
+	if thrown.data == _lettuce_data:
 		lettuce_item = thrown
+	elif thrown.data == _watermelon_data:
+		watermelon_item = thrown
+		_valid_watermelon_throw = step == Step.THROW_HEAVY \
+			and player.cart.throw_mode == Interaction.ThrowMode.HEAVIEST and _lettuce_data in player.cart.held_items
 	if step == Step.DROP_LETTUCE:
 		_drop_warning = true
 		_refresh_prompt()
 	elif step == Step.THROW_HIT_NPC:
 		_throw_missed = true
 		_refresh_prompt()
+	elif step == Step.THROW_HEAVY:
+		_refresh_prompt()
 	elif step == Step.RAM_NPC:
 		_ram_warning = true
 		_refresh_prompt()
 
 
-func _on_npc_hit_stunned(_data: ItemData) -> void:
-	if step == Step.THROW_HIT_NPC:
+func _on_npc_hit_stunned(data: ItemData) -> void:
+	if step == Step.THROW_HIT_NPC and data == _lettuce_data:
 		_enter_step(Step.WAIT_NPC_RECOVER)
-		_complete_lesson(Lesson.THROW, Step.RAM_NPC)
+		_complete_lesson(Lesson.THROW, Step.REPICK_LETTUCE)
+	elif step == Step.THROW_HEAVY and data == _watermelon_data and _valid_watermelon_throw:
+		_enter_step(Step.WAIT_NPC_RECOVER)
+		_complete_lesson(Lesson.THROW_HEAVY, Step.RAM_NPC)
 
 
 func _on_npc_ram_stunned(rammer: MarketCharacter) -> void:
@@ -583,8 +637,14 @@ func _physics_process(delta: float) -> void:
 		Step.MOVE:
 			if player and player.global_position.distance_to(_move_origin) >= MOVE_DISTANCE:
 				_complete_lesson(Lesson.MOVE, Step.DASH)
-		Step.PICK_LETTUCE, Step.DROP_LETTUCE, Step.THROW_HIT_NPC:
+		Step.PICK_LETTUCE, Step.DROP_LETTUCE, Step.THROW_HIT_NPC, Step.REPICK_LETTUCE:
 			_ensure_lettuce_available()
+		Step.THROW_HEAVY:
+			_ensure_lettuce_available()
+			if _watermelon_data not in player.cart.held_items:
+				if not is_instance_valid(watermelon_item) or watermelon_item.is_queued_for_deletion():
+					watermelon_item = _spawn_training_item(_watermelon_data)
+			_refresh_prompt()
 		Step.PREPARE_CHECKOUT:
 			_checkout_ready_left = maxf(0.0, _checkout_ready_left - delta)
 			if _checkout_ready_left <= 0.000001:
@@ -774,10 +834,14 @@ func _objective_target() -> Node2D:
 	if _lesson_pending:
 		return null
 	match step:
-		Step.PICK_LETTUCE, Step.DROP_LETTUCE, Step.THROW_HIT_NPC:
-			if player.cart.held_items.is_empty() and is_instance_valid(lettuce_item):
-				if not lettuce_item.in_flight and not lettuce_item.is_queued_for_deletion():
-					return lettuce_item
+		Step.THROW_HEAVY:
+			if _is_ground_objective(watermelon_item):
+				return watermelon_item
+			if _is_ground_objective(lettuce_item):
+				return lettuce_item
+		Step.PICK_LETTUCE, Step.DROP_LETTUCE, Step.THROW_HIT_NPC, Step.REPICK_LETTUCE:
+			if _is_ground_objective(lettuce_item):
+				return lettuce_item
 		Step.LINK_BOTH_FOR_CUT_ALL, Step.LINK_BOTH_FOR_CUT_PART:
 			var nearest: MarketCart
 			var nearest_distance := INF
@@ -790,6 +854,10 @@ func _objective_target() -> Node2D:
 					nearest = cart
 			return nearest
 	return null
+
+
+func _is_ground_objective(item: Variant) -> bool:
+	return is_instance_valid(item) and not item.in_flight and not item.is_queued_for_deletion()
 
 
 func _update_objective_indicator() -> void:
@@ -812,7 +880,7 @@ func _update_objective_indicator() -> void:
 		half_size.y / maxf(absf(direction.y), 0.001))
 	objective_indicator.position = center + direction * distance
 	objective_arrow.rotation = direction.angle()
-	objective_label.text = "生菜" if target is Item else "空车"
+	objective_label.text = target.data.item_name if target is Item else "空车"
 	objective_indicator.show()
 
 
