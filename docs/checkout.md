@@ -18,7 +18,7 @@
 cart_count   = 1 + 尾接子车厢数
 chain_mult   = 1.0 + CHAIN_BONUS_RATE * (cart_count - 1)
 base_val_i   = 本次收银商品基础价值之和      # Σ savings_cents()，单位：分
-score_i      = roundi(base_val_i * chain_mult)
+score_i      = roundi(base_val_i * chain_mult * event_mult)
 
 base_total   = Σ base_val_i
 score_total  = Σ score_i
@@ -26,7 +26,7 @@ bonus_total  = score_total - base_total
 ```
 
 - `CHAIN_BONUS_RATE` 默认 **0.1**（1/2/3/4 车 → 1.0/1.1/1.2/1.3）；在竞技场节点上是导出属性 `chain_bonus_rate`，灰盒阶段可设 0.0 让倍率恒为 1。
-- 基础价值目前直接取商品 `savings_cents()`；限时打折 0.85、抽奖 2.0 等事件尚未实现，接入时在 `base` 计算处乘事件修正即可。
+- `event_mult` 平时为 1.0。提前打烊事件触发后，本局后续收银按 0.85 结算，已收银收益不回算。小票把串车加成和活动调整合并展示。
 
 ## 代码位置
 

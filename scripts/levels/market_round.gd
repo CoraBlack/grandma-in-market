@@ -17,9 +17,14 @@ const ZONE_NAMES := {
 }
 const SHOPPERS := 7
 const ROUND_SECONDS := 60.0
+const RANDOM_EVENT_LEFT := 20.0
+const EARLY_CLOSING_LEFT := 12.0
+const EARLY_CLOSING_FACTOR := 0.85
+const PROMO_EGG := preload("res://resources/items/promo_edg_egg.tres")
 const READY_ZERO_SECONDS := 0.25
 const HUD_TOP_PADDING := 64.0
 enum Phase { READY, SHOPPING, FINISHED }
+enum RoundEvent { NONE, PROMO_EGGS, EMERGENCY_RESTOCK, EARLY_CLOSING }
 
 @export_group("开局设置")
 ## 可行走场地的宽和高（像素）。
@@ -50,6 +55,9 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var camera: Camera2D
 ## 开抢时从头播放，结算时停止。通过 BGM 总线独立调节音量。
 @export var round_music: AudioStreamPlayer
+## 正式对局启用全场随机事件。
+@export var enable_round_events := false
+@export var event_alert: AudioStreamPlayer
 ## 同场参赛的本地玩家。留空时运行七名 NPC 的模拟。
 @export var player: Player
 ## 跟随玩家头顶的“你”字标记。镜头变焦时保持屏幕字号。
@@ -86,6 +94,7 @@ var navigation := Navigation.new()
 var results_data: Array[Dictionary] = []
 var _checkout_inside: Dictionary[MarketCharacter, bool] = {}
 var _checkout_note_left := 0.0
+var _round_event := RoundEvent.NONE
 
 var items: Node2D:
 	get: return spawner.items_parent if spawner else null
@@ -284,12 +293,16 @@ func _sync_contestants_market_state() -> void:
 			continue
 		npc.checkout_rect = target_rect
 		npc.chain_bonus_rate = chain_bonus_rate
+		npc.checkout_value_factor = _checkout_value_factor()
 		npc.round_time_left = time_left
 
 
 func _physics_process(delta: float) -> void:
 	remaining -= delta
 	if phase == Phase.SHOPPING and remaining > 0.000001:
+		if enable_round_events and _round_event == RoundEvent.NONE and remaining <= RANDOM_EVENT_LEFT + 0.000001:
+			var event := rng.randi_range(RoundEvent.PROMO_EGGS, RoundEvent.EARLY_CLOSING) as RoundEvent
+			_activate_round_event(event)
 		_sync_contestants_market_state()
 		if spawner:
 			spawner.step_cart_spawner(delta, rng, floor_rect, obstacle_bounds, shoppers)
@@ -313,6 +326,43 @@ func _physics_process(delta: float) -> void:
 			finish_round()
 	update_clock()
 	_sync_hud()
+
+
+func _activate_round_event(event: RoundEvent) -> void:
+	_round_event = event
+	var announcement := ""
+	match event:
+		RoundEvent.PROMO_EGGS:
+			_spawn_promo_eggs()
+			announcement = "特价 EDG 蛋！中央蛋台开抢"
+		RoundEvent.EMERGENCY_RESTOCK:
+			var added := 0
+			if spawner and spawner.enable_shelves and spawner.shelf_generator:
+				added = spawner.shelf_generator.restock()
+			announcement = "紧急补货！货架补上 %d 件" % added if added > 0 else "紧急补货！货架库存充足"
+		RoundEvent.EARLY_CLOSING:
+			remaining = minf(remaining, EARLY_CLOSING_LEFT)
+			announcement = "提前打烊！限时结算 ×%.2f" % EARLY_CLOSING_FACTOR
+			if hud:
+				hud.set_early_closing(true)
+	if hud:
+		hud.show_event_broadcast(announcement)
+	if event_alert:
+		event_alert.play()
+
+
+func _spawn_promo_eggs() -> void:
+	if not items:
+		return
+	var promo := MARKET_LAYOUT.promo_rect
+	var table_front := promo.get_center() + Vector2(0, promo.size.y * 0.22)
+	for x in [-32.0, 0.0, 32.0]:
+		var egg := MarketCharacter.Interaction.spawn_in(items, PROMO_EGG, to_global(table_front + Vector2(x, 0)))
+		egg.ground_bounds = global_transform * floor_rect.grow(-16.0)
+		egg.shelf_bound = true
+		egg.freeze = true
+		egg.collision_layer = 0
+		egg.collision_mask = 0
 
 
 func _check_player_zone() -> void:
@@ -355,9 +405,17 @@ func _step_checkout() -> void:
 		_checkout_inside[shopper] = inside
 
 
-## 串车倍率：1 车 1.0，每多一节副车 +chain_bonus_rate。
+## 收银倍率由串车加成和当前活动修正相乘。
 func checkout_multiplier(cart_count: int) -> float:
+	return _chain_multiplier(cart_count) * _checkout_value_factor()
+
+
+func _chain_multiplier(cart_count: int) -> float:
 	return 1.0 + chain_bonus_rate * float(maxi(1, cart_count) - 1)
+
+
+func _checkout_value_factor() -> float:
+	return EARLY_CLOSING_FACTOR if _round_event == RoundEvent.EARLY_CLOSING else 1.0
 
 
 ## 结算一辆主车：清空主车与全部子车厢的商品并累计收益，返回本次收银记录。
@@ -373,7 +431,8 @@ func settle_cart(shopper: MarketCharacter) -> Dictionary:
 	var cargo := shopper.cart.all_held_items()
 	var item_count := cargo.size()
 	shopper.cart.clear_cargo()
-	shopper.add_settlement(base, score, item_count, cargo)
+	var event_adjustment := score - roundi(float(base) * _chain_multiplier(cart_count))
+	shopper.add_settlement(base, score, item_count, cargo, event_adjustment)
 	if shopper is Npc:
 		(shopper as Npc).on_checkout_settled()
 	if shopper == player:
@@ -411,6 +470,9 @@ func finish_round() -> void:
 	phase = Phase.FINISHED
 	if hud and hud.has_method("set_pause_enabled"):
 		hud.set_pause_enabled(false)
+		hud.set_early_closing(false)
+	if event_alert:
+		event_alert.stop()
 	round_music.stop()
 	remaining = 0
 	set_physics_process(false)

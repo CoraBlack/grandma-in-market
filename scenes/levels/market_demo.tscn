@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" uid="uid://dso6s2uhrqq4p" path="res://scenes/ui/result_failure.tscn" id="9_result_failure"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="10_hud"]
 [ext_resource type="AudioStream" uid="uid://bxfhy85talojv" path="res://asserts/audio/bgm/bgm_battle.mp3" id="battle_music"]
+[ext_resource type="AudioStream" path="res://asserts/audio/sfx/sfx_event_alert.ogg" id="event_alert"]
 [ext_resource type="Resource" uid="uid://bqwvygrh5borp" path="res://resources/map/new_market_layout.tres" id="minimap_layout"]
 [ext_resource type="Script" uid="uid://d1xh6d6fidyob" path="res://scripts/ui/market_minimap/market_minimap.gd" id="minimap_script"]
 [ext_resource type="Resource" uid="uid://kofgwvbc2wbt" path="res://resources/npc_preferences/local.res" id="p1"]
@@ -30,7 +31,7 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="MarketDemo" type="Node2D" unique_id=296664273 node_paths=PackedStringArray("spawner", "walls", "navigation_sources", "clock_label", "hud", "results", "camera", "round_music", "player", "player_marker", "checkout_note")]
+[node name="MarketDemo" type="Node2D" unique_id=296664273 node_paths=PackedStringArray("spawner", "walls", "navigation_sources", "clock_label", "hud", "results", "camera", "round_music", "event_alert", "player", "player_marker", "checkout_note")]
 y_sort_enabled = true
 script = ExtResource("1_market")
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
@@ -42,6 +43,8 @@ hud = NodePath("Hud/GameHud")
 results = NodePath("Hud/Results")
 camera = NodePath("Player/Camera")
 round_music = NodePath("RoundMusic")
+enable_round_events = true
+event_alert = NodePath("EventAlert")
 player = NodePath("Player")
 player_marker = NodePath("Player/Marker")
 checkout_note = NodePath("Hud/CheckoutNote")
@@ -123,6 +126,11 @@ horizontal_alignment = 1
 [node name="RoundMusic" type="AudioStreamPlayer" parent="." unique_id=949634696]
 stream = ExtResource("battle_music")
 bus = &"BGM"
+
+[node name="EventAlert" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("event_alert")
+volume_db = -5.0
+bus = &"SFX"
 
 [node name="MinimapLayer" type="CanvasLayer" parent="." unique_id=1973178098]
 layer = 6

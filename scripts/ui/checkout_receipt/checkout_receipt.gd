@@ -33,6 +33,7 @@ const INK_BONUS := Color(0.768627, 0.427451, 0.070588, 1)
 @export var base_cents := 0
 ## 串车倍率额外收益（分）。
 @export var bonus_cents := 0
+var event_adjustment_cents := 0
 ## 有效收银次数。
 @export var checkout_count := 0
 ## 局末未收银的购物车价值（分）。
@@ -60,6 +61,7 @@ var item_entries: Array[Dictionary] = []
 @export var checkout_count_label: Label
 @export var base_value_label: Label
 @export var bonus_value_label: Label
+@export var bonus_caption_label: Label
 @export var final_score_label: Label
 @export var continue_button: BaseButton
 @export var continue_label: Label
@@ -139,6 +141,7 @@ func apply_summary_from_character(shopper: MarketCharacter) -> void:
 	score_cents = shopper.settled_score_cents
 	base_cents = shopper.settled_base_cents
 	bonus_cents = shopper.settled_score_cents - shopper.settled_base_cents
+	event_adjustment_cents = shopper.settled_event_adjustment_cents
 	checkout_count = shopper.checkout_count
 	unscored_cents = shopper.cart.savings_cents() if shopper.cart else 0
 	item_entries = shopper.settled_item_summary()
@@ -171,8 +174,12 @@ func rebuild_receipt() -> void:
 	if base_value_label:
 		base_value_label.text = "¥ %s" % format_cents(base_cents)
 	if bonus_value_label:
-		bonus_value_label.text = "+¥ %s" % format_cents(maxi(0, bonus_cents))
-		bonus_value_label.add_theme_color_override("font_color", INK_BONUS if bonus_cents > 0 else INK_MUTED)
+		var prefix := "−¥ " if bonus_cents < 0 else "+¥ "
+		bonus_value_label.text = prefix + format_cents(absi(bonus_cents))
+		var ink := INK_ALERT if bonus_cents < 0 else (INK_BONUS if bonus_cents > 0 else INK_MUTED)
+		bonus_value_label.add_theme_color_override("font_color", ink)
+	if bonus_caption_label:
+		bonus_caption_label.text = "串车与活动调整" if event_adjustment_cents != 0 else "串车倍率加成"
 	if final_score_label:
 		final_score_label.text = "¥ %s" % format_cents(score_cents)
 		final_score_label.add_theme_color_override("font_color", INK_DARK if score_cents > 0 else INK_ALERT)

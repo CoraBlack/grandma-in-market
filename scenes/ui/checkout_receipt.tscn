@@ -22,7 +22,7 @@ VScrollBar/styles/scroll = SubResource("EmptyScroll")
 [sub_resource type="StyleBoxTexture" id="ReceiptMidStyle"]
 texture = ExtResource("4_mid")
 
-[node name="CheckoutReceipt" type="Control" node_paths=PackedStringArray("backdrop", "counter", "receipt_clip", "scroll_container", "items_box", "summary_box", "checkout_count_label", "base_value_label", "bonus_value_label", "final_score_label", "continue_button", "continue_label", "hint_label", "beep_player", "complete_player")]
+[node name="CheckoutReceipt" type="Control" node_paths=PackedStringArray("backdrop", "counter", "receipt_clip", "scroll_container", "items_box", "summary_box", "checkout_count_label", "base_value_label", "bonus_value_label", "bonus_caption_label", "final_score_label", "continue_button", "continue_label", "hint_label", "beep_player", "complete_player")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -39,6 +39,7 @@ summary_box = NodePath("ReceiptClip/ScrollContainer/Paper/BodyPanel/Margin/Conte
 checkout_count_label = NodePath("ReceiptClip/ScrollContainer/Paper/BodyPanel/Margin/Content/HeaderRow/CheckoutCount")
 base_value_label = NodePath("ReceiptClip/ScrollContainer/Paper/BodyPanel/Margin/Content/SummaryBox/BaseRow/Value")
 bonus_value_label = NodePath("ReceiptClip/ScrollContainer/Paper/BodyPanel/Margin/Content/SummaryBox/BonusRow/Value")
+bonus_caption_label = NodePath("ReceiptClip/ScrollContainer/Paper/BodyPanel/Margin/Content/SummaryBox/BonusRow/Caption")
 final_score_label = NodePath("ReceiptClip/ScrollContainer/Paper/BodyPanel/Margin/Content/SummaryBox/TotalRow/Value")
 continue_button = NodePath("ContinueButton")
 continue_label = NodePath("ContinueButton/Text")

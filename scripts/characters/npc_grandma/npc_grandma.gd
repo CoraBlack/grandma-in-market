@@ -160,6 +160,7 @@ var ram_rng := RandomNumberGenerator.new()
 var _weight_estimates: Dictionary[int, WeightEstimate] = {}
 var checkout_rect := Rect2()
 var chain_bonus_rate := 0.1
+var checkout_value_factor := 1.0
 var round_time_left := INF
 var checkout_rush := false
 var _time_bias := 0.0
@@ -1919,7 +1920,7 @@ func _checkout_travel_info(keep_subs_override := -1) -> Dictionary:
 
 func _projected_checkout_cents() -> float:
 	var sub_count := cart_train.sub_carts.size() if cart_train else 0
-	return float(cart.savings_cents()) * (1.0 + chain_bonus_rate * float(sub_count))
+	return float(cart.savings_cents()) * (1.0 + chain_bonus_rate * float(sub_count)) * checkout_value_factor
 
 
 # 倒计时规划只依据当下位置的路程估算，不知道排队、争抢和眩晕；估算还带一个会定期重抽的偏差。

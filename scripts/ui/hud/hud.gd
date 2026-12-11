@@ -103,6 +103,14 @@ func set_broadcast_text(text: String) -> void:
 		broadcast_label.text = text
 
 
+func show_event_broadcast(text: String) -> void:
+	set_broadcast_text(text)
+	if broadcast_box:
+		broadcast_box.show()
+		broadcast_box.modulate.a = 0.25
+		create_tween().tween_property(broadcast_box, "modulate:a", 1.0, 0.32)
+
+
 func show_zone_name(zone_name: String) -> void:
 	if not zone_label:
 		return

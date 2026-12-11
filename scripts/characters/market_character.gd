@@ -105,6 +105,7 @@ var travel_heading := Vector2.LEFT
 ## 收银台结算累计（局内可多次收银，金额单位：分）。
 var settled_base_cents := 0
 var settled_score_cents := 0
+var settled_event_adjustment_cents := 0
 var settled_item_count := 0
 var checkout_count := 0
 var settled_items: Array[ItemData] = []
@@ -141,9 +142,11 @@ func set_appearance(outfit_texture: Texture2D = null, cart_texture: Texture2D = 
 
 
 ## 记一次有效收银：累计基础价值、最终收益、件数、次数与商品明细。
-func add_settlement(base_cents: int, score_cents: int, item_count: int, items: Array[ItemData] = []) -> void:
+func add_settlement(base_cents: int, score_cents: int, item_count: int, items: Array[ItemData] = [],
+		event_adjustment_cents := 0) -> void:
 	settled_base_cents += base_cents
 	settled_score_cents += score_cents
+	settled_event_adjustment_cents += event_adjustment_cents
 	settled_item_count += item_count
 	checkout_count += 1
 	for data in items:
