@@ -101,7 +101,7 @@ func configure(seed_value: int, nav_owner: Node = null) -> void:
 	_sync_editor_nodes()
 
 
-func generate_shelves(seed_value: int, rng: RandomNumberGenerator) -> Dictionary:
+func generate_shelves(seed_value: int, rng: RandomNumberGenerator, stock_goods := true) -> Dictionary:
 	random_seed = seed_value
 	_sync_editor_nodes()
 	if not enable_shelves or not shelf_generator:
@@ -111,7 +111,7 @@ func generate_shelves(seed_value: int, rng: RandomNumberGenerator) -> Dictionary
 		gen_seed = int(rng.randi())
 		if gen_seed == 0:
 			gen_seed = 1
-	var result := shelf_generator.generate(gen_seed)
+	var result := shelf_generator.generate(gen_seed, stock_goods)
 	if navigation_owner and shelves_parent:
 		var sources: Variant = navigation_owner.get("navigation_sources")
 		if sources is Array and not sources.has(shelves_parent):

@@ -80,8 +80,8 @@ func run() -> void:
 	var spectator: BaseButton = menu.mode_options.get_node("SpectatorButton")
 	var multiplayer: BaseButton = menu.mode_options.get_node("MultiplayerButton")
 	check(not spectator.disabled and "观看 AI 自主抢购" in spectator.get_node("Text").text
-		and multiplayer.disabled and "暂未开放" in multiplayer.get_node("Text").text,
-		"Spectator is available while multiplayer remains disabled")
+		and not multiplayer.disabled and "局域网联机" in multiplayer.get_node("Text").text,
+		"Spectator and LAN multiplayer are available")
 	check(multiplayer.get_global_rect().end.y <= menu.info_close_button.get_global_rect().position.y,
 		"All mode buttons fit above Back")
 	for mode_button: BaseButton in menu.mode_options.get_children():
@@ -146,9 +146,17 @@ func run() -> void:
 	await scene_changed
 	check(current_scene.scene_file_path == consts.get("MARKET_SCENE"),
 		"Solo enters the market demo without another selection")
-	var market := current_scene
+	var new_menu := MENU.instantiate()
+	new_menu.auto_redirect_tutorial = false
+	change_scene_to_node(new_menu)
+	await scene_changed
+	new_menu.start_button.pressed.emit()
+	new_menu.multiplayer_button.pressed.emit()
+	await scene_changed
+	check(current_scene.scene_file_path == LanSession.LOBBY_SCENE, "LAN multiplayer opens the room form")
+	var lobby := current_scene
 	current_scene = null
-	market.free()
+	lobby.free()
 	if failures == 0:
 		print("main_menu: keep-aspect stretch, container layout and button paths passed")
 	await finish_suite(1 if failures else 0)

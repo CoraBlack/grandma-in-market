@@ -95,6 +95,8 @@ var results_data: Array[Dictionary] = []
 var _checkout_inside: Dictionary[MarketCharacter, bool] = {}
 var _checkout_note_left := 0.0
 var _round_event := RoundEvent.NONE
+var event_announcement := ""
+var lan_market: Node
 
 var items: Node2D:
 	get: return spawner.items_parent if spawner else null
@@ -115,6 +117,8 @@ func _ready() -> void:
 		push_warning(issue)
 		set_physics_process(false)
 		set_process(false)
+		if lan_market:
+			lan_market.show_setup_error(issue)
 		return
 	if walls:
 		walls.fit_rect(floor_rect)
@@ -124,48 +128,30 @@ func _ready() -> void:
 		rng.seed = random_seed
 	if spawner:
 		spawner.configure(random_seed, self)
-		spawner.generate_shelves(random_seed, rng)
+		spawner.generate_shelves(random_seed, rng, not lan_market or lan_market.authoritative)
 	var zone_list: Array[Dictionary] = spawner.zone_summaries() if spawner else []
 	if not player:
 		get_viewport().size_changed.connect(fit_camera)
 		fit_camera()
-	var seats := SHOPPERS + int(player != null)
-	for index in seats:
-		var shopper: MarketCharacter
-		if player and index == floori(seats * 0.5):
-			shopper = player
-			player.freeze = true
-			player.allow_ready_charge = true
-		else:
-			var npc: Npc = NPC_SCENE.instantiate()
-			npc.preference = profiles[contestants.size()]
-			npc.ram_rng.seed = hash([rng.seed, index])
-			npc.rivals = shoppers
-			npc.navigation = navigation
-			npc.checkout_rect = _global_checkout_rect()
-			npc.chain_bonus_rate = chain_bonus_rate
-			npc.round_time_left = ROUND_SECONDS
-			npc.market_zones = zone_list
-			contestants.append(npc)
-			shopper = npc
-		shopper.position = _spawn_position(index, seats)
-		if shopper == player:
-			player.reset_physics_interpolation()
-		shopper.cart.items_parent = items
-		shopper.cart.spill_rng = rng
-		shopper.cart.ground_bounds = global_transform * floor_rect.grow(-16)
-		if shopper.cart_train:
-			shopper.cart_train.carts_parent = carts
-		shoppers.append(shopper)
-		if shopper != player:
-			add_child(shopper)
-	var sources: Array[Node2D] = navigation_sources.duplicate()
-	if obstacles:
-		for block: Node2D in obstacles.get_children():
-			if block.visible and not sources.has(block):
-				sources.append(block)
-	navigation.build(global_transform * floor_rect, contestants[0].cart_radius(), sources, contestants[0].collision_mask)
-	_add_spawn_obstacles(contestants[0].collision_mask)
+	if lan_market:
+		lan_market.spawn_shoppers(zone_list)
+	else:
+		_spawn_solo_shoppers(zone_list)
+	var authoritative: bool = not lan_market or lan_market.authoritative
+	if authoritative:
+		var reference: MarketCharacter = contestants[0] if not contestants.is_empty() else shoppers[0]
+		var sources: Array[Node2D] = navigation_sources.duplicate()
+		if obstacles:
+			for block: Node2D in obstacles.get_children():
+				if block.visible and not sources.has(block):
+					sources.append(block)
+		if not contestants.is_empty():
+			navigation.build(global_transform * floor_rect, reference.cart_radius(), sources, reference.collision_mask)
+		_add_spawn_obstacles(reference.collision_mask)
+		if spawner:
+			spawner.scatter_products(rng, reference.cart, floor_rect, obstacle_bounds)
+			spawner.scatter_free_carts(rng, floor_rect, obstacle_bounds, shoppers)
+		_warm_up_navigation()
 	if player and camera:
 		camera.limit_left = -96
 		camera.limit_top = -96
@@ -175,13 +161,52 @@ func _ready() -> void:
 	camera.make_current()
 	camera.force_update_scroll()
 	camera.reset_smoothing()
-	if spawner:
-		spawner.scatter_products(rng, contestants[0].cart, floor_rect, obstacle_bounds)
-		spawner.scatter_free_carts(rng, floor_rect, obstacle_bounds, shoppers)
-	_warm_up_navigation()
 	update_clock()
 	_sync_hud()
 	arrange_captions()
+	if lan_market:
+		set_physics_process(false)
+		lan_market.arena_built.call_deferred()
+
+
+func _spawn_solo_shoppers(zone_list: Array[Dictionary]) -> void:
+	var seats := SHOPPERS + int(player != null)
+	for index in seats:
+		var shopper: MarketCharacter
+		if player and index == floori(seats * 0.5):
+			shopper = player
+			player.freeze = true
+			player.allow_ready_charge = true
+		else:
+			shopper = make_npc(contestants.size(), index, zone_list)
+		add_shopper(shopper, index, seats)
+
+
+func make_npc(profile: int, seat: int, zones: Array[Dictionary]) -> Npc:
+	var npc: Npc = NPC_SCENE.instantiate()
+	npc.preference = profiles[profile]
+	npc.ram_rng.seed = hash([rng.seed, seat])
+	npc.rivals = shoppers
+	npc.navigation = navigation
+	npc.checkout_rect = _global_checkout_rect()
+	npc.chain_bonus_rate = chain_bonus_rate
+	npc.round_time_left = ROUND_SECONDS
+	npc.market_zones = zones
+	contestants.append(npc)
+	return npc
+
+
+func add_shopper(shopper: MarketCharacter, index: int, seats: int) -> void:
+	shopper.position = _spawn_position(index, seats)
+	shopper.cart.items_parent = items
+	shopper.cart.spill_rng = rng
+	shopper.cart.ground_bounds = global_transform * floor_rect.grow(-16)
+	if shopper.cart_train:
+		shopper.cart_train.carts_parent = carts
+	shoppers.append(shopper)
+	if not shopper.is_inside_tree():
+		add_child(shopper)
+	shopper.reset_physics_interpolation()
 
 
 ## 刷车与散落商品避开地图摆件和货架上的实体碰撞形状。
@@ -322,6 +347,8 @@ func _physics_process(delta: float) -> void:
 			if player:
 				player.allow_ready_charge = false
 				player.freeze = false
+			if lan_market:
+				lan_market.open_market()
 		else:
 			finish_round()
 	update_clock()
@@ -343,9 +370,14 @@ func _activate_round_event(event: RoundEvent) -> void:
 		RoundEvent.EARLY_CLOSING:
 			remaining = minf(remaining, EARLY_CLOSING_LEFT)
 			announcement = "提前打烊！限时结算 ×%.2f" % EARLY_CLOSING_FACTOR
-			if hud:
-				hud.set_early_closing(true)
+	show_round_event(event, announcement)
+
+
+func show_round_event(event: RoundEvent, announcement: String) -> void:
+	_round_event = event
+	event_announcement = announcement
 	if hud:
+		hud.set_early_closing(event == RoundEvent.EARLY_CLOSING)
 		hud.show_event_broadcast(announcement)
 	if event_alert:
 		event_alert.play()
@@ -457,16 +489,25 @@ func update_clock() -> void:
 	match phase:
 		Phase.READY: clock_label.text = "准备开抢　%d" % ceili(remaining)
 		Phase.SHOPPING: clock_label.text = "剩余　%02d 秒" % ceili(remaining)
-		Phase.FINISHED: clock_label.text = "已打烊　·　R / Start 再来一局" if player else "已打烊"
+		Phase.FINISHED: clock_label.text = "已打烊　·　R / Start 再来一局" if player and not lan_market else "已打烊"
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player and phase == Phase.FINISHED and event.is_action_pressed(&"restart_round"):
+	if not lan_market and player and phase == Phase.FINISHED and event.is_action_pressed(&"restart_round"):
 		get_viewport().set_input_as_handled()
 		get_tree().reload_current_scene()
 
 
 func finish_round() -> void:
+	freeze_round()
+	collect_rankings()
+	if lan_market:
+		lan_market.finish_game(results_data)
+		return
+	show_solo_result()
+
+
+func freeze_round() -> void:
 	phase = Phase.FINISHED
 	if hud and hud.has_method("set_pause_enabled"):
 		hud.set_pause_enabled(false)
@@ -479,7 +520,9 @@ func finish_round() -> void:
 	for npc in contestants:
 		npc.active = false
 		npc.set_action(Npc.Action.DONE)
-	if player:
+	if lan_market:
+		lan_market.freeze_players()
+	elif player:
 		player.allow_ready_charge = false
 		player.freeze = true
 		player.linear_velocity = Vector2.ZERO
@@ -487,6 +530,9 @@ func finish_round() -> void:
 		player.cart.cancel_use()
 	if spawner:
 		spawner.freeze_round_entities()
+
+
+func collect_rankings() -> void:
 	var sorted: Array[MarketCharacter] = shoppers.duplicate()
 	sorted.sort_custom(func(a: MarketCharacter, b: MarketCharacter) -> bool:
 		if a.settled_score_cents == b.settled_score_cents:
@@ -501,7 +547,10 @@ func finish_round() -> void:
 		var cents := shopper.settled_score_cents
 		if index == 0 or cents != previous:
 			rank = index + 1
-		var record := shopper.settlement_record(shopper.get_index())
+		var ranking_id: int = lan_market.ranking_id(shopper) if lan_market else shopper.get_index()
+		var record := shopper.settlement_record(ranking_id)
+		if lan_market and shopper is Player:
+			record["nickname"] = lan_market.display_name(ranking_id)
 		var nickname: String = record.get("nickname", "玩家（你）")
 		rows.append("%d　%s　¥%.2f" % [rank, nickname, cents / 100.0])
 		record["rank"] = rank
@@ -511,6 +560,9 @@ func finish_round() -> void:
 	results.text = "\n".join(rows)
 	results.show()
 	arrange_captions()
+
+
+func show_solo_result() -> void:
 	if player:
 		var score := player.settled_score_cents
 		var has_next := (score > 0 and result_scene != null) or (score <= 0 and failure_scene != null)
@@ -559,12 +611,13 @@ func arrange_captions() -> void:
 	for shopper in shoppers:
 		var body := shopper.icon.get_global_transform_with_canvas() * shopper.icon.get_rect()
 		occupied.append(body)
-		if shopper == player and player_marker:
-			var transform := player.get_global_transform_with_canvas()
-			player_marker.scale = Vector2.ONE / transform.get_scale()
-			var top := Vector2(body.get_center().x - player_marker.size.x * 0.5, body.position.y - player_marker.size.y - 4)
-			player_marker.position = transform.affine_inverse() * top
-			occupied.append(Rect2(top, player_marker.size))
+		var marker: Label = player_marker if shopper == player else (lan_market.name_tag(shopper) if lan_market else null)
+		if marker:
+			var transform := shopper.get_global_transform_with_canvas()
+			marker.scale = Vector2.ONE / transform.get_scale()
+			var top := Vector2(body.get_center().x - marker.size.x * 0.5, body.position.y - marker.size.y - 4)
+			marker.position = transform.affine_inverse() * top
+			occupied.append(Rect2(top, marker.size))
 	for npc in contestants:
 		var body := npc.icon.get_global_transform_with_canvas() * npc.icon.get_rect()
 		var on_screen := view.intersects(body)

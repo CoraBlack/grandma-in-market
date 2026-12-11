@@ -81,6 +81,7 @@ var pointer_world_position: Vector2
 var preview_line: ThrowPreview
 var ground_bounds := Rect2()
 var spill_rng := RandomNumberGenerator.new()
+var remote_controlled := false
 
 
 func _ready() -> void:
@@ -466,5 +467,5 @@ func preview_points() -> PackedVector2Array:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and press_started_ms >= 0:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and press_started_ms >= 0 and not remote_controlled:
 		cancel_use()

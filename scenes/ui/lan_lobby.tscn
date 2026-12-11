@@ -1,0 +1,179 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/lan_lobby/lan_lobby.gd" id="1"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/main_menu/main_menu_bg.png" id="2"]
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 48.0
+content_margin_top = 34.0
+content_margin_right = 48.0
+content_margin_bottom = 34.0
+bg_color = Color(0.065, 0.102, 0.153, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.42, 0.54, 0.67, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_left = 18
+corner_radius_bottom_right = 18
+
+[node name="LanLobby" type="Control" node_paths=PackedStringArray("username", "ip", "port", "form", "room", "host_button", "join_button", "back_button", "start_button", "roster", "endpoint", "room_title", "status")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+username = NodePath("Center/Panel/Content/Form/Username")
+ip = NodePath("Center/Panel/Content/Form/Address")
+port = NodePath("Center/Panel/Content/Form/Port")
+form = NodePath("Center/Panel/Content/Form")
+room = NodePath("Center/Panel/Content/Room")
+host_button = NodePath("Center/Panel/Content/Form/Actions/Host")
+join_button = NodePath("Center/Panel/Content/Form/Actions/Join")
+back_button = NodePath("Center/Panel/Content/Back")
+start_button = NodePath("Center/Panel/Content/Room/Start")
+roster = NodePath("Center/Panel/Content/Room/Roster")
+endpoint = NodePath("Center/Panel/Content/Room/Endpoint")
+room_title = NodePath("Center/Panel/Content/Room/RoomTitle")
+status = NodePath("Center/Panel/Content/Status")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Shade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.035, 0.07, 0.55)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(860, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("Panel")
+
+[node name="Content" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Panel/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.57, 1)
+theme_override_font_sizes/font_size = 52
+text = "局域网联机"
+
+[node name="Form" type="VBoxContainer" parent="Center/Panel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="UsernameLabel" type="Label" parent="Center/Panel/Content/Form"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "用户名"
+
+[node name="Username" type="LineEdit" parent="Center/Panel/Content/Form"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+placeholder_text = "输入 1–16 个字符"
+max_length = 16
+
+[node name="AddressLabel" type="Label" parent="Center/Panel/Content/Form"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "房主 IP（加入时填写）"
+
+[node name="Address" type="LineEdit" parent="Center/Panel/Content/Form"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+placeholder_text = "如 192.168.1.20"
+max_length = 64
+
+[node name="PortLabel" type="Label" parent="Center/Panel/Content/Form"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "UDP 端口"
+
+[node name="Port" type="LineEdit" parent="Center/Panel/Content/Form"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+max_length = 5
+
+[node name="Actions" type="HBoxContainer" parent="Center/Panel/Content/Form"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Host" type="Button" parent="Center/Panel/Content/Form/Actions"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 28
+text = "创建房间"
+
+[node name="Join" type="Button" parent="Center/Panel/Content/Form/Actions"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 28
+text = "加入房间"
+
+[node name="Room" type="VBoxContainer" parent="Center/Panel/Content"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Endpoint" type="Label" parent="Center/Panel/Content/Room"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+autowrap_mode = 3
+
+[node name="RoomTitle" type="Label" parent="Center/Panel/Content/Room"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+
+[node name="Roster" type="ItemList" parent="Center/Panel/Content/Room"]
+custom_minimum_size = Vector2(0, 334)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 27
+theme_override_constants/v_separation = 2
+
+[node name="Start" type="Button" parent="Center/Panel/Content/Room"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "开始对局"
+
+[node name="Status" type="Label" parent="Center/Panel/Content"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.91, 0.98, 1)
+theme_override_font_sizes/font_size = 23
+autowrap_mode = 3
+
+[node name="Back" type="Button" parent="Center/Panel/Content"]
+custom_minimum_size = Vector2(210, 56)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 26
+text = "返回"

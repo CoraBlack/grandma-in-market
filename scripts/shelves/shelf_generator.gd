@@ -98,18 +98,18 @@ func goods_count() -> int:
 
 
 ## 清空并重新生成全部货架与货物。返回 {"shelves": 排数, "goods": 件数}。
-func generate(seed_value := 0) -> Dictionary:
+func generate(seed_value := 0, stock_goods := true) -> Dictionary:
 	clear()
 	_plan = layout if layout else DEFAULT_LAYOUT as MarketLayout
 	if not _plan:
 		push_warning("ShelfGenerator 缺少布局资源，无法生成货架")
 		return {"shelves": 0, "goods": 0}
 	_seed_rng(seed_value)
-	_pools = _build_pools()
+	_pools = _build_pools() if stock_goods else {}
 	for zone in _plan.zones:
 		if zone and zone.shelf_data:
 			_spawn_zone(zone)
-	var goods := _stock_shelves()
+	var goods := _stock_shelves() if stock_goods else 0
 	return {"shelves": shelves.size(), "goods": goods}
 
 

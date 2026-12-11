@@ -3,6 +3,8 @@ extends "res://scripts/characters/market_character.gd"
 signal world_clicked(world_position: Vector2)
 signal pickup_capacity_blocked
 
+enum NetworkAction { CHARGE, LAUNCH, PICK_AT, PICK_NEAREST, AIM_ITEM, USE_ITEM, CUT, RELEASE_CUT, MODE, CANCEL }
+
 const AIM_ACTIONS := [&"aim_left", &"aim_right", &"aim_up", &"aim_down"]
 const CLICK_ASSIST_RADIUS := 42.0
 const PULL_INDICATOR_START_DISTANCE := 42.0
@@ -55,6 +57,13 @@ var _cutting := false
 var _cut_held_seconds := 0.0
 var _cut_input: InputEvent
 var _pickup_hint_tween: Tween
+var remote_controlled := false
+var network_input: Node
+var network_menu_open := false
+var network_shopping := false
+var network_can_charge := false
+var _remote_drive := Vector2.ZERO
+var _last_remote_drive := 0
 
 
 func _ready() -> void:
@@ -96,6 +105,9 @@ func _input(event: InputEvent) -> void:
 			_directional_aim = true
 			_aim_device = _joy_device(event)
 			update_launch_aim()
+	if network_input:
+		_network_release(event)
+		return
 	if charging and _released(event, &"charge_launch", _charge_input):
 		if not event.is_canceled() and not freeze and stun_left <= 0.0:
 			update_launch_aim()
@@ -139,15 +151,16 @@ func _use_device_aim(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if network_input:
+		_network_press(event)
+		return
 	if action_input_locked or stun_left > 0.0 or (freeze and not allow_ready_charge) or event.is_canceled():
 		return
 	if event.is_action_pressed(&"charge_launch"):
 		if not charging:
 			_use_device_aim(event)
-			charging = true
-			cart.sfx.set_charge(Sound.Cue.DRIVE_CHARGE, true)
+			_start_charge()
 			_charge_input = event
-			pull_indicator.show()
 	elif freeze:
 		return
 	elif event.is_action_pressed(&"pick_up"):
@@ -174,6 +187,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+func _start_charge() -> void:
+	charging = true
+	cart.sfx.set_charge(Sound.Cue.DRIVE_CHARGE, true)
+	if not remote_controlled:
+		pull_indicator.show()
+
+
 func cancel_charge() -> void:
 	cart.sfx.set_charge(Sound.Cue.DRIVE_CHARGE, false)
 	_charge_input = null
@@ -195,7 +215,12 @@ func cut_hold_progress() -> float:
 
 
 func _notification(what: int) -> void:
+	if remote_controlled or not is_node_ready():
+		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if network_input:
+			_cancel_network_action()
+			return
 		if charging:
 			cancel_charge()
 		cancel_cut()
@@ -205,11 +230,14 @@ func _notification(what: int) -> void:
 
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
-	if connected:
+	if connected or remote_controlled:
 		return
 	if device == _aim_device:
 		_directional_aim = false
 		_aim_device = -1
+	if network_input and device in [_joy_device(_charge_input), _joy_device(_cut_input), _joy_device(_item_input)]:
+		_cancel_network_action()
+		return
 	if _joy_device(_charge_input) == device:
 		cancel_charge()
 	if _joy_device(_cut_input) == device:
@@ -285,12 +313,20 @@ func _physics_process(delta: float) -> void:
 					cart_train.cut_all_sub_carts()
 				cancel_cut()
 	var direction := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
+	if remote_controlled:
+		direction = _remote_drive if Time.get_ticks_msec() - _last_remote_drive < 450 else Vector2.ZERO
+	elif network_menu_open:
+		direction = Vector2.ZERO
 	drive(direction, delta)
 	if charging:
 		charge_progress = minf(1.0, charge_progress + delta / charge_seconds)
 
 
 func _process(delta: float) -> void:
+	if network_input and charging:
+		charge_progress = minf(1.0, charge_progress + delta / charge_seconds)
+	if network_input and _cutting:
+		_cut_held_seconds += delta
 	if pickup_hint and pickup_hint.visible:
 		_update_pickup_hint_position()
 	if zoom_progress != charge_progress:
@@ -307,3 +343,115 @@ func _process(delta: float) -> void:
 		pull_indicator.scale = Vector2.ONE * PULL_INDICATOR_SCREEN_SCALE / screen_transform.get_scale()
 		for index in extra_pull_chevrons.size():
 			extra_pull_chevrons[index].visible = charge_progress >= CHARGE_PER_EXTRA_CHEVRON * (index + 1)
+
+
+func set_network_menu(open: bool) -> void:
+	network_menu_open = open
+	action_input_locked = open
+	if open and network_input:
+		_cancel_network_action()
+
+
+func network_drive(direction: Vector2) -> void:
+	_remote_drive = direction
+	_last_remote_drive = Time.get_ticks_msec()
+
+
+## 访客输入最终在房主进程中调用现有的角色与购物交互。
+func network_action(action: int, aim: Vector2, point: Vector2) -> void:
+	if action == NetworkAction.CANCEL:
+		network_drive(Vector2.ZERO)
+		cancel_charge()
+		cancel_cut()
+		cart.cancel_use()
+		return
+	if stun_left > 0.0 or action_input_locked or (freeze and not allow_ready_charge):
+		return
+	if action == NetworkAction.CHARGE and not charging:
+		_start_charge()
+		return
+	if action == NetworkAction.LAUNCH:
+		if charging:
+			launch(aim, charge_progress)
+			cancel_charge()
+		return
+	if freeze:
+		return
+	cart.pointer_world_position = cart.global_position + aim
+	match action:
+		NetworkAction.PICK_AT: world_clicked.emit(point)
+		NetworkAction.PICK_NEAREST: try_interact_nearest()
+		NetworkAction.AIM_ITEM: cart.begin_use()
+		NetworkAction.USE_ITEM: cart.finish_use()
+		NetworkAction.CUT:
+			if not _cutting:
+				_cutting = true
+				_cut_held_seconds = 0.0
+		NetworkAction.RELEASE_CUT:
+			if _cutting:
+				cart_train.cut_last_sub_cart()
+				cancel_cut()
+		NetworkAction.MODE: cart.toggle_throw_mode()
+
+
+func _send_network_action(action: NetworkAction) -> void:
+	update_launch_aim()
+	network_input.send_action(action, cart.aim_direction() if action == NetworkAction.USE_ITEM else launch_direction, pointer_world_position())
+
+
+func _network_press(event: InputEvent) -> void:
+	if action_input_locked or event.is_canceled() or event.is_echo():
+		return
+	if event.is_action_pressed(&"charge_launch") and network_can_charge and not charging:
+		_use_device_aim(event)
+		_start_charge()
+		_charge_input = event
+		_send_network_action(NetworkAction.CHARGE)
+	elif not network_shopping:
+		return
+	elif event.is_action_pressed(&"pick_up"):
+		_use_device_aim(event)
+		_send_network_action(NetworkAction.PICK_AT if event is InputEventMouse else NetworkAction.PICK_NEAREST)
+	elif event.is_action_pressed(&"use_item") and _item_input == null:
+		_use_device_aim(event)
+		cart.begin_use()
+		_item_input = event
+		_send_network_action(NetworkAction.AIM_ITEM)
+	elif event.is_action_pressed(&"cut_cart") and not _cutting:
+		_cutting = true
+		_cut_input = event
+		_send_network_action(NetworkAction.CUT)
+	elif event.is_action_pressed(&"switch_throw_mode"):
+		_send_network_action(NetworkAction.MODE)
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _network_release(event: InputEvent) -> void:
+	var command: NetworkAction
+	if _released(event, &"charge_launch", _charge_input):
+		command = NetworkAction.LAUNCH
+		cancel_charge()
+	elif _released(event, &"use_item", _item_input):
+		command = NetworkAction.USE_ITEM
+		_item_input = null
+		cart.cancel_use()
+	elif _released(event, &"cut_cart", _cut_input):
+		command = NetworkAction.RELEASE_CUT
+		cancel_cut()
+	else:
+		return
+	if event.is_canceled():
+		_cancel_network_action()
+	else:
+		_send_network_action(command)
+	get_viewport().set_input_as_handled()
+
+
+func _cancel_network_action() -> void:
+	_send_network_action(NetworkAction.CANCEL)
+	cancel_charge()
+	cancel_cut()
+	cart.cancel_use()
+	_item_input = null

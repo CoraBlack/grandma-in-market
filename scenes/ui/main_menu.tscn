@@ -28,7 +28,7 @@ atlas = ExtResource("22_group_qr")
 region = Rect2(160, 704, 964, 964)
 filter_clip = true
 
-[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_details", "info_body", "group_card", "mode_options", "solo_button", "spectator_button", "info_close_button", "info_close_label", "menu_music")]
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_details", "info_body", "group_card", "mode_options", "solo_button", "spectator_button", "multiplayer_button", "info_close_button", "info_close_label", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -52,6 +52,7 @@ group_card = NodePath("InfoPopup/Panel/Content/VBox/Details/CommunityCard")
 mode_options = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions")
 solo_button = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions/SoloButton")
 spectator_button = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions/SpectatorButton")
+multiplayer_button = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions/MultiplayerButton")
 info_close_button = NodePath("InfoPopup/Panel/Content/VBox/CloseButton")
 info_close_label = NodePath("InfoPopup/Panel/Content/VBox/CloseButton/Text")
 menu_music = NodePath("MenuMusic")
@@ -566,8 +567,9 @@ vertical_alignment = 1
 custom_minimum_size = Vector2(620, 116)
 layout_mode = 2
 focus_mode = 0
-disabled = true
 texture_normal = ExtResource("9_secondary_normal")
+texture_pressed = ExtResource("11_secondary_pressed")
+texture_hover = ExtResource("10_secondary_hover")
 texture_disabled = ExtResource("12_secondary_disabled")
 ignore_texture_size = true
 stretch_mode = 0
@@ -580,9 +582,9 @@ anchor_bottom = 1.0
 offset_top = 10.0
 offset_bottom = -18.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.62, 0.68, 0.76, 1)
+theme_override_colors/font_color = Color(0.95, 0.97, 0.98, 1)
 theme_override_font_sizes/font_size = 26
-text = "联机模式（暂未开放）"
+text = "局域网联机"
 horizontal_alignment = 1
 vertical_alignment = 1
 

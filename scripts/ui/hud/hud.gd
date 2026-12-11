@@ -32,6 +32,7 @@ var _glow_tween: Tween
 var _zone_tween: Tween
 var _settings_overlay: CanvasLayer
 var _tutorial_broadcast := false
+var settings_override: Callable
 
 
 func _ready() -> void:
@@ -222,6 +223,9 @@ func _float_delta(delta_cents: int) -> void:
 
 func _on_settings_pressed() -> void:
 	settings_pressed.emit()
+	if settings_override.is_valid():
+		settings_override.call()
+		return
 	if _settings_overlay != null and is_instance_valid(_settings_overlay) and not _settings_overlay.is_queued_for_deletion():
 		return
 	var packed := load(SETTINGS_SCENE) as PackedScene

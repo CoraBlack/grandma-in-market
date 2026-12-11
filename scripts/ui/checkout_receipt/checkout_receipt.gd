@@ -88,6 +88,8 @@ var _local_player_id := -1
 var _showing_rankings := false
 var _ranking_outcome := ""
 var _ranking_return_scene := ""
+var rankings_completed: Callable
+var rankings_complete_text := ""
 
 var _backdrop_target_alpha := 0.86
 var _counter_rest_top := 32.0
@@ -286,6 +288,8 @@ func _show_continue_button(animate: bool) -> void:
 
 
 func _continue_text() -> String:
+	if _showing_rankings and rankings_completed.is_valid():
+		return rankings_complete_text
 	if not _ranking_return_scene.is_empty():
 		return "返回主菜单"
 	if _showing_rankings:
@@ -366,6 +370,9 @@ func proceed(animate := true) -> void:
 
 
 func _finish_proceed() -> void:
+	if _showing_rankings and rankings_completed.is_valid():
+		rankings_completed.call()
+		return
 	if not _ranking_return_scene.is_empty():
 		get_tree().change_scene_to_file(_ranking_return_scene)
 		return

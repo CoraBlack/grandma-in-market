@@ -1,0 +1,303 @@
+extends SceneTree
+## 在真实 ENet 回环连接上运行房主与访客，子进程复用此测试脚本。
+
+const Session := preload("res://scripts/network/lan_session.gd")
+const Player := preload("res://scripts/characters/player.gd")
+const Market := preload("res://scripts/levels/market_round.gd")
+const CartScene := preload("res://scenes/items/market_cart.tscn")
+const APPLE := preload("res://resources/items/apple.res")
+const TEST_PATH := "res://tests/market_demo/test_lan_market.gd"
+const PLAY_AREA := Vector2(1120, 930)
+const TRAILER_POINT := PLAY_AREA + Vector2(42, 0)
+const GOODS_POINT := PLAY_AREA + Vector2(0, -23)
+const TEST_ITEM := "联机测试苹果"
+
+var lan: Session
+var failures := 0
+var workers: Array[int] = []
+var port := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	lan = root.get_node("LanSession")
+	change_scene_to_file(Session.LOBBY_SCENE)
+	await scene_changed
+	var args := OS.get_cmdline_user_args()
+	if args.size() == 2:
+		await _guest(args[0], args[1])
+	else:
+		await _host()
+	for pid in workers:
+		if OS.is_process_running(pid):
+			OS.kill(pid)
+	lan.leave_room()
+	quit(0 if failures == 0 else 1)
+
+
+func _host() -> void:
+	var listener := UDPServer.new()
+	for candidate in range(17878, 17928):
+		if listener.listen(candidate) == OK:
+			port = candidate
+			break
+	if not _check(port != 0, "Bind a UDP loopback test port"):
+		return
+	lan.host_room("奶奶", str(port))
+	_check(lan.state == Session.State.IDLE and lan.status.contains("占用"), "An occupied UDP port reports an error")
+	listener.stop()
+	lan.join_room("访客", "127.0.0.1", str(port))
+	_check(lan.state == Session.State.CONNECTING, "Connection to an unused port starts")
+	lan._deadline = Time.get_ticks_msec()
+	await process_frame
+	await process_frame
+	_check(lan.state == Session.State.IDLE and lan.status.contains("超时"), "Unreachable rooms time out")
+	current_scene.username.text = " Granny "
+	current_scene.port.text = str(port)
+	current_scene.host_button.pressed.emit()
+	if not _check(lan.state == Session.State.LOBBY and current_scene.start_button.disabled, "A single host cannot begin"):
+		return
+	var player_pid := _spawn("play")
+	var loader_pid := _spawn("leave_loading")
+	if not await _wait(func() -> bool: return lan.members.size() == 3, "Three peers connect", 15.0):
+		return
+	_check_names()
+	lan.start_round()
+	if not await _wait(func() -> bool: return lan.state == Session.State.LOBBY and lan.members.size() == 2, "A loading departure returns the others to the lobby"):
+		return
+	if not await _wait(_in_lobby, "Host finishes returning to the lobby"):
+		return
+	lan.start_round()
+	if not await _wait(func() -> bool: return lan.state == Session.State.PLAYING, "Two humans load a round", 25.0):
+		return
+	await _check_worker(loader_pid, "Loading guest confirms leaving")
+	var arena := current_scene as Market
+	var profiles := {}
+	for npc in arena.contestants:
+		profiles[npc.preference] = true
+	_check(arena.shoppers.size() == 8 and profiles.size() == 6, "Two humans play with six different NPCs")
+	for npc in arena.contestants:
+		npc.position = Vector2(100, 100)
+	arena.remaining = 0.02
+	if not await _wait(func() -> bool: return arena.phase == Market.Phase.SHOPPING, "Shopping starts"):
+		return
+	var guest_id: int = lan.members.keys()[1]
+	var guest: Player = lan.round_driver._people[guest_id]
+	var initial_host := arena.player.position
+	if not await _wait(func() -> bool: return guest._remote_drive.x > 0.9 and guest.linear_velocity.x > 15.0, "Guest input moves the guest's host-side character"):
+		return
+	_check(arena.player.position.distance_to(initial_host) < 8.0, "Guest input leaves the host's character in place")
+	if not await _wait(func() -> bool: return guest._remote_drive.is_zero_approx(), "Released movement reaches the host"):
+		return
+	for npc in arena.contestants:
+		npc.active = false
+	if not await _play_host(arena, guest):
+		return
+	await _check_worker(_spawn("in_progress"), "New guests cannot join during a round")
+	arena.finish_round()
+	_check(guest.freeze, "The host freezes the guest's car at closing time")
+	_check(arena.results_data[0].player_id == guest_id and arena.results_data[0].nickname == lan.members[guest_id], "The authoritative rankings use the guest display name")
+	# 给访客客户端时间读取收银与实体快照，然后在原房间继续。
+	await create_timer(0.3).timeout
+	lan.return_to_room()
+	if not await _wait(_in_lobby, "Host returns to the original lobby"):
+		return
+	var retire_pid := _spawn("retire")
+	var others: Array[int] = []
+	for index in 5:
+		others.append(_spawn("stay"))
+	if not await _wait(func() -> bool: return lan.members.size() == 8, "The room admits eight humans"):
+		return
+	_check_names()
+	await _check_worker(_spawn("full"), "The ninth player sees that the room is full")
+	_check(lan.members.size() == 8, "The ninth player does not enter the roster")
+	lan.start_round()
+	if not await _wait(func() -> bool: return lan.state == Session.State.PLAYING, "Eight humans load a round", 25.0):
+		return
+	arena = current_scene as Market
+	_check(arena.shoppers.size() == 8 and arena.contestants.is_empty(), "Eight humans need no NPCs")
+	if not await _wait(func() -> bool: return arena.shoppers.size() == 7, "A mid-round visitor is removed"):
+		return
+	await _check_worker(retire_pid, "Mid-round guest confirms leaving")
+	arena.finish_round()
+	_check(arena.results_data.size() == 7, "The departed player is absent from rankings")
+	await create_timer(0.3).timeout
+	lan.leave_room()
+	await _check_worker(player_pid, "The original guest verifies both rounds and detects host closure")
+	for pid in others:
+		await _check_worker(pid, "Remaining guests detect host closure")
+	if failures == 0:
+		print("lan_market: admission, names, loading, authoritative play, rankings, replay and disconnects passed")
+
+
+func _guest(role: String, port_text: String) -> void:
+	if role == "leave_loading":
+		lan.changed.connect(_leave_while_loading)
+	current_scene.username.text = "granny"
+	current_scene.ip.text = "127.0.0.1"
+	current_scene.port.text = port_text
+	current_scene.join_button.pressed.emit()
+	if role in ["full", "in_progress"]:
+		await _wait(func() -> bool: return lan.state == Session.State.IDLE, "The guest is refused")
+		_check(lan.status.contains("满" if role == "full" else "开局"), "The guest receives the correct rejection")
+		return
+	if role == "leave_loading":
+		await _wait(func() -> bool: return lan.state == Session.State.IDLE, "Guest leaves before loading the market")
+		return
+	if not await _wait(func() -> bool: return lan.state == Session.State.LOBBY, "Guest enters the lobby"):
+		return
+	_check(lan.members[lan.local_id()].begins_with("玩家_"), "Guests see the temporary name")
+	if role == "play":
+		if not await _wait(func() -> bool: return lan.state == Session.State.PLAYING, "Guest loads the two-human market", 25.0):
+			return
+		var arena := current_scene as Market
+		_check(arena.shoppers.size() == 8 and arena.items.get_child_count() > 0, "Guest sees eight characters and host-generated goods")
+		if not await _wait(_is_shopping, "Guest sees the authoritative countdown expire"):
+			return
+		if not await _play_guest(arena):
+			return
+		if not await _wait(func() -> bool: return lan.state != Session.State.PLAYING, "The first round finishes"):
+			return
+		if not _check(lan.state == Session.State.RESULTS and arena.results_data[0].player_id == lan.local_id(), "Guest sees the same ranking as the host"):
+			return
+		_check(arena.player.settled_score_cents > 0, "Guest receives the authoritative checkout sum")
+		await _wait(func() -> bool: return lan.state == Session.State.LOBBY, "Guest can return to original lobby")
+	if role == "retire":
+		if await _wait(func() -> bool: return lan.state == Session.State.PLAYING, "Guest loads the full market", 25.0):
+			await create_timer(0.3).timeout
+			lan.leave_room()
+		return
+	await _wait(func() -> bool: return lan.state == Session.State.IDLE, "Guest sees the host close the room", 50.0)
+	_check(lan.status.contains("断开"), "Guest receives a disconnect message")
+
+
+func _play_host(arena: Market, guest: Player) -> bool:
+	guest.position = PLAY_AREA
+	guest.linear_velocity = Vector2.ZERO
+	arena.player.position = GOODS_POINT + Vector2(-40, 0)
+	var trailer := CartScene.instantiate() as MarketCart
+	trailer.position = TRAILER_POINT
+	trailer.freeze = true
+	arena.carts.add_child(trailer)
+	if not await _wait(func() -> bool: return trailer.owner_character == guest, "Guest input attaches a trailer on the host"):
+		return false
+	var product := APPLE.duplicate() as ShopItemData
+	product.item_name = TEST_ITEM
+	var target := guest.cart.spawn_item(product, GOODS_POINT)
+	target.freeze = true
+	guest.cart.item_picked_up.connect(func(_data: ShopItemData) -> void:
+		_check(not arena.player.cart.try_pick_up(target), "A contested item can enter only one inventory"),
+		CONNECT_ONE_SHOT)
+	if not await _wait(func() -> bool: return guest.cart.held_items.has(product), "Guest picks up the host's product"):
+		return false
+	if not await _wait(func() -> bool: return _has_flying_item(arena), "The host simulates the guest's throw"):
+		return false
+	if not await _wait(func() -> bool: return not trailer.is_attached(), "Guest input cuts the trailer"):
+		return false
+	guest.cart.try_pick_up(guest.cart.spawn_item(APPLE, guest.position))
+	guest.position = arena.checkout_rect.get_center()
+	return await _wait(func() -> bool: return guest.settled_score_cents > 0, "The host settles the guest's purchase at checkout")
+
+
+func _play_guest(arena: Market) -> bool:
+	arena.hud.settings_button.pressed.emit()
+	_check(arena.player.network_menu_open and not paused, "The guest menu leaves the match running")
+	lan.round_driver._toggle_menu()
+	Input.action_press(&"drive_right")
+	await create_timer(0.35).timeout
+	Input.action_release(&"drive_right")
+	if not await _wait(func() -> bool:
+		return arena.player.position.distance_to(PLAY_AREA) < 5.0 and _has_trailer_at(arena),
+		"Guest sees the host's newly spawned trailer"):
+		return false
+	lan.send_action(Player.NetworkAction.PICK_AT, Vector2.RIGHT, TRAILER_POINT)
+	if not await _wait(func() -> bool: return arena.player.cart_train.sub_carts.size() == 1, "Guest sees the replicated cart chain"):
+		return false
+	if not await _wait(func() -> bool: return _has_test_item(arena), "Guest receives the test product"):
+		return false
+	lan.send_action(Player.NetworkAction.PICK_AT, Vector2.UP, GOODS_POINT)
+	if not await _wait(func() -> bool: return arena.player.cart.held_items.size() == 1, "Guest sees the replicated inventory"):
+		return false
+	lan.send_action(Player.NetworkAction.AIM_ITEM, Vector2.UP, Vector2.ZERO)
+	await create_timer(0.4).timeout
+	lan.send_action(Player.NetworkAction.USE_ITEM, Vector2.UP, Vector2.ZERO)
+	if not await _wait(func() -> bool: return _has_flying_item(arena), "Guest sees the thrown product in flight"):
+		return false
+	lan.send_action(Player.NetworkAction.CUT, Vector2.UP, Vector2.ZERO)
+	lan.send_action(Player.NetworkAction.RELEASE_CUT, Vector2.UP, Vector2.ZERO)
+	return await _wait(func() -> bool: return arena.player.cart_train.sub_carts.is_empty(), "Guest sees the detached trailer")
+
+
+func _has_trailer_at(arena: Market) -> bool:
+	for cart: MarketCart in arena.carts.get_children():
+		if cart.position.distance_to(TRAILER_POINT) < 3.0:
+			return true
+	return false
+
+
+func _has_test_item(arena: Market) -> bool:
+	for item: ShopItem in arena.items.get_children():
+		if item.data.item_name == TEST_ITEM:
+			return true
+	return false
+
+
+func _has_flying_item(arena: Market) -> bool:
+	for item: ShopItem in arena.items.get_children():
+		if item.in_flight and item.data.item_name == TEST_ITEM:
+			return true
+	return false
+
+
+func _leave_while_loading() -> void:
+	if lan.state == Session.State.LOADING:
+		lan.leave_room.call_deferred()
+
+
+func _spawn(role: String) -> int:
+	var logfile := ProjectSettings.globalize_path("res://.godot/lan-%d-%d.log" % [OS.get_process_id(), workers.size()])
+	var argv := ["--headless", "--max-fps", "60", "--log-file", logfile, "--path", ProjectSettings.globalize_path("res://"), "--script", TEST_PATH, "--", role, str(port)]
+	var pid := OS.create_process(OS.get_executable_path(), argv)
+	if _check(pid > 0, "Start guest process " + role):
+		workers.append(pid)
+	return pid
+
+
+func _check_worker(pid: int, message: String) -> void:
+	if pid > 0 and await _wait(func() -> bool: return not OS.is_process_running(pid), message):
+		var code := OS.get_process_exit_code(pid)
+		_check(code == 0, "%s (exit %d)" % [message, code])
+
+
+func _in_lobby() -> bool:
+	return is_instance_valid(current_scene) and current_scene.scene_file_path == Session.LOBBY_SCENE
+
+
+func _is_shopping() -> bool:
+	return current_scene is Market and current_scene.phase == Market.Phase.SHOPPING
+
+
+func _check_names() -> void:
+	var used := {}
+	for username in lan.members.values():
+		used[username] = true
+		if username != "Granny":
+			_check(username.begins_with("玩家_") and username.trim_prefix("玩家_").length() == 4, "Duplicate names use four random digits")
+	_check(used.size() == lan.members.size() and lan.members[Session.HOST_ID] == "Granny", "Names are unique ignoring case and the host keeps the trimmed original")
+
+
+func _wait(condition: Callable, message: String, seconds := 9.0) -> bool:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while Time.get_ticks_msec() < end and not condition.call():
+		await process_frame
+	return _check(condition.call(), message)
+
+
+func _check(ok: bool, message: String) -> bool:
+	if not ok:
+		failures += 1
+		printerr("LAN test failed: ", message)
+	return ok
