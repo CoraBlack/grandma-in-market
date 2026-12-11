@@ -329,8 +329,8 @@ static func _fixed_placements(zone: ZonePlan, plan: MarketLayout, area: Rect2, c
 	if count <= 0:
 		return placements
 	var footprint := zone.shelf_data.footprint()
-	var sideways := posmod(zone.facing, 180) == 90
-	var size := Vector2(footprint.y, footprint.x) if sideways else footprint
+	var default_angle := deg_to_rad(float(posmod(zone.facing, 360)))
+	var size := Vector2(footprint.y, footprint.x) if posmod(zone.facing, 180) == 90 else footprint
 	var columns := clampi(zone.columns, 1, count)
 	var rows := ceili(float(count) / float(columns))
 	var gap_x := zone.spacing() if columns > 1 else 0.0
@@ -353,11 +353,14 @@ static func _fixed_placements(zone: ZonePlan, plan: MarketLayout, area: Rect2, c
 			float(row) * (size.y + gap_y) + size.y * 0.5)
 		if row < zone.row_offsets.size():
 			center += zone.row_offsets[row]
-		center = _resolve_center(center, size, area, reserved_areas, placed_rects, sideways)
+		var placement: Transform2D = zone.fixed_shelf_overrides.get(index, Transform2D(default_angle, center))
+		var sideways := absf(placement.x.y) > 0.5
+		var shelf_size := Vector2(footprint.y, footprint.x) if sideways else footprint
+		center = _resolve_center(placement.origin, shelf_size, area, reserved_areas, placed_rects, sideways)
 		if is_nan(center.x):
 			continue
-		placed_rects.append(Rect2(center - size * 0.5, size))
-		placements.append(Transform2D(deg_to_rad(float(posmod(zone.facing, 360))), center))
+		placed_rects.append(Rect2(center - shelf_size * 0.5, shelf_size))
+		placements.append(Transform2D(placement.get_rotation(), center))
 	return placements
 
 

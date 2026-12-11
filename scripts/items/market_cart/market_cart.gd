@@ -15,7 +15,6 @@ const REEL_IN_CLEARANCE := 2.0
 const REEL_IN_TIMEOUT := 2.5
 const REFERENCE_CRUISE_SPEED := 301.0
 const CLICK_BOUNDS := Rect2(-14.0, -10.0, 28.0, 21.0)
-const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 
 @export_group("车厢属性")
 ## 空车自重（千克），决定车厢的刚体物理质量、牵引惯性与碰撞动量。
@@ -567,7 +566,7 @@ func _cross_ground_goods(state: PhysicsDirectBodyState2D) -> void:
 		pose.origin = start.lerp(center, float(i) / steps)
 		var touching: Dictionary[int, bool] = {}
 		var combined_mass := 0.0
-		for item in _ground_goods_at(state.get_space_state(), pose):
+		for item in MarketCharacter.ground_goods_at(state.get_space_state(), _goods_query, pose):
 			var id := item.get_instance_id()
 			combined_mass += item.mass
 			var shoved: bool = _shoved_goods.get(id, false)
@@ -580,26 +579,7 @@ func _cross_ground_goods(state: PhysicsDirectBodyState2D) -> void:
 		state.linear_velocity *= exp(-drag * state.step / steps)
 
 
-func _ground_goods_at(space: PhysicsDirectSpaceState2D, pose: Transform2D) -> Array[Item]:
-	_goods_query.transform = pose
-	var goods: Array[Item] = []
-	var excluded: Array[RID] = []
-	while true:
-		_goods_query.exclude = excluded
-		var hits := space.intersect_shape(_goods_query, 32)
-		for hit in hits:
-			var item := hit.collider as Item
-			if hit.rid in excluded:
-				continue
-			excluded.append(hit.rid)
-			if item and not item.in_flight and not item.is_queued_for_deletion():
-				goods.append(item)
-		if hits.size() < 32:
-			break
-	return goods
-
-
-func _brush_aside(item: Item, center: Vector2, heading: Vector2, speed: float) -> void:
+func _brush_aside(item: RigidBody2D, center: Vector2, heading: Vector2, speed: float) -> void:
 	var side := Vector2(-heading.y, heading.x)
 	var offset := side.dot(item.global_position - center)
 	var sign_side := signf(offset)

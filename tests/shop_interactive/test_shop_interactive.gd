@@ -1,6 +1,7 @@
 extends "res://tests/gameplay_test.gd"
 
 const FIXTURE := preload("shop_interactive.tscn")
+const MARKET_MAP := preload("res://scenes/map/market_map.tscn")
 const Keyboard := preload("res://tests/keyboard_input.gd")
 const ShopTest := preload("shop_interactive.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
@@ -283,6 +284,37 @@ func test_continuous_goods_drag() -> void:
 	scene.free()
 
 
+func test_pushable_map_props() -> void:
+	for use_trailer in [false, true]:
+		var scene: ShopTest = FIXTURE.instantiate()
+		root.add_child(scene)
+		var vehicle: RigidBody2D = scene.player
+		scene.player.deceleration = 0.0
+		if use_trailer:
+			var trailer := scene.spawn_cart(Vector2(0, 128))
+			trailer.deceleration = 0.0
+			vehicle = trailer
+		var start := vehicle.global_position
+		var map := MARKET_MAP.instantiate()
+		var prop := map.get_node("Decorations/BoxesNorthwest").duplicate() as RigidBody2D
+		map.free()
+		scene.add_child(prop)
+		prop.global_position = start + Vector2(52, 4)
+		var prop_start := prop.global_position
+		await ticks(3)
+		if not use_trailer:
+			tap(prop_start)
+			check(scene.player.cart.held_items.is_empty() and not prop.is_queued_for_deletion(),
+				"Ground decorations do not enter the player's inventory")
+		vehicle.linear_velocity = Vector2.RIGHT * 200.0
+		await ticks(54)
+		check(vehicle.global_position.x > prop_start.x + 28.0 and vehicle.linear_velocity.x > 10.0,
+			"%s passes through the paper boxes" % vehicle.name)
+		check(vehicle.linear_velocity.x < 195.0 and prop.global_position.y > prop_start.y + 0.5,
+			"%s slows down and pushes the boxes aside" % vehicle.name)
+		scene.free()
+
+
 func test_fast_goods_crossing() -> void:
 	var scene: ShopTest = FIXTURE.instantiate()
 	root.add_child(scene)
@@ -423,6 +455,7 @@ func run_tests() -> void:
 	test_player_capacity()
 	test_grid_repacking()
 	await test_continuous_goods_drag()
+	await test_pushable_map_props()
 	await test_fast_goods_crossing()
 	await test_single_side_impulse()
 	await test_cart_mass_and_impacts()

@@ -1,12 +1,12 @@
-[gd_resource type="Resource" script_class="MarketSpawnConfig" format=3]
+[gd_resource type="Resource" script_class="MarketSpawnConfig" format=3 uid="uid://c8ggeoxvkucn7"]
 
-[ext_resource type="Script" path="res://scripts/map/market_spawn_config.gd" id="1_config"]
-[ext_resource type="Resource" path="res://resources/map/new_market_layout.tres" id="2_layout"]
-[ext_resource type="Script" path="res://scripts/items/shop_item/shop_item_data.gd" id="3_item_data"]
-[ext_resource type="Resource" path="res://resources/items/apple.res" id="4_apple"]
-[ext_resource type="Resource" path="res://resources/items/rice.res" id="5_rice"]
-[ext_resource type="Resource" path="res://resources/items/watermelon.res" id="6_watermelon"]
-[ext_resource type="PackedScene" path="res://scenes/items/market_cart.tscn" id="7_cart"]
+[ext_resource type="Script" uid="uid://celwqynkn4v2y" path="res://scripts/map/market_spawn_config.gd" id="1_config"]
+[ext_resource type="Resource" uid="uid://bqwvygrh5borp" path="res://resources/map/new_market_layout.tres" id="2_layout"]
+[ext_resource type="Script" uid="uid://bnemq8h6ubq4i" path="res://scripts/items/shop_item/shop_item_data.gd" id="3_item_data"]
+[ext_resource type="Resource" uid="uid://b0jtjd251lha4" path="res://resources/items/apple.res" id="4_apple"]
+[ext_resource type="Resource" uid="uid://bxssif0y1srwa" path="res://resources/items/rice.res" id="5_rice"]
+[ext_resource type="Resource" uid="uid://bjidv5jtffqdf" path="res://resources/items/watermelon.res" id="6_watermelon"]
+[ext_resource type="PackedScene" uid="uid://bscwfmdb5nfco" path="res://scenes/items/market_cart.tscn" id="7_cart"]
 
 [resource]
 script = ExtResource("1_config")
@@ -15,4 +15,3 @@ shelf_total_goods = 85
 randomize_shelf_layout = false
 scatter_products = Array[ExtResource("3_item_data")]([ExtResource("4_apple"), ExtResource("5_rice"), ExtResource("6_watermelon")])
 cart_scene = ExtResource("7_cart")
-initial_free_carts = 6

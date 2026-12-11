@@ -13,7 +13,7 @@ const ItemScene := preload("res://scenes/items/shop_item.tscn")
 
 const CSV := "res://resources/items/items.csv"
 const LAYOUT_PATH := "res://resources/map/default_market_layout.tres"
-const NPC_MARKET_SCENE := preload("res://scenes/levels/npc_market.tscn")
+const NPC_MARKET_SCENE := preload("res://tests/npc_market/npc_market.tscn")
 const MARKET_DEMO_SCENE := preload("res://scenes/levels/market_demo.tscn")
 
 var failures := 0
@@ -37,6 +37,7 @@ func run_tests() -> void:
 	test_default_layout()
 	test_random_seed_zero_and_fixed_layout()
 	test_scene_random_seed_zero()
+	test_new_market_vertical_shelves()
 	test_two_slot_items()
 	test_restock()
 	test_degenerate_configs()
@@ -213,6 +214,39 @@ func test_scene_random_seed_zero() -> void:
 		"market_demo 与 npc_market 共享新版地图生成配置")
 	shared_npc.free()
 	shared_demo.free()
+
+
+func test_new_market_vertical_shelves() -> void:
+	var plan := preload("res://resources/map/new_market_layout.tres")
+	var gen := make_generator(plan, 57, 85, false)
+	var category_names := ["fresh", "daily", "bakery", "appliance"]
+	var vertical_categories := {}
+	var shelf_count := 0
+	for zone in plan.zones:
+		shelf_count += zone.shelf_count
+	check(gen.shelves.size() == shelf_count, "新版商店的竖架沿用各区货架总数")
+	for shelf in gen.shelves:
+		if not is_equal_approx(absf(shelf.transform.x.y), 1.0):
+			continue
+		var faces_left := shelf.transform.y.x < 0.0
+		var category := shelf.data.category
+		vertical_categories[category] = true
+		var art := shelf.get_node("Art")
+		var top := art.get_child(0 if faces_left else shelf.data.slot_count - 1) as Sprite2D
+		var middle := art.get_child(1) as Sprite2D
+		var bottom := art.get_child(shelf.data.slot_count - 1 if faces_left else 0) as Sprite2D
+		var prefix := "shelf_%s_vert_" % category_names[category]
+		check(top.texture.resource_path.ends_with(prefix + "top.png")
+			and middle.texture.resource_path.ends_with(prefix + "mid.png")
+			and bottom.texture.resource_path.ends_with(prefix + "bot.png"), "竖架使用本区的上、中、下贴图")
+		check(top.global_position.y < middle.global_position.y and middle.global_position.y < bottom.global_position.y
+			and top.flip_h == faces_left and middle.flip_h == faces_left and bottom.flip_h == faces_left,
+			"竖架从上到下拼接，朝左时水平镜像")
+		for other in gen.shelves:
+			if other != shelf:
+				check(not shelf.body_rect().grow(ZonePlan.MIN_AISLE - 0.5).intersects(other.body_rect()),
+					"竖架与相邻货架之间保留通行空间")
+	check(vertical_categories.size() == 4, "新版商店的四个区都显示竖架")
 
 
 func test_two_slot_items() -> void:

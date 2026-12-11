@@ -8,6 +8,10 @@
 [ext_resource type="Texture2D" uid="uid://scvffaodggx" path="res://asserts/texture/items/tileset/promo_egg_table.png" id="6_egg_table"]
 [ext_resource type="Texture2D" uid="uid://yra7b3wk74tv" path="res://asserts/texture/props/prop_checkout_arrow.png" id="7_arrow"]
 [ext_resource type="Script" uid="uid://crq4aikwg5ojn" path="res://scripts/map/arena_walls.gd" id="8_walls"]
+[ext_resource type="Texture2D" uid="uid://cpf7e0prfqltt" path="res://asserts/texture/props/prop_decor_promo_banner.png" id="decor_banner"]
+[ext_resource type="Texture2D" uid="uid://bcylhcxh4xh6o" path="res://asserts/texture/props/prop_decor_boxes.png" id="decor_boxes"]
+[ext_resource type="Texture2D" uid="uid://b5g6wekraky4t" path="res://asserts/texture/props/prop_decor_plant.png" id="decor_plant"]
+[ext_resource type="Texture2D" uid="uid://cxg14vx20odrx" path="res://asserts/texture/props/prop_decor_wet_sign.png" id="decor_wet"]
 
 [sub_resource type="WorldBoundaryShape2D" id="BoundaryTop"]
 normal = Vector2(0, 1)
@@ -28,6 +32,15 @@ size = Vector2(352, 96)
 
 [sub_resource type="RectangleShape2D" id="EggTableShape"]
 size = Vector2(96, 32)
+
+[sub_resource type="RectangleShape2D" id="WetSignFootprint"]
+size = Vector2(18, 12)
+
+[sub_resource type="RectangleShape2D" id="BoxesFootprint"]
+size = Vector2(56, 18)
+
+[sub_resource type="RectangleShape2D" id="PlantFootprint"]
+size = Vector2(22, 16)
 
 [node name="NewMarketMap" type="Node2D" unique_id=941857766]
 texture_filter = 1
@@ -163,6 +176,113 @@ texture = ExtResource("6_egg_table")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="PromoDisplay/EggTable" unique_id=1884207094]
 shape = SubResource("EggTableShape")
+
+[node name="Decorations" type="Node2D" parent="." unique_id=949541005]
+texture_filter = 1
+
+[node name="NorthPromoBanner" type="Sprite2D" parent="Decorations" unique_id=2123959817]
+position = Vector2(1136, 60)
+texture = ExtResource("decor_banner")
+
+[node name="WetSignWest" type="RigidBody2D" parent="Decorations" unique_id=1197034720 groups=["pushable_props"]]
+position = Vector2(372, 238)
+collision_layer = 2
+collision_mask = 3
+gravity_scale = 0.0
+lock_rotation = true
+continuous_cd = 2
+linear_damp = 6.0
+
+[node name="Sprite" type="Sprite2D" parent="Decorations/WetSignWest" unique_id=825199234]
+position = Vector2(0, -10)
+texture = ExtResource("decor_wet")
+
+[node name="Footprint" type="CollisionShape2D" parent="Decorations/WetSignWest" unique_id=1159851369]
+shape = SubResource("WetSignFootprint")
+
+[node name="WetSignEast" type="RigidBody2D" parent="Decorations" unique_id=1881445964 groups=["pushable_props"]]
+position = Vector2(812, 362)
+collision_layer = 2
+collision_mask = 3
+gravity_scale = 0.0
+lock_rotation = true
+continuous_cd = 2
+linear_damp = 6.0
+
+[node name="Sprite" type="Sprite2D" parent="Decorations/WetSignEast" unique_id=1504688593]
+position = Vector2(0, -10)
+texture = ExtResource("decor_wet")
+
+[node name="Footprint" type="CollisionShape2D" parent="Decorations/WetSignEast" unique_id=1058136980]
+shape = SubResource("WetSignFootprint")
+
+[node name="BoxesNorthwest" type="RigidBody2D" parent="Decorations" unique_id=757573625 groups=["pushable_props"]]
+position = Vector2(66, 77)
+collision_layer = 2
+collision_mask = 3
+mass = 4.0
+gravity_scale = 0.0
+lock_rotation = true
+continuous_cd = 2
+linear_damp = 6.0
+
+[node name="Sprite" type="Sprite2D" parent="Decorations/BoxesNorthwest" unique_id=654382486]
+position = Vector2(0, -14)
+texture = ExtResource("decor_boxes")
+
+[node name="Footprint" type="CollisionShape2D" parent="Decorations/BoxesNorthwest" unique_id=532492355]
+shape = SubResource("BoxesFootprint")
+
+[node name="BoxesNortheast" type="RigidBody2D" parent="Decorations" unique_id=1452545729 groups=["pushable_props"]]
+position = Vector2(2206, 77)
+collision_layer = 2
+collision_mask = 3
+mass = 4.0
+gravity_scale = 0.0
+lock_rotation = true
+continuous_cd = 2
+linear_damp = 6.0
+
+[node name="Sprite" type="Sprite2D" parent="Decorations/BoxesNortheast" unique_id=1039840713]
+position = Vector2(0, -14)
+texture = ExtResource("decor_boxes")
+
+[node name="Footprint" type="CollisionShape2D" parent="Decorations/BoxesNortheast" unique_id=1597575156]
+shape = SubResource("BoxesFootprint")
+
+[node name="EntrancePlantLeft" type="RigidBody2D" parent="Decorations" unique_id=1374900814 groups=["pushable_props"]]
+position = Vector2(1024, 1334)
+collision_layer = 2
+collision_mask = 3
+mass = 3.0
+gravity_scale = 0.0
+lock_rotation = true
+continuous_cd = 2
+linear_damp = 6.0
+
+[node name="Sprite" type="Sprite2D" parent="Decorations/EntrancePlantLeft" unique_id=1574917020]
+position = Vector2(0, -14)
+texture = ExtResource("decor_plant")
+
+[node name="Footprint" type="CollisionShape2D" parent="Decorations/EntrancePlantLeft" unique_id=809548693]
+shape = SubResource("PlantFootprint")
+
+[node name="EntrancePlantRight" type="RigidBody2D" parent="Decorations" unique_id=431145891 groups=["pushable_props"]]
+position = Vector2(1248, 1334)
+collision_layer = 2
+collision_mask = 3
+mass = 3.0
+gravity_scale = 0.0
+lock_rotation = true
+continuous_cd = 2
+linear_damp = 6.0
+
+[node name="Sprite" type="Sprite2D" parent="Decorations/EntrancePlantRight" unique_id=578857265]
+position = Vector2(0, -14)
+texture = ExtResource("decor_plant")
+
+[node name="Footprint" type="CollisionShape2D" parent="Decorations/EntrancePlantRight" unique_id=504078845]
+shape = SubResource("PlantFootprint")
 
 [node name="SpawnPoints" type="Node2D" parent="." unique_id=1100254984]
 position = Vector2(1136, 1280)

@@ -18,6 +18,9 @@ shelf_count = 8
 columns = 3
 alignment = Vector2(0.5, 1)
 row_offsets = PackedVector2Array(-40, -24, 40, 0, 152, 0)
+fixed_shelf_overrides = Dictionary[int, Transform2D]({
+0: Transform2D(0, -1, 1, 0, 112, 220)
+})
 aisle = 112.0
 density = 0.85
 reserved_rects = Array[Rect2]([Rect2(384, 192, 96, 64), Rect2(704, 320, 96, 64)])
@@ -35,6 +38,9 @@ rect = Rect2(32, 672, 1024, 480)
 shelf_count = 9
 columns = 3
 row_offsets = PackedVector2Array(40, -16, -40, -8, 16, 16)
+fixed_shelf_overrides = Dictionary[int, Transform2D]({
+3: Transform2D(0, -1, 1, 0, 112, 912)
+})
 aisle = 112.0
 density = 1.0
 
@@ -50,6 +56,9 @@ rect = Rect2(1216, 672, 1024, 480)
 shelf_count = 7
 columns = 3
 row_offsets = PackedVector2Array(-24, -16, 48, 8, 304, 16)
+fixed_shelf_overrides = Dictionary[int, Transform2D]({
+5: Transform2D(0, 1, -1, 0, 2148, 936)
+})
 aisle = 112.0
 density = 0.75
 
@@ -66,6 +75,9 @@ rect = Rect2(1216, 32, 1024, 480)
 shelf_count = 5
 columns = 2
 row_offsets = PackedVector2Array(72, -8, -72, 0, 156, 8)
+fixed_shelf_overrides = Dictionary[int, Transform2D]({
+1: Transform2D(0, 1, -1, 0, 2128, 216)
+})
 aisle = 120.0
 density = 0.55
 

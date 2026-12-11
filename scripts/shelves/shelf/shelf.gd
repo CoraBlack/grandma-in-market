@@ -52,6 +52,28 @@ const CATEGORY_ART := {
 		preload("res://asserts/texture/shelves/shelf_appliance_r.png"),
 	],
 }
+const VERTICAL_ART := {
+	ShopItemData.Category.FRESH: [
+		preload("res://asserts/texture/shelves/shelf_fresh_vert_top.png"),
+		preload("res://asserts/texture/shelves/shelf_fresh_vert_mid.png"),
+		preload("res://asserts/texture/shelves/shelf_fresh_vert_bot.png"),
+	],
+	ShopItemData.Category.DAILY: [
+		preload("res://asserts/texture/shelves/shelf_daily_vert_top.png"),
+		preload("res://asserts/texture/shelves/shelf_daily_vert_mid.png"),
+		preload("res://asserts/texture/shelves/shelf_daily_vert_bot.png"),
+	],
+	ShopItemData.Category.BAKERY: [
+		preload("res://asserts/texture/shelves/shelf_bakery_vert_top.png"),
+		preload("res://asserts/texture/shelves/shelf_bakery_vert_mid.png"),
+		preload("res://asserts/texture/shelves/shelf_bakery_vert_bot.png"),
+	],
+	ShopItemData.Category.APPLIANCE: [
+		preload("res://asserts/texture/shelves/shelf_appliance_vert_top.png"),
+		preload("res://asserts/texture/shelves/shelf_appliance_vert_mid.png"),
+		preload("res://asserts/texture/shelves/shelf_appliance_vert_bot.png"),
+	],
+}
 
 ## 货架规格。生成器会按板块覆盖这份数据。
 @export var data: ShelfData:
@@ -146,6 +168,11 @@ func _rebuild_art() -> void:
 		child.queue_free()
 	if not data or data.slot_count <= 0:
 		return
+	art.rotation = 0.0
+	var facing := posmod(roundi(rotation_degrees / 90.0), 4)
+	if facing == 1 or facing == 3:
+		_rebuild_vertical_art(art, facing == 1)
+		return
 	var has_top_occlusion := data.slot_size.y > BASE_COLLISION_HEIGHT
 	var top_world_h := maxf(0.0, data.slot_size.y - BASE_COLLISION_HEIGHT)
 	for index in data.slot_count:
@@ -179,8 +206,26 @@ func _rebuild_art() -> void:
 		art.add_child(piece)
 
 
-func _art_texture(category: ShopItemData.Category, index: int, count: int) -> Texture2D:
-	var trio: Array = CATEGORY_ART.get(category, CATEGORY_ART[ShopItemData.Category.FRESH])
+func _rebuild_vertical_art(art: Node2D, faces_left: bool) -> void:
+	# 仅抵消贴图旋转，让碰撞体和商品槽位继续跟随货架正面。
+	art.rotation = -rotation
+	var orientation := Transform2D(rotation, Vector2.ZERO)
+	var art_scale := data.slot_size.x / 32.0
+	for index in data.slot_count:
+		var order := index if faces_left else data.slot_count - 1 - index
+		var tex := _art_texture(data.category, order, data.slot_count, VERTICAL_ART)
+		var piece := Sprite2D.new()
+		piece.name = "Bay%d" % index
+		piece.texture = tex
+		piece.flip_h = faces_left
+		piece.scale = Vector2.ONE * art_scale
+		piece.position = orientation.basis_xform(slot_center(index))
+		piece.position.y -= (tex.get_height() - 32.0) * art_scale * 0.5
+		art.add_child(piece)
+
+
+func _art_texture(category: ShopItemData.Category, index: int, count: int, variants := CATEGORY_ART) -> Texture2D:
+	var trio: Array = variants.get(category, variants[ShopItemData.Category.FRESH])
 	if count <= 1:
 		return trio[1]
 	if index == 0:

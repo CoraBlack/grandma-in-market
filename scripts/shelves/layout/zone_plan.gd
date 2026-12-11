@@ -33,6 +33,9 @@ const SAFE_AISLE := 64.0
 ## 固定阵型每行相对于默认位置的偏移，单位像素。从上往下填写。
 @export var row_offsets := PackedVector2Array()
 
+## 逐架覆盖固定阵型的位置与朝向。键为从 0 开始的货架序号。
+@export var fixed_shelf_overrides: Dictionary[int, Transform2D] = {}
+
 ## 货架之间的过道宽度。改小会让货架更密。
 @export_range(0.0, 512.0, 1.0, "suffix:px") var aisle := 96.0
 

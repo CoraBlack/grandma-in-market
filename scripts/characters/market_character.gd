@@ -16,6 +16,7 @@ const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemData := preload("res://scripts/items/shop_item/shop_item_data.gd")
 const RamRules := preload("res://scripts/characters/cart_ram_rules.gd")
 const Puddles := preload("res://scripts/map/puddles.gd")
+const PUSHABLE_PROPS := &"pushable_props"
 const CRUISE_RESPONSE_SECONDS := 0.12
 const HEADING_TURN_SPEED := 18.0
 const STUNNED_HEAD_FRAMES: Array[Texture2D] = [
@@ -244,11 +245,11 @@ func _cross_ground_goods(state: PhysicsDirectBodyState2D) -> void:
 		pose.origin = start.lerp(center, float(i) / steps)
 		var touching: Dictionary[int, bool] = {}
 		var combined_mass := 0.0
-		for item in _ground_goods_at(state.get_space_state(), pose):
+		for item in ground_goods_at(state.get_space_state(), _goods_query, pose):
 			var id := item.get_instance_id()
 			combined_mass += item.mass
 			var shoved: bool = _shoved_goods.get(id, false)
-			if not shoved and speed > 1.0 and not pending_pickup(item):
+			if not shoved and speed > 1.0 and not (item is Item and pending_pickup(item as Item)):
 				_brush_aside(item, pose.origin, heading, speed)
 				shoved = true
 			touching[id] = shoved
@@ -257,26 +258,31 @@ func _cross_ground_goods(state: PhysicsDirectBodyState2D) -> void:
 		state.linear_velocity *= exp(-drag * state.step / steps)
 
 
-func _ground_goods_at(space: PhysicsDirectSpaceState2D, pose: Transform2D) -> Array[Item]:
-	_goods_query.transform = pose
-	var goods: Array[Item] = []
+## 商品和地面摆件共用可穿过的物理层，由车头和副车读取重叠并施加阻力。
+static func ground_goods_at(space: PhysicsDirectSpaceState2D, query: PhysicsShapeQueryParameters2D,
+		pose: Transform2D) -> Array[RigidBody2D]:
+	query.transform = pose
+	var goods: Array[RigidBody2D] = []
 	var excluded: Array[RID] = []
 	while true:
-		_goods_query.exclude = excluded
-		var hits := space.intersect_shape(_goods_query, 32)
+		query.exclude = excluded
+		var hits := space.intersect_shape(query, 32)
 		for hit in hits:
-			var item := hit.collider as Item
 			if hit.rid in excluded:
 				continue
 			excluded.append(hit.rid)
-			if item and not item.in_flight and not item.is_queued_for_deletion() and not item.shelf_bound:
-				goods.append(item)
+			var body := hit.collider as RigidBody2D
+			if not body or body.is_queued_for_deletion():
+				continue
+			var item := body as Item
+			if body.is_in_group(PUSHABLE_PROPS) or (item and not item.in_flight and not item.shelf_bound):
+				goods.append(body)
 		if hits.size() < 32:
 			break
 	return goods
 
 
-func _brush_aside(item: Item, center: Vector2, heading: Vector2, speed: float) -> void:
+func _brush_aside(item: RigidBody2D, center: Vector2, heading: Vector2, speed: float) -> void:
 	var side := Vector2(-heading.y, heading.x)
 	var offset := side.dot(item.global_position - center)
 	var sign_side := signf(offset)
