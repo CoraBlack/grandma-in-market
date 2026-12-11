@@ -894,15 +894,27 @@ func _update_objective_indicator() -> void:
 	if not objective_indicator:
 		return
 	var target := _objective_target()
+	var guide_checkout := phase == Phase.SHOPPING and player.checkout_count == 0 and checkout_rect.has_area()
 	var view := get_viewport_rect()
-	if not target:
+	if not target and not guide_checkout:
 		objective_indicator.hide()
 		return
-	var screen_point := target.get_global_transform_with_canvas().origin
-	if view.has_point(screen_point):
-		objective_indicator.hide()
-		return
+	var screen_point: Vector2
+	if guide_checkout:
+		screen_point = get_global_transform_with_canvas() * checkout_rect.get_center()
+		objective_label.text = "收银台"
+	else:
+		screen_point = target.get_global_transform_with_canvas().origin
+		if view.has_point(screen_point):
+			objective_indicator.hide()
+			return
+		objective_label.text = target.data.item_name if target is Item else "空车"
 	var safe := view.grow_individual(-80.0, -132.0, -80.0, -72.0)
+	if guide_checkout and view.has_point(screen_point):
+		objective_indicator.position = (screen_point + Vector2.UP * 80.0).clamp(safe.position, safe.end)
+		objective_arrow.rotation = objective_indicator.position.direction_to(screen_point).angle()
+		objective_indicator.show()
+		return
 	var center := safe.get_center()
 	var direction := center.direction_to(screen_point)
 	var half_size := safe.size * 0.5
@@ -910,7 +922,6 @@ func _update_objective_indicator() -> void:
 		half_size.y / maxf(absf(direction.y), 0.001))
 	objective_indicator.position = center + direction * distance
 	objective_arrow.rotation = direction.angle()
-	objective_label.text = target.data.item_name if target is Item else "空车"
 	objective_indicator.show()
 
 

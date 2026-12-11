@@ -299,6 +299,9 @@ func _test_tutorial_flow() -> void:
 		and level.spawner.shelf_generator.goods_count() == 0, "准备倒计时结束前不开始模拟抢购")
 	check("1 秒后开始" in level.hud.broadcast_label.text, "模拟抢购准备提示更新剩余时间")
 	await _wait_for_step(level, TutorialScript.Step.CHECKOUT_ROUND)
+	level._update_objective_indicator()
+	check(level.objective_indicator.visible and level.objective_label.text == "收银台",
+		"模拟抢购一开始就标出收银台位置")
 
 	# 9. 最后阶段：HUD 显示 40s 倒计时/已收银 + 货架生成新货物 + 活动 NPC 陪玩 + 收银
 	check(level.hud.time_box.visible and level.hud.income_box.visible, "最后阶段显示倒计时和已收银 HUD")
@@ -317,6 +320,8 @@ func _test_tutorial_flow() -> void:
 	_teleport(player, level.checkout_rect.get_center())
 	await _step_frames(3)
 	check(player.settled_score_cents > 0 and player.checkout_count == 1, "驶入收银处完成收银结算")
+	level._update_objective_indicator()
+	check(not level.objective_indicator.visible, "完成首次结账后隐藏收银台位置指引")
 	check("恭喜你学会了结账" in level.hud.broadcast_label.text, "首次结账播放教程成功提示")
 	var remaining_after_checkout := level.remaining
 	await _wait_for_step(level, TutorialScript.Step.CHECKOUT_ROUND)
