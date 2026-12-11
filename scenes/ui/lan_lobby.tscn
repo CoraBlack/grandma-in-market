@@ -1,12 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/lan_lobby/lan_lobby.gd" id="1"]
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/main_menu/main_menu_bg.png" id="2"]
-[ext_resource type="Texture2D" path="res://asserts/texture/charactor/parts/shared/head.png" id="3_head"]
-
-[sub_resource type="AtlasTexture" id="PlayerAvatar"]
-atlas = ExtResource("3_head")
-region = Rect2(9, 2, 15, 11)
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/characters/char_grandma_angry.png" id="4_angry"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/characters/char_grandma_proud.png" id="5_proud"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/characters/char_grandma_upset.png" id="6_upset"]
 
 [sub_resource type="StyleBoxFlat" id="Panel"]
 content_margin_left = 48.0
@@ -24,7 +22,7 @@ corner_radius_top_right = 18
 corner_radius_bottom_left = 18
 corner_radius_bottom_right = 18
 
-[node name="LanLobby" type="Control" node_paths=PackedStringArray("username", "ip", "port", "form", "room", "host_button", "join_button", "back_button", "start_button", "roster", "endpoint", "room_title", "status")]
+[node name="LanLobby" type="Control" node_paths=PackedStringArray("username", "ip", "port", "form", "room", "host_button", "join_button", "back_button", "start_button", "roster", "avatar_picker", "endpoint", "room_title", "status")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -42,7 +40,12 @@ join_button = NodePath("Center/Panel/Content/Form/Actions/Join")
 back_button = NodePath("Center/Panel/Content/Back")
 start_button = NodePath("Center/Panel/Content/Room/Start")
 roster = NodePath("Center/Panel/Content/Room/Roster")
-player_avatar = SubResource("PlayerAvatar")
+avatar_picker = NodePath("AvatarPicker")
+avatar_art = Dictionary[int, Texture2D]({
+1: ExtResource("4_angry"),
+2: ExtResource("5_proud"),
+3: ExtResource("6_upset")
+})
 endpoint = NodePath("Center/Panel/Content/Room/Endpoint")
 room_title = NodePath("Center/Panel/Content/Room/RoomTitle")
 status = NodePath("Center/Panel/Content/Status")
@@ -165,7 +168,7 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 27
 theme_override_constants/v_separation = 2
 theme_override_constants/icon_margin = 12
-fixed_icon_size = Vector2i(30, 22)
+fixed_icon_size = Vector2i(32, 28)
 
 [node name="Start" type="Button" parent="Center/Panel/Content/Room"]
 custom_minimum_size = Vector2(0, 62)
@@ -186,3 +189,13 @@ layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 26
 text = "返回"
+
+[node name="AvatarPicker" type="PopupMenu" parent="."]
+min_size = Vector2i(192, 0)
+theme_override_font_sizes/font_size = 24
+theme_override_constants/gutter_compact = 0
+theme_override_constants/h_separation = 10
+theme_override_constants/icon_max_width = 40
+theme_override_constants/item_start_padding = 12
+theme_override_constants/item_end_padding = 12
+theme_override_constants/v_separation = 8

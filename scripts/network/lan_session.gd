@@ -4,6 +4,7 @@ extends Node
 signal changed
 
 enum State { IDLE, CONNECTING, LOBBY, LOADING, PLAYING, RESULTS }
+enum Avatar { DEFAULT, ANGRY, PROUD, UPSET }
 
 const LOBBY_SCENE := "res://scenes/ui/lan_lobby.tscn"
 const MARKET_SCENE := "res://scenes/levels/market_demo.tscn"
@@ -12,7 +13,7 @@ const HOST_ID := 1
 const MAX_PLAYERS := 8
 const NPC_PROFILES := 7
 const DEFAULT_PORT := 7777
-const PROTOCOL := 1
+const PROTOCOL := 2
 const TIMEOUT := 12.0
 const LOAD_TIMEOUT := 30.0
 
@@ -20,6 +21,7 @@ var state := State.IDLE
 var hosting := false
 var room_port := DEFAULT_PORT
 var members: Dictionary[int, String] = {}
+var _member_avatars: Dictionary[int, int] = {}
 var status := ""
 var preferred_name := ""
 var target_ip := ""
@@ -88,6 +90,19 @@ func can_start() -> bool:
 	return hosting and state == State.LOBBY and members.size() >= 2
 
 
+func avatar_for(peer_id: int) -> int:
+	return _member_avatars.get(peer_id, Avatar.DEFAULT)
+
+
+func choose_avatar(avatar: int) -> void:
+	if state != State.LOBBY or not Avatar.values().has(avatar):
+		return
+	if hosting:
+		_set_avatar(HOST_ID, avatar)
+	else:
+		_request_avatar.rpc_id(HOST_ID, avatar)
+
+
 func start_round() -> void:
 	if not can_start():
 		return
@@ -140,6 +155,7 @@ func leave_room(message := "") -> void:
 	state = State.IDLE
 	hosting = false
 	members.clear()
+	_member_avatars.clear()
 	_pending.clear()
 	_loaded.clear()
 	round_driver = null
@@ -273,6 +289,7 @@ func _peer_disconnected(peer_id: int) -> void:
 	_pending.erase(peer_id)
 	if not members.erase(peer_id):
 		return
+	_member_avatars.erase(peer_id)
 	match state:
 		State.LOADING:
 			_restore_lobby("有玩家在加载时离开，已返回大厅。")
@@ -313,19 +330,34 @@ func _rejected(reason: String) -> void:
 		leave_room(reason)
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func _request_avatar(avatar: int) -> void:
+	if hosting:
+		_set_avatar(multiplayer.get_remote_sender_id(), avatar)
+
+
+func _set_avatar(peer_id: int, avatar: int) -> void:
+	if state != State.LOBBY or not members.has(peer_id) or not Avatar.values().has(avatar):
+		return
+	if avatar_for(peer_id) != avatar:
+		_member_avatars[peer_id] = avatar
+		_broadcast_members()
+
+
 func _broadcast_members() -> void:
 	for peer_id in members:
 		if peer_id != HOST_ID:
-			_lobby_members.rpc_id(peer_id, members, status)
+			_lobby_members.rpc_id(peer_id, members, _member_avatars, status)
 	changed.emit()
 
 
 @rpc("authority", "call_remote", "reliable")
-func _lobby_members(roster: Dictionary, message: String) -> void:
+func _lobby_members(roster: Dictionary, avatars: Dictionary, message: String) -> void:
 	if state != State.IDLE and roster.has(local_id()):
 		var was_in_round := state >= State.LOADING
 		state = State.LOBBY
 		members.assign(roster)
+		_member_avatars.assign(avatars)
 		round_driver = null
 		_report(message)
 		if was_in_round:

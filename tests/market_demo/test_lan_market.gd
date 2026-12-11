@@ -61,9 +61,20 @@ func _host() -> void:
 	if not _check(lan.state == Session.State.LOBBY and current_scene.start_button.disabled, "A single host cannot begin"):
 		return
 	_check(current_scene.endpoint.text == "在 %d 端口上已开放" % port, "The host lobby shows only the selected port")
+	_check(_lobby_shows_avatar(Session.HOST_ID, Session.Avatar.ANGRY), "Avatar 1 is the initial portrait")
+	await process_frame
+	_choose_lobby_avatar(Session.Avatar.PROUD)
+	_check(_lobby_shows_avatar(Session.HOST_ID, Session.Avatar.PROUD), "The host's selection updates the roster")
 	var player_pid := _spawn("play")
 	var loader_pid := _spawn("leave_loading")
 	if not await _wait(func() -> bool: return lan.members.size() == 3, "Three peers connect", 15.0):
+		return
+	if not await _wait(func() -> bool:
+		for id in lan.members:
+			if _lobby_shows_avatar(id, Session.Avatar.UPSET):
+				return true
+		return false,
+		"The guest's selected avatar appears on the host"):
 		return
 	_check_names()
 	lan.start_round()
@@ -106,6 +117,8 @@ func _host() -> void:
 	lan.return_to_room()
 	if not await _wait(_in_lobby, "Host returns to the original lobby"):
 		return
+	_check(_lobby_shows_avatar(Session.HOST_ID, Session.Avatar.PROUD), "The host keeps the avatar on returning to the lobby")
+	_check(_lobby_shows_avatar(guest_id, Session.Avatar.UPSET), "The guest keeps the avatar on returning to the lobby")
 	var retire_pid := _spawn("retire")
 	var others: Array[int] = []
 	for index in 5:
@@ -156,6 +169,9 @@ func _guest(role: String, port_text: String) -> void:
 		return
 	_check(lan.members[lan.local_id()].begins_with("玩家_"), "Guests see the temporary name")
 	if role == "play":
+		_check(_lobby_shows_avatar(Session.HOST_ID, Session.Avatar.PROUD), "New guests receive the host's chosen avatar")
+		await process_frame
+		_choose_lobby_avatar(Session.Avatar.UPSET)
 		if not await _wait(func() -> bool: return lan.state == Session.State.PLAYING, "Guest loads the two-human market", 25.0):
 			return
 		var arena := current_scene as Market
@@ -279,6 +295,50 @@ func _check_worker(pid: int, message: String) -> void:
 
 func _in_lobby() -> bool:
 	return is_instance_valid(current_scene) and current_scene.scene_file_path == Session.LOBBY_SCENE
+
+
+func _choose_lobby_avatar(avatar: int) -> void:
+	var lobby := current_scene
+	var roster: ItemList = lobby.roster
+	var picker: PopupMenu = lobby.avatar_picker
+	roster.force_update_list_size()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var own_row := -1
+	for row in roster.item_count:
+		if roster.get_item_metadata(row) == lan.local_id():
+			own_row = row
+			continue
+		click.position = lobby._avatar_rect(row).get_center()
+		roster.gui_input.emit(click)
+		_check(not picker.visible, "A player's avatar can only be edited by that player")
+	if not _check(own_row >= 0, "The lobby has a row for the local player"):
+		return
+	var icon: Rect2 = lobby._avatar_rect(own_row)
+	click.position = icon.get_center() + Vector2(roster.fixed_icon_size.x, 0)
+	roster.gui_input.emit(click)
+	_check(not picker.visible, "Clicking the username does not open the avatar picker")
+	click.position = icon.get_center()
+	roster.gui_input.emit(click)
+	_check(picker.visible and picker.item_count == 3, "Clicking your avatar opens three choices")
+	for index in picker.item_count:
+		_check(picker.get_item_text(index) == "头像%d" % (index + 1), "The choices are numbered 1 to 3")
+		var portrait := picker.get_item_icon(index).get_image()
+		_check(portrait.get_pixel(21, 12).a > 0 and portrait.get_pixel(37, 28).a == 0
+			and portrait.get_pixel(18, 31).a == 0, "The portrait keeps the head and crops out the cape and body")
+	var selected := picker.get_item_index(lobby._display_avatar(lan.local_id()))
+	_check(picker.is_item_checked(selected), "The chooser marks the current avatar")
+	picker.id_pressed.emit(avatar)
+	picker.hide()
+
+
+func _lobby_shows_avatar(peer_id: int, avatar: int) -> bool:
+	var roster: ItemList = current_scene.roster
+	for row in roster.item_count:
+		if roster.get_item_metadata(row) == peer_id:
+			return roster.get_item_icon(row) == current_scene.avatar_textures[avatar]
+	return false
 
 
 func _is_shopping() -> bool:
