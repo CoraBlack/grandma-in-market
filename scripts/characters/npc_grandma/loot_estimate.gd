@@ -3,7 +3,7 @@ extends RefCounted
 const Cart := preload("res://scripts/characters/shop_interaction/shop_interaction.gd")
 
 
-static func net_gain(cart: Cart, victim: Cart, after_throw: bool, chance: float) -> float:
+static func net_gain(cart: Cart, victim: Cart, after_throw: bool, chance: float, ammo_index := -1) -> float:
 	var kept_goods := cart.held_items.duplicate()
 	var kept_rects := cart.item_rects.duplicate()
 	var grid_size := cart.active_grid_size()
@@ -13,8 +13,10 @@ static func net_gain(cart: Cart, victim: Cart, after_throw: bool, chance: float)
 	if after_throw:
 		if kept_goods.is_empty():
 			return 0
-		var ammo: ShopItemData = kept_goods.pop_back()
-		kept_rects.pop_back()
+		var index := kept_goods.size() - 1 if ammo_index < 0 else ammo_index
+		var ammo: ShopItemData = kept_goods[index]
+		kept_goods.remove_at(index)
+		kept_rects.remove_at(index)
 		cost = ammo.savings_cents()
 		limits = cart.throw_rules.drop_range(ammo.weight, cargo.size())
 	# 优先试拿每格省钱较多的商品。同款一起计算，避免为等价的掉落组合重复试排。
@@ -28,14 +30,15 @@ static func net_gain(cart: Cart, victim: Cart, after_throw: bool, chance: float)
 
 
 ## 掉落按件等概率抽取，所以预期损失等于对手货物价值乘以预计掉落件数占比。
-static func rival_loss(cart: Cart, victim: Cart, after_throw: bool, hit_chance: float) -> float:
+static func rival_loss(cart: Cart, victim: Cart, after_throw: bool, hit_chance: float, ammo_index := -1) -> float:
 	if victim.held_items.is_empty():
 		return 0.0
 	var fraction := 1.0
 	if after_throw:
 		if cart.held_items.is_empty():
 			return 0.0
-		var limits := cart.throw_rules.drop_range(cart.held_items.back().weight, victim.held_items.size())
+		var index := cart.held_items.size() - 1 if ammo_index < 0 else ammo_index
+		var limits := cart.throw_rules.drop_range(cart.held_items[index].weight, victim.held_items.size())
 		fraction = (limits.x + limits.y) * 0.5 / victim.held_items.size()
 	return hit_chance * fraction * victim.savings_cents()
 

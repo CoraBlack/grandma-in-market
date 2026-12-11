@@ -26,12 +26,13 @@ func check(ok: bool, message: String) -> void:
 		push_error(message)
 
 
-func _make_empty_arena(seed_value := 23) -> Arena:
+func _make_empty_arena(seed_value := 23, use_market_layout := false) -> Arena:
 	var arena: Arena = ARENA.instantiate()
 	# 这组行为测试使用固定距离和东侧收银点来比较 NPC 决策。
-	arena.arena_size = Vector2i(3840, 2048)
-	arena.spawn_rect = Rect2(3686, 896, 100, 256)
-	arena.checkout_rect = Rect2(3392, 1120, 416, 320)
+	if not use_market_layout:
+		arena.arena_size = Vector2i(3840, 2048)
+		arena.spawn_rect = Rect2(3686, 896, 100, 256)
+		arena.checkout_rect = Rect2(3392, 1120, 416, 320)
 	arena.spawner.enable_shelves = false
 	arena.random_seed = seed_value
 	var cfg := arena.spawner.editable_config()
@@ -202,6 +203,55 @@ func test_survivor_escape_and_aggressor_intercept() -> void:
 	arena.free()
 
 
+func test_checkout_route_avoids_interceptor(use_market_layout: bool) -> void:
+	var arena := _make_empty_arena(79, use_market_layout)
+	var shopper := arena.contestants[0]
+	var blocker := arena.contestants[1]
+	for rival in arena.contestants:
+		rival.position = Vector2(400, 400)
+	shopper.preference = QUIET_PREF.duplicate()
+	shopper.preference.time_estimate_error = 0.0
+	shopper.position = arena.checkout_rect.get_center() + (
+		Vector2(0, -330) if use_market_layout else Vector2(-480, -55))
+	shopper.round_time_left = 20.0
+	shopper.freeze = false
+	_give_valuable_cargo(shopper, 3)
+	var normal_entry := shopper._checkout_target_point()
+	var normal_eta := float(shopper._checkout_travel_info().eta)
+	blocker.position = shopper.position.lerp(normal_entry, 0.8)
+	blocker.freeze = false
+	blocker.set_physics_process(false)
+	blocker.set_action(Npc.Action.CHECKOUT)
+	shopper.decide()
+	check(shopper._checkout_travel_info().point == normal_entry,
+		"正常排队结账的对手交给会车处理")
+
+	blocker.set_action(Npc.Action.WAIT)
+	shopper.round_time_left = normal_eta + 0.05
+	shopper.decide()
+	check(shopper.action == Npc.Action.CHECKOUT and shopper.checkout_rush
+		and float(shopper._checkout_travel_info().eta) <= normal_eta + 0.01,
+		"压哨时继续结账，绕行不能让原本来得及的收银超时")
+
+	shopper.round_time_left = 20.0
+	shopper.decide()
+	var alternate: Vector2 = shopper._checkout_travel_info().point
+	check(shopper.action == Npc.Action.CHECKOUT and alternate.distance_to(normal_entry) > 40.0
+		and arena.checkout_rect.has_point(alternate),
+		"带货 AI 会避开守在直线路线上的对手并选择另一处入口 (%s -> %s)" % [normal_entry, alternate])
+	shopper.active = true
+	var closest := INF
+	for tick in 4 * Engine.physics_ticks_per_second:
+		await physics_frame
+		closest = minf(closest, shopper.global_position.distance_to(blocker.global_position))
+		arena._step_checkout()
+		if shopper.checkout_count > 0:
+			break
+	check(shopper.settled_score_cents == 1500 and closest > shopper.cart_radius() + blocker.cart_radius(),
+		"绕行后保住三件货物并实际完成收银 (settled=%d, gap=%.1f)" % [shopper.settled_score_cents, closest])
+	arena.free()
+
+
 func test_personality_crowd_and_checkout_divergence() -> void:
 	var arena := _make_empty_arena(61)
 	for rival in arena.contestants:
@@ -337,9 +387,13 @@ func run_tests() -> void:
 	await process_frame
 	test_survivor_escape_and_aggressor_intercept()
 	await process_frame
+	await test_checkout_route_avoids_interceptor(false)
+	await process_frame
+	await test_checkout_route_avoids_interceptor(true)
+	await process_frame
 	test_personality_crowd_and_checkout_divergence()
 	await process_frame
 	test_countdown_planning()
 	if failures == 0:
-		print("npc_checkout_ai: trip cadence, deadline rush, survivor retreat and checkout interception passed")
+		print("npc_checkout_ai: trip cadence, deadline rush, survivor retreat, interception and safe checkout routes passed")
 	await finish_suite(1 if failures > 0 else 0)

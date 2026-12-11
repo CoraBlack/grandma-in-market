@@ -990,8 +990,8 @@ func test_standoff(use_player: bool, throw_only: bool, expensive: bool = false) 
 		third.preference.aggression = 0
 		attacker.decide()
 		third.decide()
-		check(attacker.action == Npc.Action.DISPERSE and not attacker.cart.held_items.is_empty(),
-			"Keep expensive ammo when the expected score swing is negative")
+		check(attacker.action == Npc.Action.AIM_THROW and attacker.pending_ammo == apple,
+			"Keep expensive ammo and use a cheaper item when only the cheaper shot pays off")
 		check(third.action == Npc.Action.DISPERSE, "A peaceful personality yields instead of provoking")
 	else:
 		attacker.preference.pressure_weight = 0
