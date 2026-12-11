@@ -1,12 +1,11 @@
 extends "res://scripts/levels/market_round.gd"
 
 const UiFocus := preload("res://scripts/ui/ui_focus.gd")
+const SpectatorDirector := preload("res://scripts/levels/spectator_director.gd")
 const MarketMinimap := preload("res://scripts/ui/market_minimap/market_minimap.gd")
 const MAIN_MENU := "res://scenes/ui/main_menu.tscn"
 const CHARACTER_CARD := preload("res://scenes/ui/spectator_character_card.tscn")
 const TOP_ROW_SIZE := 3
-const DIRECTOR_SHOT_SECONDS := 3.0
-const DIRECTOR_ZOOM := 2.1
 const DIRECTOR_CAMERA_SPEED := 6.0
 
 @export var spectator_title: Label
@@ -22,13 +21,15 @@ const DIRECTOR_CAMERA_SPEED := 6.0
 var select_before_round := false
 var selected_npc: Npc
 var director_mode := false
-var _director_target: Npc
-var _shot_left := 0.0
+var _director := SpectatorDirector.new()
+var _director_areas: Dictionary[String, Rect2] = {}
 var _overview_zoom := 1.0
+var _overview_position := Vector2.ZERO
 
 
 func _ready() -> void:
 	super()
+	_register_director_events()
 	if not select_before_round or contestants.is_empty():
 		_update_view_hint()
 		return
@@ -120,12 +121,10 @@ func _input(event: InputEvent) -> void:
 
 func _set_director_mode(enabled: bool) -> void:
 	director_mode = enabled
+	_director.reset_view()
 	if director_mode:
-		_director_target = selected_npc if is_instance_valid(selected_npc) else contestants[0]
-		_shot_left = DIRECTOR_SHOT_SECONDS
 		camera.process_callback = Camera2D.CAMERA2D_PROCESS_IDLE
 	else:
-		_director_target = null
 		camera.process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS
 		fit_camera()
 		camera.force_update_scroll()
@@ -137,64 +136,91 @@ func fit_camera() -> void:
 	var current_zoom := camera.zoom
 	super()
 	_overview_zoom = camera.zoom.x
+	_overview_position = camera.position
 	if director_mode:
 		camera.position = current_position
 		camera.zoom = current_zoom
 
 
 func _process(delta: float) -> void:
+	if phase == Phase.SHOPPING:
+		_director.advance(delta)
 	if director_mode:
 		_update_director(delta)
 	super(delta)
 
 
 func _update_director(delta: float) -> void:
-	if phase == Phase.SHOPPING:
-		_shot_left -= delta
-		if _shot_left <= 0.0 or not is_instance_valid(_director_target):
-			_choose_director_target()
-	if not is_instance_valid(_director_target):
-		return
-	var subject := _director_target.global_position
-	var rival := _director_target.target as MarketCharacter if is_instance_valid(_director_target.target) else null
-	if rival and subject.distance_squared_to(rival.global_position) <= 360.0 * 360.0:
-		subject = subject.lerp(rival.global_position, 0.35)
+	if phase == Phase.SHOPPING and _director.select_shot(contestants, _director_areas, self):
+		_update_view_hint()
 	var weight := 1.0 - exp(-delta * DIRECTOR_CAMERA_SPEED)
-	camera.zoom = camera.zoom.lerp(Vector2.ONE * _overview_zoom * DIRECTOR_ZOOM, weight)
-	var half_view := get_viewport_rect().size / (2.0 * camera.zoom)
-	var min_center := (floor_rect.position + half_view).min(floor_rect.get_center())
-	var max_center := (floor_rect.end - half_view).max(floor_rect.get_center())
-	var target_center := to_local(subject)
-	camera.position = camera.position.lerp(target_center, weight).clamp(min_center, max_center)
+	var shot := _director.shot
+	var frame := shot.bounds(self) if shot else Rect2()
+	if frame.has_area():
+		var viewport_size := get_viewport_rect().size
+		var fit := (viewport_size - Vector2(48, 144)).max(Vector2.ONE) / frame.grow(125.0).size
+		var zoom := clampf(minf(fit.x, fit.y), _overview_zoom, _overview_zoom * shot.max_zoom)
+		camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom, weight)
+		var half_view := viewport_size / (2.0 * camera.zoom)
+		var min_center := (floor_rect.position + half_view).min(floor_rect.get_center())
+		var max_center := (floor_rect.end - half_view).max(floor_rect.get_center())
+		camera.position = camera.position.lerp(frame.get_center(), weight).clamp(min_center, max_center)
+	else:
+		camera.zoom = camera.zoom.lerp(Vector2.ONE * _overview_zoom, weight)
+		camera.position = camera.position.lerp(_overview_position, weight)
 	camera.force_update_scroll()
 
 
-func _choose_director_target() -> void:
-	var next: Npc
-	var best := -INF
-	var first := contestants.find(_director_target) + 1
-	for offset in contestants.size():
-		var npc := contestants[(first + offset) % contestants.size()]
-		if not is_instance_valid(npc):
-			continue
-		var score := minf(npc.linear_velocity.length() / 400.0, 0.75)
-		match npc.action:
-			Npc.Action.DASH, Npc.Action.THROW, Npc.Action.STUN: score += 4.0
-			Npc.Action.AIM_THROW, Npc.Action.CHECKOUT: score += 3.0
-			Npc.Action.HUNT, Npc.Action.CHASE_TRAILER, Npc.Action.ATTACH_CART: score += 2.0
-		if npc == _director_target:
-			score -= 1.0
-		if score > best:
-			best = score
-			next = npc
-	_director_target = next
-	_shot_left = DIRECTOR_SHOT_SECONDS
-	_update_view_hint()
+func _register_director_events() -> void:
+	for zone in MARKET_LAYOUT.zones:
+		if zone and zone.shelf_data:
+			_director_areas[ZONE_NAMES[zone.shelf_data.category]] = zone.rect
+	_director_areas["中央促销区"] = MARKET_LAYOUT.promo_rect
+	_director_areas["收银区"] = checkout_rect
+	for npc in contestants:
+		npc.ram_slid.connect(_director_collision.bind(npc))
+		npc.ram_stunned.connect(_director_knockout.bind(npc))
+		npc.hit_stunned.connect(_director_hit.bind(npc))
+		npc.cart.item_thrown.connect(_director_throw.bind(npc))
+
+
+func _director_collision(other: MarketCharacter, npc: Npc) -> void:
+	_record_highlight("推车碰撞", 82, [npc, other])
+
+
+func _director_knockout(rammer: MarketCharacter, npc: Npc) -> void:
+	_record_highlight("撞晕对手", 100, [rammer, npc])
+
+
+func _director_hit(_data: ItemData, npc: Npc) -> void:
+	_record_highlight("道具命中 · %s" % npc.display_nickname(), 95, [npc])
+
+
+func _director_throw(item: Item, npc: Npc) -> void:
+	var subjects: Array[Node2D] = [npc, item]
+	if is_instance_valid(npc.target) and npc.target is MarketCharacter:
+		subjects.append(npc.target)
+	_record_highlight("投掷道具 · %s" % npc.display_nickname(), 76, subjects)
+
+
+func settle_cart(shopper: MarketCharacter) -> Dictionary:
+	var result := super(shopper)
+	if shopper is Npc and not result.is_empty():
+		var npc := shopper as Npc
+		var priority := 74 + mini(int(result.cart_count) * 4 + floori(int(result.score_cents) / 1500.0), 15)
+		_record_highlight("收银完成 · %s" % npc.display_nickname(), priority, [shopper], checkout_rect)
+	return result
+
+
+func _record_highlight(title: String, priority: int, subjects: Array[Node2D], area := Rect2()) -> void:
+	if phase == Phase.SHOPPING:
+		_director.record(title, priority, subjects, area)
 
 
 func _update_view_hint() -> void:
-	if director_mode and is_instance_valid(_director_target):
-		view_hint.text = "导播模式 · %s · Tab / RB 切换" % _director_target.display_nickname()
+	if director_mode:
+		var title := _director.shot.title if _director.shot else "全场俯瞰"
+		view_hint.text = "导播模式 · %s · Tab / RB 切换" % title
 	else:
 		view_hint.text = "上帝视角 · Tab / RB 切换"
 	view_hint.show()

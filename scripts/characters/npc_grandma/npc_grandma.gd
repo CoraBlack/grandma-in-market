@@ -1754,7 +1754,9 @@ func advance_throw(delta: float) -> void:
 			set_action(Action.THROW, rival, countering, pressing_score)
 			lock_left = throw_action_seconds
 			cooldown = attack_cooldown
-			cart.throw_at(index, aim.direction, charge)
+			var thrown := cart.throw_at(index, aim.direction, charge)
+			if thrown:
+				cart.item_thrown.emit(thrown)
 			return
 	set_action(Action.WAIT)
 	decision_left = action_pause_delay

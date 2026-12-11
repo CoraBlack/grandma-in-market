@@ -7,6 +7,7 @@ signal recovery_ended
 signal launched(direction: Vector2, strength: float)
 signal hit_stunned(data: ItemData)
 signal ram_stunned(rammer: MarketCharacter)
+signal ram_slid(other: MarketCharacter)
 signal puddle_slipped
 
 const Sound := preload("res://scripts/characters/character_audio.gd")
@@ -407,6 +408,7 @@ func _slide_apart(other: MarketCharacter, axis: Vector2, before: Vector2, other_
 	if not is_instance_valid(other) or not vulnerable() or not other.vulnerable():
 		return
 	_play_contact(other, Sound.Cue.SIDE_PUSH)
+	ram_slid.emit(other)
 	var tangent := axis.orthogonal()
 	var sideways := (before - other_before).dot(tangent)
 	if absf(sideways) < 0.01:

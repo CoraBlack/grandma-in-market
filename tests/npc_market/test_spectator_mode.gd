@@ -3,7 +3,9 @@ extends "res://tests/gameplay_test.gd"
 const MENU := preload("res://scenes/ui/main_menu.tscn")
 const NpcMarket := preload("res://scripts/levels/npc_market.gd")
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
+const Director := preload("res://scripts/levels/spectator_director.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
+const APPLE := preload("res://resources/items/apple.res")
 
 var failures := 0
 
@@ -93,12 +95,12 @@ func run() -> void:
 	var overview_zoom := market.camera.zoom
 	var overview_position := market.camera.position
 	press_tab()
-	check(market.director_mode and market._director_target == market.selected_npc, "Tab starts director mode on the selected NPC")
+	check(market.director_mode and "全场俯瞰" in market.view_hint.text, "Tab starts director mode in a wide shot during the countdown")
 	press_tab(true)
 	check(market.director_mode, "Holding Tab does not switch modes again")
 	market._update_director(0.3)
-	check(market.camera.zoom.x > overview_zoom.x and "导播模式" in market.view_hint.text,
-		"The director zooms in and shows the follow target")
+	check(market.camera.zoom == overview_zoom and "导播模式" in market.view_hint.text,
+		"The director holds the full view before shopping")
 	press_tab()
 	check(not market.director_mode and market.camera.zoom == overview_zoom and market.camera.position == overview_position,
 		"Tab restores the original overview framing")
@@ -113,16 +115,7 @@ func run() -> void:
 	check(market.phase == NpcMarket.Phase.SHOPPING and market.selected_npc.active
 		and selected_start.distance_to(market.selected_npc.global_position) > 5.0,
 		"The selected NPC moves on its own during the round")
-	press_tab()
-	var action_target := market.contestants[2]
-	for npc in market.contestants:
-		npc.action = Npc.Action.WAIT
-	action_target.action = Npc.Action.DASH
-	market._update_director(0.25)
-	check(market._director_target == market.selected_npc, "The director holds each shot before switching")
-	market._update_director(NpcMarket.DIRECTOR_SHOT_SECONDS)
-	check(market._director_target == action_target and action_target.display_nickname() in market.view_hint.text,
-		"The director switches to an NPC taking action")
+	check_director_shots(market)
 	check(market.minimap.player == market.selected_npc, "Changing cameras preserves the selected NPC")
 	market.selected_npc.add_settlement(3000, 3000, 2)
 	market.contestants[0].add_settlement(2000, 2000, 1)
@@ -182,3 +175,78 @@ func run() -> void:
 	if failures == 0:
 		print("spectator_mode: roster, autonomous NPC play and direct win/loss ranking passed")
 	await finish_suite(1 if failures else 0)
+
+
+func check_director_shots(market: NpcMarket) -> void:
+	var a := market.contestants[0]
+	var b := market.contestants[1]
+	var c := market.contestants[2]
+	var hauler := market.contestants[5]
+	var actions: Array[int] = []
+	var positions: Array[Vector2] = []
+	for npc in market.contestants:
+		actions.append(npc.action)
+		positions.append(npc.position)
+		npc.action = Npc.Action.WAIT
+		npc.linear_velocity = Vector2.ZERO
+	var director: Director = market._director
+	director.advance(Director.EVENT_LIFETIME)
+	press_tab()
+	market._update_director(0.25)
+	check(director.shot.title == "全场俯瞰" and director.shot.anchors.is_empty(), "Calm play does not cycle through individual NPCs")
+
+	var area_title: String = market._director_areas.keys()[0]
+	var area: Rect2 = market._director_areas[area_title]
+	a.position = area.get_center() + Vector2(-35, 0)
+	b.position = area.get_center() + Vector2(35, 0)
+	a.action = Npc.Action.PICK
+	director.advance(Director.SHOT_SECONDS + 0.01)
+	market._update_director(0.4)
+	check(director.shot.title == area_title + "动向" and market.camera.zoom.x > market._overview_zoom,
+		"When the market is peaceful, show a shopping area with activity")
+
+	c.position = area.get_center() + Vector2(0, 60)
+	var targets: Array[Node2D] = [a.target, b.target, c.target]
+	a.target = b
+	b.target = c
+	a.action = Npc.Action.HUNT
+	b.action = Npc.Action.AIM_THROW
+	director.advance(Director.SHOT_SECONDS + 0.01)
+	market._update_director(0.4)
+	check(director.shot.title == "多人乱斗" and director.shot.anchors.size() == 3,
+		"Simultaneous fights in the same area frame all the combatants")
+
+	b.ram_stunned.emit(a)
+	director.advance(0.8)
+	market._update_director(0.1)
+	check(director.shot.title == "多人乱斗", "Even a high-priority hit cannot cut the current shot short")
+	director.advance(Director.SHOT_SECONDS - 0.8 + 0.01)
+	market._update_director(0.1)
+	check(director.shot.title == "多人乱斗", "A highlight that expired during the shot is skipped")
+	director.advance(Director.SHOT_SECONDS - 0.5)
+	b.ram_stunned.emit(a)
+	director.advance(0.51)
+	market._update_director(0.3)
+	check(director.shot.title == "撞晕对手" and a in director.shot.anchors and b in director.shot.anchors,
+		"A confirmed collision takes priority and frames both drivers")
+
+	a.target = targets[0]
+	b.target = targets[1]
+	c.target = targets[2]
+	for index in market.contestants.size():
+		market.contestants[index].position = positions[index]
+		market.contestants[index].action = Npc.Action.WAIT
+	hauler.action = Npc.Action.CHECKOUT
+	check(hauler.cart.try_pick_up(hauler.cart.spawn_item(APPLE, hauler.position)), "Place cargo in the shopper's cart")
+	director.advance(Director.SHOT_SECONDS + 0.01)
+	market._update_director(0.4)
+	check("运货收银" in director.shot.title and hauler in director.shot.anchors, "The director can follow a loaded cart to checkout")
+	director.advance(Director.SHOT_SECONDS - 0.4)
+	market.settle_cart(hauler)
+	market._update_director(0.1)
+	check("运货收银" in director.shot.title, "The checkout event waits for the current shot to finish")
+	director.advance(0.41)
+	market._update_director(0.3)
+	check("收银完成" in director.shot.title and director.shot.area == market.checkout_rect, "An actual settlement focuses on the checkout")
+	for index in market.contestants.size():
+		market.contestants[index].action = actions[index]
