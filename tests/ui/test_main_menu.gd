@@ -52,22 +52,40 @@ func run() -> void:
 	var credits_btn: BaseButton = menu.get_node_or_null("BottomRight/CreditsButton")
 	var group_btn: BaseButton = menu.get_node_or_null("BottomRight/GroupButton")
 	check(credits_btn != null and group_btn != null, "Credits and group buttons sit in bottom-right")
+	var card := menu.get_node("InfoPopup/Panel/Content/VBox/Details/CommunityCard") as NinePatchRect
+	var qr := card.get_node("ScanArea/QRCode") as TextureRect
+	var qr_region := qr.texture as AtlasTexture
+	var number := card.get_node("GroupNumber") as Label
+	check(not card.is_visible_in_tree() and card.texture.resource_path.ends_with("/ui_panel_card_9slice.png"),
+		"The QR card uses the nine-slice frame and stays hidden on the main menu")
+	check(qr_region != null and qr_region.atlas.get_size() == Vector2(1284, 2280)
+		and qr_region.atlas.resource_path.ends_with("/community_group_qr.png")
+		and qr_region.region.size == Vector2(964, 964) and qr.size == Vector2(272, 272),
+		"Display the original QR image region at a square, readable size")
+	check(number.text == "群号 1104658424", "The group card shows the correct number")
 	var popup: Control = menu.get_node_or_null("InfoPopup")
 	check(popup != null and not popup.visible, "InfoPopup is hidden initially")
 	if credits_btn and popup:
 		credits_btn.pressed.emit()
 		check(popup.visible and menu.info_title.text == "制作成员", "Credits button opens credits popup")
+		check(not card.is_visible_in_tree(), "Credits do not display the group QR card")
 		menu.info_close_button.pressed.emit()
 		check(not popup.visible, "Close button hides popup")
 	if group_btn and popup:
 		group_btn.pressed.emit()
-		check(popup.visible and menu.info_title.text == "游戏开发群", "Group button opens group popup")
+		await process_frame
+		await process_frame
+		check(popup.visible and menu.info_title.text == "游戏开发群" and card.is_visible_in_tree(),
+			"Group button opens the popup with the QR card")
+		check(card.get_global_rect().end.y <= menu.info_close_button.get_global_rect().position.y,
+			"The QR card fits above the close button")
 		menu.close_info_popup()
-		check(not popup.visible, "close_info_popup hides popup")
+		check(not popup.visible and not card.is_visible_in_tree(), "Closing the popup hides the QR card")
 	check(menu.get_node_or_null("Content/BoxContainer/MenuColumn/Version") != null,
 		"Version sits in the menu column")
 	check(menu.get_node_or_null("Shadows") != null, "Shadows ship with the menu")
-	check(menu.get_node_or_null("Grandma") != null, "Grandma ships with the menu")
+	var grandma := menu.get_node("Grandma") as TextureRect
+	check(grandma.offset_top == 356.0 and grandma.offset_bottom == 749.0, "Grandma uses the original main-menu placement")
 	var music: AudioStreamPlayer = menu.get("menu_music")
 	var track := music.stream as AudioStreamMP3 if music else null
 	check(music != null and track != null

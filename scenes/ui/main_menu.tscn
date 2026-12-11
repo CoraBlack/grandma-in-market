@@ -20,8 +20,15 @@
 [ext_resource type="Texture2D" uid="uid://edq4yfp156ij" path="res://asserts/texture/ui/common/buttons/ui_btn_icon_disabled.png" id="18_icon_disabled"]
 [ext_resource type="Texture2D" uid="uid://cp31modobfsq3" path="res://asserts/texture/ui/common/icons/ui_icon_gear.png" id="19_gear"]
 [ext_resource type="Texture2D" uid="uid://bana8my7qwxyi" path="res://asserts/texture/ui/common/panels/ui_panel_settings.png" id="20_panel"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/panels/ui_panel_card_9slice.png" id="21_group_card"]
+[ext_resource type="Texture2D" path="res://asserts/texture/ui/main_menu/community_group_qr.png" id="22_group_qr"]
 
-[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "multiplayer_button", "settings_button", "quit_button", "credits_button", "group_button", "info_popup", "info_title", "info_body", "info_close_button", "menu_music")]
+[sub_resource type="AtlasTexture" id="GroupQRRegion"]
+atlas = ExtResource("22_group_qr")
+region = Rect2(160, 704, 964, 964)
+filter_clip = true
+
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "multiplayer_button", "settings_button", "quit_button", "credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_body", "group_card", "info_close_button", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -37,8 +44,10 @@ quit_button = NodePath("Content/BoxContainer/MenuColumn/QuitButton")
 credits_button = NodePath("BottomRight/CreditsButton")
 group_button = NodePath("BottomRight/GroupButton")
 info_popup = NodePath("InfoPopup")
+info_panel = NodePath("InfoPopup/Panel")
 info_title = NodePath("InfoPopup/Panel/Title")
-info_body = NodePath("InfoPopup/Panel/Content/VBox/Body")
+info_body = NodePath("InfoPopup/Panel/Content/VBox/Details/Body")
+group_card = NodePath("InfoPopup/Panel/Content/VBox/Details/CommunityCard")
 info_close_button = NodePath("InfoPopup/Panel/Content/VBox/CloseButton")
 menu_music = NodePath("MenuMusic")
 
@@ -436,13 +445,65 @@ theme_override_constants/margin_bottom = 48
 layout_mode = 2
 theme_override_constants/separation = 24
 
-[node name="Body" type="Label" parent="InfoPopup/Panel/Content/VBox" unique_id=1842764519]
+[node name="Details" type="HBoxContainer" parent="InfoPopup/Panel/Content/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_constants/separation = 24
+
+[node name="Body" type="Label" parent="InfoPopup/Panel/Content/VBox/Details" unique_id=1842764519]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
 theme_override_font_sizes/font_size = 30
 text = "占位内容"
 autowrap_mode = 3
+
+[node name="CommunityCard" type="NinePatchRect" parent="InfoPopup/Panel/Content/VBox/Details"]
+visible = false
+texture_filter = 1
+custom_minimum_size = Vector2(340, 350)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("21_group_card")
+patch_margin_left = 8
+patch_margin_top = 8
+patch_margin_right = 8
+patch_margin_bottom = 8
+
+[node name="ScanArea" type="ColorRect" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 14.0
+offset_right = 322.0
+offset_bottom = 318.0
+mouse_filter = 2
+color = Color(0.14902, 0.14902, 0.14902, 1)
+
+[node name="QRCode" type="TextureRect" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard/ScanArea"]
+texture_filter = 2
+layout_mode = 0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 288.0
+offset_bottom = 288.0
+mouse_filter = 2
+texture = SubResource("GroupQRRegion")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="GroupNumber" type="Label" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 318.0
+offset_right = 324.0
+offset_bottom = 346.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 24
+text = "群号 1104658424"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="CloseButton" type="TextureButton" parent="InfoPopup/Panel/Content/VBox" unique_id=1842764520]
 custom_minimum_size = Vector2(320, 72)

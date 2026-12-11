@@ -12,7 +12,7 @@ const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 const CREDITS_TITLE := "制作成员"
 const CREDITS_BODY := "《老奶抢超市》制作团队\n\n策划：E3、呱呱呱\n程序：Cora、Signal^\n美术：Lux\n音效：E3"
 const GROUP_TITLE := "游戏开发群"
-const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群！\n\nQQ 群：1104658424\n欢迎反馈手感、数值与 Bug 建议！"
+const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群！\n\n用 QQ 扫码加入群聊。"
 
 ## 首次启动（未完成新手教程时）是否自动跳转至教学关。
 @export var auto_redirect_tutorial := true
@@ -26,8 +26,10 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 @export var credits_button: BaseButton
 @export var group_button: BaseButton
 @export var info_popup: Control
+@export var info_panel: Control
 @export var info_title: Label
 @export var info_body: Label
+@export var group_card: Control
 @export var info_close_button: BaseButton
 @export var menu_music: AudioStreamPlayer
 
@@ -105,14 +107,20 @@ func _on_credits_pressed() -> void:
 
 
 func _on_group_pressed() -> void:
-	show_info_popup(GROUP_TITLE, GROUP_BODY)
+	show_info_popup(GROUP_TITLE, GROUP_BODY, true)
 
 
-func show_info_popup(title_text: String, body_text: String) -> void:
+func show_info_popup(title_text: String, body_text: String, show_group_card := false) -> void:
 	if info_title:
 		info_title.text = title_text
 	if info_body:
 		info_body.text = body_text
+	if group_card:
+		group_card.visible = show_group_card
+	if info_panel:
+		var half_height := 310.0 if show_group_card else 280.0
+		info_panel.offset_top = -half_height
+		info_panel.offset_bottom = half_height
 	if info_popup:
 		if not info_popup.visible:
 			_focus_before_popup = get_viewport().gui_get_focus_owner()
