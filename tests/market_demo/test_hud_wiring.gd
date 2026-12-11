@@ -46,6 +46,24 @@ func run() -> void:
 	check(demo.hud.chain_label.text == "串联推车 2 节", "Cart chain label updates")
 	demo.hud.show_income_delta(5000, demo.player.settled_score_cents + 5000)
 	check(demo.hud.income_label.text == "¥ 200", "Checkout delta updates the HUD total")
+	var zone_label: Label = demo.hud.zone_label
+	demo.player.freeze = true
+	var zones: Array[ZonePlan] = Arena.MARKET_LAYOUT.zones
+	var zone_names := ["生鲜区", "日用区", "烘焙区", "家电区"]
+	for index in zones.size():
+		demo.player.global_position = demo.to_global(zones[index].rect.get_center())
+		demo._physics_process(0.0)
+		check(zone_label.visible and zone_label.text == zone_names[index], "Entering a zone shows its name")
+	for frame in 80:
+		await process_frame
+		demo._check_player_zone()
+	check(not zone_label.visible, "The zone name fades without restarting while the player stays in the zone")
+	demo.player.global_position = demo.to_global(Arena.MARKET_LAYOUT.promo_rect.get_center())
+	demo._check_player_zone()
+	check(not zone_label.visible, "The central aisle shows no zone name")
+	demo.player.global_position = demo.to_global(zones[0].rect.get_center())
+	demo._check_player_zone()
+	check(zone_label.visible and zone_label.text == "生鲜区", "Returning after visiting another zone shows the zone name again")
 	demo.round_music.stop()
 	demo.free()
 	if failures == 0:

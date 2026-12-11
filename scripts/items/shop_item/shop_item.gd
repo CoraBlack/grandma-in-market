@@ -60,12 +60,11 @@ func _ready() -> void:
 
 func _update_display() -> void:
 	if info and data:
-		info.text = "%s  ¥%.2f  省%d%%  %.2f kg  体积 %d × %d = %d 格" % [
-			data.item_name, data.price, data.discount_percent, data.weight, data.length, data.width, data.slots,
-		]
+		var price_text := ("%.2f" % data.price).rstrip("0").trim_suffix(".")
+		info.text = "%s ¥%s · %d格" % [data.item_name, price_text, data.slots]
 		# 提前把中文排版算一遍并缓存。否则第一次进入拾取范围、标签变可见时才排版，
 		# 货架商品多的时候会在游玩过程中一顿一顿的。
-		info.get_minimum_size()
+		info.reset_size()
 	if not icon:
 		return
 	icon.texture = data.texture if data else null

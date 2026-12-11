@@ -19,6 +19,7 @@ const COLOR_URGENT := Color(0.95, 0.30, 0.25)
 @export var time_label: Label
 @export var income_label: Label
 @export var broadcast_label: Label
+@export var zone_label: Label
 @export var settings_button: BaseButton
 @export var chain_label: Label
 @export var edge_glow: TextureRect
@@ -28,6 +29,7 @@ const COLOR_URGENT := Color(0.95, 0.30, 0.25)
 var _seconds_left := 60.0
 var _early_closing := false
 var _glow_tween: Tween
+var _zone_tween: Tween
 var _settings_overlay: CanvasLayer
 var _tutorial_broadcast := false
 
@@ -99,6 +101,20 @@ func set_cart_chain(count: int) -> void:
 func set_broadcast_text(text: String) -> void:
 	if broadcast_label:
 		broadcast_label.text = text
+
+
+func show_zone_name(zone_name: String) -> void:
+	if not zone_label:
+		return
+	if _zone_tween:
+		_zone_tween.kill()
+	zone_label.text = zone_name
+	zone_label.modulate.a = 0.0
+	zone_label.show()
+	_zone_tween = create_tween()
+	_zone_tween.tween_property(zone_label, "modulate:a", 0.72, 0.18)
+	_zone_tween.tween_property(zone_label, "modulate:a", 0.0, 0.82).set_delay(0.20)
+	_zone_tween.tween_callback(zone_label.hide)
 
 
 func set_round_hud_visible(visible_state: bool) -> void:

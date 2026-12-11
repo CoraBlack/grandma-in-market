@@ -21,7 +21,7 @@ corner_radius_top_right = 32
 corner_radius_bottom_right = 32
 corner_radius_bottom_left = 32
 
-[node name="Hud" type="Control" node_paths=PackedStringArray("time_box", "income_box", "broadcast_box", "time_icon", "time_label", "income_label", "broadcast_label", "settings_button", "chain_label", "edge_glow")]
+[node name="Hud" type="Control" node_paths=PackedStringArray("time_box", "income_box", "broadcast_box", "time_icon", "time_label", "income_label", "broadcast_label", "zone_label", "settings_button", "chain_label", "edge_glow")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -37,9 +37,28 @@ time_icon = NodePath("TimeBox/Icon")
 time_label = NodePath("TimeBox/Time")
 income_label = NodePath("IncomeBox/Income")
 broadcast_label = NodePath("Broadcast/Text")
+zone_label = NodePath("ZoneName")
 settings_button = NodePath("Settings/SettingsButton")
 chain_label = NodePath("ChainLabel")
 edge_glow = NodePath("EdgeGlow")
+
+[node name="ZoneName" type="Label" parent="."]
+visible = false
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.22
+anchor_right = 0.5
+anchor_bottom = 0.22
+offset_left = -340.0
+offset_right = 340.0
+offset_bottom = 92.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
+theme_override_colors/font_outline_color = Color(0.19, 0.16, 0.11, 0.68)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 64
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="EdgeGlow" type="TextureRect" parent="."]
 visible = false

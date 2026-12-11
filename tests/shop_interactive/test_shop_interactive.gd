@@ -325,14 +325,17 @@ func test_player_capacity() -> void:
 	var box: ItemData = scene.samples[0].duplicate()
 	box.length = 3
 	box.width = 1
+	box.price = 260.0
 	var point := player.global_position + Vector2.RIGHT * 35
 	var product := cart.spawn_item(box, point)
-	check("体积 3 × 1 = 3 格" in product.info.text, "Show the item's length, width and total footprint")
+	check(product.info.text == "%s ¥260 · 3格" % box.item_name, "Show only the item name, price and footprint")
 	tap(point)
 	check(product.visible and cart.held_items.is_empty(), "A three-cell strip cannot fit in an empty 2x2 cart")
+	box.price = 260.5
 	box.length = 2
 	box.width = 1
-	check("体积 2 × 1 = 2 格" in product.info.text, "Refresh the footprint when the resource dimensions change")
+	check(product.info.text == "%s ¥260.5 · 2格" % box.item_name,
+		"Refresh the footprint and retain fractional prices")
 	tap(point)
 	var strip: ItemData = scene.samples[0].duplicate()
 	strip.length = 1

@@ -9,6 +9,12 @@ const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
 const MARKET_LAYOUT := preload("res://resources/map/new_market_layout.tres")
+const ZONE_NAMES := {
+	ItemData.Category.FRESH: "生鲜区",
+	ItemData.Category.DAILY: "日用区",
+	ItemData.Category.BAKERY: "烘焙区",
+	ItemData.Category.APPLIANCE: "家电区",
+}
 const SHOPPERS := 7
 const ROUND_SECONDS := 60.0
 const READY_ZERO_SECONDS := 0.25
@@ -72,6 +78,7 @@ enum Phase { READY, SHOPPING, FINISHED }
 var contestants: Array[Npc] = []
 var shoppers: Array[MarketCharacter] = []
 var phase := Phase.READY
+var _last_announced_zone: ZonePlan
 var remaining := 3.0
 var rng := RandomNumberGenerator.new()
 var floor_rect: Rect2
@@ -296,6 +303,7 @@ func _physics_process(delta: float) -> void:
 			spawner.step_cart_spawner(delta, rng, floor_rect, obstacle_bounds, shoppers)
 		_step_checkout()
 		_step_checkout_note(delta)
+		_check_player_zone()
 	if remaining <= 0.000001:
 		if phase == Phase.READY:
 			phase = Phase.SHOPPING
@@ -313,6 +321,18 @@ func _physics_process(delta: float) -> void:
 			finish_round()
 	update_clock()
 	_sync_hud()
+
+
+func _check_player_zone() -> void:
+	if not player or not hud:
+		return
+	var map_position := to_local(player.global_position)
+	for zone in MARKET_LAYOUT.zones:
+		if zone.rect.has_point(map_position):
+			if zone != _last_announced_zone:
+				_last_announced_zone = zone
+				hud.show_zone_name(ZONE_NAMES[zone.shelf_data.category])
+			return
 
 
 ## 把对局状态同步到新版 HUD：剩余时间、累计收益、串联推车数量。
