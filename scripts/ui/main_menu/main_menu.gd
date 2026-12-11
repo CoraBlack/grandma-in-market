@@ -10,6 +10,7 @@ const NpcMarket := preload("res://scripts/levels/npc_market.gd")
 const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
 const UiFocus := preload("res://scripts/ui/ui_focus.gd")
+const LanSessionScript := preload("res://scripts/network/lan_session.gd")
 
 const CREDITS_TITLE := "制作成员"
 const CREDITS_BODY := "《老奶抢超市》制作团队\n\n策划：E3、呱呱呱\n程序：Cora、Signal^\n美术：Lux\n音效：E3"
@@ -43,6 +44,7 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 @export var solo_button: BaseButton
 @export var spectator_button: TextureButton
 @export var multiplayer_button: BaseButton
+@export var multiplayer_label: Label
 @export var info_close_button: BaseButton
 @export var info_close_label: Label
 @export var menu_music: AudioStreamPlayer
@@ -63,6 +65,11 @@ func _ready() -> void:
 		solo_button.pressed.connect(_on_solo_pressed)
 	spectator_button.pressed.connect(_on_spectator_pressed)
 	if multiplayer_button:
+		var reason := LanSessionScript.multiplayer_unavailable_reason()
+		multiplayer_button.disabled = not reason.is_empty()
+		if multiplayer_button.disabled and multiplayer_label:
+			multiplayer_label.text = "局域网联机（%s）" % reason
+			multiplayer_label.add_theme_color_override("font_color", Color(0.62, 0.68, 0.76))
 		multiplayer_button.pressed.connect(_on_multiplayer_pressed)
 	if settings_button:
 		settings_button.pressed.connect(_on_settings_pressed)
@@ -80,12 +87,16 @@ func _ready() -> void:
 		info_popup.hide()
 	_menu_controls = [start_button, tutorial_button, settings_button, quit_button, credits_button, asset_credits_button, group_button]
 	UiFocus.setup(_menu_controls, start_button)
-	UiFocus.setup([solo_button, spectator_button, multiplayer_button, info_close_button])
+	UiFocus.setup([solo_button, spectator_button, info_close_button])
 	UiFocus.link(solo_button, SIDE_BOTTOM, spectator_button)
 	UiFocus.link(spectator_button, SIDE_TOP, solo_button)
-	UiFocus.link(spectator_button, SIDE_BOTTOM, multiplayer_button)
-	UiFocus.link(multiplayer_button, SIDE_TOP, spectator_button)
-	UiFocus.link(multiplayer_button, SIDE_BOTTOM, info_close_button)
+	if multiplayer_button and not multiplayer_button.disabled:
+		UiFocus.setup([multiplayer_button])
+		UiFocus.link(spectator_button, SIDE_BOTTOM, multiplayer_button)
+		UiFocus.link(multiplayer_button, SIDE_TOP, spectator_button)
+		UiFocus.link(multiplayer_button, SIDE_BOTTOM, info_close_button)
+	else:
+		UiFocus.link(spectator_button, SIDE_BOTTOM, info_close_button)
 	UiFocus.link(start_button, SIDE_TOP, settings_button)
 	UiFocus.link(start_button, SIDE_RIGHT, settings_button)
 	UiFocus.link(tutorial_button, SIDE_RIGHT, settings_button)
@@ -120,7 +131,8 @@ func _on_start_pressed() -> void:
 	info_details.hide()
 	mode_options.show()
 	info_close_label.text = "返回"
-	UiFocus.link(info_close_button, SIDE_TOP, multiplayer_button)
+	var previous_button := multiplayer_button if multiplayer_button and not multiplayer_button.disabled else spectator_button
+	UiFocus.link(info_close_button, SIDE_TOP, previous_button)
 	_open_info_popup(solo_button, 365.0)
 
 
@@ -129,7 +141,8 @@ func _on_solo_pressed() -> void:
 
 
 func _on_multiplayer_pressed() -> void:
-	get_tree().change_scene_to_file(LanSession.LOBBY_SCENE)
+	if LanSessionScript.multiplayer_unavailable_reason().is_empty():
+		get_tree().change_scene_to_file(LanSessionScript.LOBBY_SCENE)
 
 
 func _on_spectator_pressed() -> void:

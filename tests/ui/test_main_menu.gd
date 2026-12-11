@@ -79,9 +79,11 @@ func run() -> void:
 		"Solo is available with its round duration shown")
 	var spectator: BaseButton = menu.mode_options.get_node("SpectatorButton")
 	var multiplayer: BaseButton = menu.mode_options.get_node("MultiplayerButton")
+	var disable_lan := OS.get_cmdline_user_args().has("--no_mutiplayer")
+	var multiplayer_text := "局域网联机（正在开发中）" if disable_lan else "局域网联机"
 	check(not spectator.disabled and "观看 AI 自主抢购" in spectator.get_node("Text").text
-		and not multiplayer.disabled and "局域网联机" in multiplayer.get_node("Text").text,
-		"Spectator and LAN multiplayer are available")
+		and multiplayer.disabled == disable_lan and menu.multiplayer_label.text == multiplayer_text,
+		"LAN availability and caption follow the build flag")
 	check(multiplayer.get_global_rect().end.y <= menu.info_close_button.get_global_rect().position.y,
 		"All mode buttons fit above Back")
 	for mode_button: BaseButton in menu.mode_options.get_children():
@@ -152,11 +154,22 @@ func run() -> void:
 	await scene_changed
 	new_menu.start_button.pressed.emit()
 	new_menu.multiplayer_button.pressed.emit()
-	await scene_changed
-	check(current_scene.scene_file_path == LanSession.LOBBY_SCENE, "LAN multiplayer opens the room form")
-	var lobby := current_scene
+	var lan := root.get_node("LanSession")
+	if disable_lan:
+		await process_frame
+		check(current_scene == new_menu, "Disabled multiplayer cannot open the lobby")
+		lan.host_room("Host", "7777")
+		check(lan.state == lan.State.IDLE and lan.status.contains("正在开发中"),
+			"The test build blocks creating a room directly")
+		lan.join_room("Guest", "127.0.0.1", "7777")
+		check(lan.state == lan.State.IDLE and lan.status.contains("正在开发中"),
+			"The test build blocks joining a room directly")
+	else:
+		await scene_changed
+		check(current_scene.scene_file_path == lan.LOBBY_SCENE, "LAN multiplayer opens the room form")
+	var final_scene := current_scene
 	current_scene = null
-	lobby.free()
+	final_scene.free()
 	if failures == 0:
 		print("main_menu: keep-aspect stretch, container layout and button paths passed")
 	await finish_suite(1 if failures else 0)

@@ -28,7 +28,7 @@ atlas = ExtResource("22_group_qr")
 region = Rect2(160, 704, 964, 964)
 filter_clip = true
 
-[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_details", "info_body", "group_card", "mode_options", "solo_button", "spectator_button", "multiplayer_button", "info_close_button", "info_close_label", "menu_music")]
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_details", "info_body", "group_card", "mode_options", "solo_button", "spectator_button", "multiplayer_button", "multiplayer_label", "info_close_button", "info_close_label", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -53,6 +53,7 @@ mode_options = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions")
 solo_button = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions/SoloButton")
 spectator_button = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions/SpectatorButton")
 multiplayer_button = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions/MultiplayerButton")
+multiplayer_label = NodePath("InfoPopup/Panel/Content/VBox/ModeOptions/MultiplayerButton/Text")
 info_close_button = NodePath("InfoPopup/Panel/Content/VBox/CloseButton")
 info_close_label = NodePath("InfoPopup/Panel/Content/VBox/CloseButton/Text")
 menu_music = NodePath("MenuMusic")

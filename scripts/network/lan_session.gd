@@ -46,8 +46,16 @@ func _ready() -> void:
 	(multiplayer as SceneMultiplayer).server_relay = false
 
 
+static func multiplayer_unavailable_reason() -> String:
+	if OS.has_feature("web"):
+		return "网页端不支持"
+	if OS.has_feature("no_mutiplayer") or OS.get_cmdline_user_args().has("--no_mutiplayer"):
+		return "正在开发中"
+	return ""
+
+
 func host_room(username: String, port: String) -> void:
-	if state != State.IDLE or not _read_form(username, port):
+	if state != State.IDLE or not _can_open_connection(username, port):
 		return
 	var peer := ENetMultiplayerPeer.new()
 	# 除七个访客外留一个握手名额，以便房间满员时仍能回复原因。
@@ -64,7 +72,7 @@ func host_room(username: String, port: String) -> void:
 
 
 func join_room(username: String, address: String, port: String) -> void:
-	if state != State.IDLE or not _read_form(username, port):
+	if state != State.IDLE or not _can_open_connection(username, port):
 		return
 	target_ip = address.strip_edges()
 	if not target_ip.is_valid_ip_address():
@@ -204,7 +212,11 @@ func send_action(action: int, aim: Vector2, point: Vector2) -> void:
 		_action.rpc_id(HOST_ID, round_id, action, aim, point)
 
 
-func _read_form(username: String, port: String) -> bool:
+func _can_open_connection(username: String, port: String) -> bool:
+	var reason := multiplayer_unavailable_reason()
+	if not reason.is_empty():
+		_report("局域网联机（%s）" % reason)
+		return false
 	preferred_name = username.strip_edges()
 	port_text = port
 	if not _valid_name(preferred_name):
