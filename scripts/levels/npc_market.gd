@@ -110,7 +110,9 @@ func finish_round() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.keycode == KEY_TAB and event.pressed and not event.echo:
+	var tab: bool = event is InputEventKey and event.keycode == KEY_TAB
+	var right_bumper: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_RIGHT_SHOULDER
+	if (tab or right_bumper) and event.is_pressed() and not event.is_echo():
 		if not selection_panel.visible and phase != Phase.FINISHED and not contestants.is_empty():
 			get_viewport().set_input_as_handled()
 			_set_director_mode(not director_mode)
@@ -192,9 +194,9 @@ func _choose_director_target() -> void:
 
 func _update_view_hint() -> void:
 	if director_mode and is_instance_valid(_director_target):
-		view_hint.text = "导播模式 · %s · Tab 切换" % _director_target.preference.nickname
+		view_hint.text = "导播模式 · %s · Tab / RB 切换" % _director_target.preference.nickname
 	else:
-		view_hint.text = "上帝视角 · Tab 切换"
+		view_hint.text = "上帝视角 · Tab / RB 切换"
 	view_hint.show()
 
 

@@ -102,6 +102,10 @@ func run() -> void:
 	press_tab()
 	check(not market.director_mode and market.camera.zoom == overview_zoom and market.camera.position == overview_position,
 		"Tab restores the original overview framing")
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
+	check(market.director_mode and "Tab / RB" in market.view_hint.text, "RB enables director mode and is listed in the hint")
+	tap(JOY_BUTTON_RIGHT_SHOULDER)
+	check(not market.director_mode, "Pressing RB again restores the overview")
 	var selected_start := market.selected_npc.global_position
 	market.remaining = 0
 	for _frame in 90:
