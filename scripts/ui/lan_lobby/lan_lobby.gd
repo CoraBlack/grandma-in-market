@@ -23,13 +23,19 @@ var avatar_textures: Dictionary[int, Texture2D] = {}
 
 
 func _ready() -> void:
+	back_button.pressed.connect(_back)
+	if OS.has_feature("web"):
+		form.hide()
+		room.hide()
+		status.text = "网页版无法进行局域网联机。请使用桌面版创建或加入房间。"
+		UiFocus.setup([back_button], back_button)
+		return
 	username.text = LanSession.preferred_name
 	ip.text = LanSession.target_ip
 	port.text = LanSession.port_text
 	host_button.pressed.connect(_host)
 	join_button.pressed.connect(_join)
 	start_button.pressed.connect(LanSession.start_round)
-	back_button.pressed.connect(_back)
 	ip.text_submitted.connect(func(_value: String) -> void: _join())
 	for avatar in avatar_art:
 		var head := _head_texture(avatar_art[avatar])
