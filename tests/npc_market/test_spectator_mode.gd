@@ -2,6 +2,7 @@ extends "res://tests/gameplay_test.gd"
 
 const MENU := preload("res://scenes/ui/main_menu.tscn")
 const NpcMarket := preload("res://scripts/levels/npc_market.gd")
+const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
 
 var failures := 0
@@ -24,6 +25,14 @@ func tap(button: JoyButton) -> void:
 		event.pressed = pressed
 		Input.parse_input_event(event)
 		Input.flush_buffered_events()
+
+
+func press_tab(echo := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_TAB
+	event.pressed = true
+	event.echo = echo
+	root.push_input(event, true)
 
 
 func open_round(seat: int) -> NpcMarket:
@@ -60,6 +69,8 @@ func open_round(seat: int) -> NpcMarket:
 	check(root.gui_get_focus_owner() == cards[3], "D-pad down reaches the second row")
 	tap(JOY_BUTTON_DPAD_UP)
 	check(root.gui_get_focus_owner() == cards[0], "D-pad up returns to the first row")
+	press_tab()
+	check(not market.director_mode and not market.view_hint.visible, "Tab leaves the roster open without enabling the director")
 	var button := cards[seat] as BaseButton
 	var chosen_name: String = button.get_node("Name").text
 	button.grab_focus()
@@ -78,6 +89,19 @@ func open_round(seat: int) -> NpcMarket:
 
 func run() -> void:
 	var market := await open_round(1)
+	check(market.view_hint.visible and "上帝视角" in market.view_hint.text, "The match starts in overview mode")
+	var overview_zoom := market.camera.zoom
+	var overview_position := market.camera.position
+	press_tab()
+	check(market.director_mode and market._director_target == market.selected_npc, "Tab starts director mode on the selected NPC")
+	press_tab(true)
+	check(market.director_mode, "Holding Tab does not switch modes again")
+	market._update_director(0.3)
+	check(market.camera.zoom.x > overview_zoom.x and "导播模式" in market.view_hint.text,
+		"The director zooms in and shows the follow target")
+	press_tab()
+	check(not market.director_mode and market.camera.zoom == overview_zoom and market.camera.position == overview_position,
+		"Tab restores the original overview framing")
 	var selected_start := market.selected_npc.global_position
 	market.remaining = 0
 	for _frame in 90:
@@ -85,6 +109,17 @@ func run() -> void:
 	check(market.phase == NpcMarket.Phase.SHOPPING and market.selected_npc.active
 		and selected_start.distance_to(market.selected_npc.global_position) > 5.0,
 		"The selected NPC moves on its own during the round")
+	press_tab()
+	var action_target := market.contestants[2]
+	for npc in market.contestants:
+		npc.action = Npc.Action.WAIT
+	action_target.action = Npc.Action.DASH
+	market._update_director(0.25)
+	check(market._director_target == market.selected_npc, "The director holds each shot before switching")
+	market._update_director(NpcMarket.DIRECTOR_SHOT_SECONDS)
+	check(market._director_target == action_target and action_target.preference.nickname in market.view_hint.text,
+		"The director switches to an NPC taking action")
+	check(market.minimap.player == market.selected_npc, "Changing cameras preserves the selected NPC")
 	market.selected_npc.add_settlement(3000, 3000, 2)
 	market.contestants[0].add_settlement(2000, 2000, 1)
 	await physics_frame
@@ -95,6 +130,8 @@ func run() -> void:
 	for _frame in 2:
 		await physics_frame
 	var receipt := market.find_child("CheckoutReceipt", true, false) as Control
+	press_tab()
+	check(not market.director_mode and not market.view_hint.visible, "Results close director mode and ignore Tab")
 	var row := receipt.items_box.get_child(0) as PanelContainer
 	check(not market.results.visible and receipt.is_ready_to_continue() and receipt.items_box.get_child_count() == 7
 		and "你赢了" in receipt.checkout_count_label.text and "商品价值榜" in receipt.receipt_title.text
