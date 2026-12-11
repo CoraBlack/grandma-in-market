@@ -15,3 +15,4 @@ shelf_total_goods = 85
 randomize_shelf_layout = false
 scatter_products = Array[ExtResource("3_item_data")]([ExtResource("4_apple"), ExtResource("5_rice"), ExtResource("6_watermelon")])
 cart_scene = ExtResource("7_cart")
+initial_free_carts = 6

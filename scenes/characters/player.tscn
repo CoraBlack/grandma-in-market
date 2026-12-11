@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://bkr52pbhq4jhf" path="res://scenes/characters/market_character.tscn" id="2_base"]
 [ext_resource type="Script" uid="uid://vn5rcv58tvmb" path="res://scripts/characters/shop_interaction/inventory_bar.gd" id="3_bar"]
 [ext_resource type="Script" uid="uid://di8g6bdiglxxg" path="res://scripts/characters/shop_interaction/cart_queue.gd" id="4_queue"]
+[ext_resource type="Texture2D" path="res://asserts/texture/props/prop_charge_chevron.png" id="5_charge_chevron"]
 
 [sub_resource type="StyleBoxFlat" id="Slot"]
 content_margin_left = 6.0
@@ -44,13 +45,14 @@ Button/font_sizes/font_size = 14
 Button/styles/normal = SubResource("Slot")
 Button/styles/pressed = SubResource("SelectedSlot")
 
-[node name="Player" unique_id=27872511 node_paths=PackedStringArray("pull_indicator", "camera", "pickup_hint") instance=ExtResource("2_base")]
+[node name="Player" unique_id=27872511 node_paths=PackedStringArray("pull_indicator", "extra_pull_chevrons", "camera", "pickup_hint") instance=ExtResource("2_base")]
 script = ExtResource("1_player")
 max_pull_length = 120.0
 pull_zoom = 0.9
 zoom_seconds = 0.15
 cut_all_hold_seconds = 0.4
 pull_indicator = NodePath("PullIndicator")
+extra_pull_chevrons = [NodePath("PullIndicator/ThirdChevron"), NodePath("PullIndicator/FourthChevron")]
 camera = NodePath("Camera")
 pickup_hint = NodePath("Hud/PickupHint")
 
@@ -60,14 +62,25 @@ z_index = 1
 [node name="ActionAudio" parent="Interaction" index="0"]
 local_player = true
 
-[node name="PullIndicator" type="Line2D" parent="." index="4" unique_id=618976233]
+[node name="PullIndicator" type="Sprite2D" parent="." index="4" unique_id=618976233]
 visible = false
 z_index = 2
-width = 5.0
-default_color = Color(1, 0.78, 0.32, 1)
-begin_cap_mode = 2
-end_cap_mode = 2
-antialiased = true
+texture_filter = 1
+texture = ExtResource("5_charge_chevron")
+
+[node name="ThirdChevron" type="Sprite2D" parent="PullIndicator"]
+visible = false
+position = Vector2(-20, 0)
+texture = ExtResource("5_charge_chevron")
+region_enabled = true
+region_rect = Rect2(16, 0, 16, 16)
+
+[node name="FourthChevron" type="Sprite2D" parent="PullIndicator"]
+visible = false
+position = Vector2(-34, 0)
+texture = ExtResource("5_charge_chevron")
+region_enabled = true
+region_rect = Rect2(16, 0, 16, 16)
 
 [node name="Camera" type="Camera2D" parent="." index="5" unique_id=164510824]
 process_callback = 0

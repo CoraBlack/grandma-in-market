@@ -5,9 +5,12 @@ signal pickup_capacity_blocked
 
 const AIM_ACTIONS := [&"aim_left", &"aim_right", &"aim_up", &"aim_down"]
 const CLICK_ASSIST_RADIUS := 42.0
+const PULL_INDICATOR_START_DISTANCE := 42.0
+const PULL_INDICATOR_SCREEN_SCALE := 2.0
+const CHARGE_PER_EXTRA_CHEVRON := 0.4
 
 @export_group("蓄力弹射")
-## 满力时方向指示条的屏幕长度。
+## 满力时箭标中心距离车头的屏幕像素数。
 @export_range(1.0, 512.0, 1.0, "or_greater", "suffix:px") var max_pull_length := 120.0
 ## 满力时相对正常视角的缩放。设为 0.9 时，半力缩至 95%，满力缩至 90%。
 @export_range(0.5, 1.0, 0.01) var pull_zoom := 0.9
@@ -19,8 +22,10 @@ const CLICK_ASSIST_RADIUS := 42.0
 @export_range(0.05, 2.0, 0.05, "or_greater", "suffix:s") var cut_all_hold_seconds := 0.4
 
 @export_group("场景节点")
-## 从角色中心指向鼠标或瞄准摇杆方向的指示条。长度由蓄力时间决定。
-@export var pull_indicator: Line2D
+## 指向鼠标或瞄准摇杆方向的箭标，随蓄力向前移动。
+@export var pull_indicator: Sprite2D
+## 蓄力增加时依次显示在主箭标后方的箭头。
+@export var extra_pull_chevrons: Array[Sprite2D]
 ## 跟随角色并在蓄力时拉远的镜头。
 @export var camera: Camera2D
 ## 以屏幕像素绘制在车头上方的拾取反馈。
@@ -167,7 +172,6 @@ func cancel_charge() -> void:
 	charging = false
 	charge_progress = 0.0
 	pull_indicator.hide()
-	pull_indicator.clear_points()
 
 
 func cancel_cut() -> void:
@@ -286,8 +290,12 @@ func _process(delta: float) -> void:
 		camera.zoom = normal_zoom * lerpf(1.0, pull_zoom, zoom_progress)
 	update_launch_aim()
 	if charging:
-		pull_indicator.scale = Vector2.ONE / get_global_transform_with_canvas().get_scale()
+		var screen_transform := get_global_transform_with_canvas()
 		var screen_direction := get_canvas_transform().basis_xform(launch_direction).normalized()
-		var screen_tip := screen_direction * (max_pull_length * charge_progress)
-		var tip := pull_indicator.get_global_transform_with_canvas().affine_inverse().basis_xform(screen_tip)
-		pull_indicator.points = PackedVector2Array([Vector2.ZERO, tip])
+		var local_direction := screen_transform.affine_inverse().basis_xform(screen_direction)
+		var distance := lerpf(minf(PULL_INDICATOR_START_DISTANCE, max_pull_length), max_pull_length, charge_progress)
+		pull_indicator.position = local_direction * distance
+		pull_indicator.rotation = local_direction.angle()
+		pull_indicator.scale = Vector2.ONE * PULL_INDICATOR_SCREEN_SCALE / screen_transform.get_scale()
+		for index in extra_pull_chevrons.size():
+			extra_pull_chevrons[index].visible = charge_progress >= CHARGE_PER_EXTRA_CHEVRON * (index + 1)

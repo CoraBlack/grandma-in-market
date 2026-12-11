@@ -24,6 +24,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	check(demo.hud != null and demo.hud is Control, "The new HUD is wired into the arena")
+	check(demo.spawner.total_cart_count() == 6, "The round starts with six free carts")
 	check(not demo.clock_label.visible, "The old clock label is hidden")
 	check(demo.get_node_or_null("Hud/GameHud") != null, "GameHud lives under the HUD layer")
 	check(not demo.has_node("Hud/PlayerStatus") and not demo.hud.has_node("ChainLabel"),

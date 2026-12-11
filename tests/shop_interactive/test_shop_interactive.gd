@@ -61,6 +61,8 @@ func test_movement() -> void:
 	await ticks(roundi(player.charge_seconds * Engine.physics_ticks_per_second * 0.5))
 	var partial := player.charge_progress
 	check(absf(partial - 0.5) < 0.04 and player.pull_indicator.visible, "Space charges proportionally to hold time")
+	check(player.extra_pull_chevrons[0].is_visible_in_tree() and not player.extra_pull_chevrons[1].is_visible_in_tree(),
+		"Half charge adds one chevron to the starting pair")
 	check(player.camera.zoom.y < player.normal_zoom.y and player.cart.items_parent.get_child_count() == 0,
 		"Charging zooms the camera and does not spawn a sample")
 	Keyboard.send_key(KEY_SPACE, false)
@@ -116,12 +118,16 @@ func test_movement() -> void:
 	player._process(0.0)
 	check(player.launch_direction.distance_to(Vector2.DOWN) < 0.001 and player.linear_velocity.y < 0 and player.charge_progress == 1.0,
 		"Turning mouse aim downward while driving upward preserves the full charge")
-	var tip := player.pull_indicator.get_point_position(1)
-	var screen_tip := player.pull_indicator.get_global_transform_with_canvas().basis_xform(tip)
-	check(screen_tip.distance_to(Vector2.DOWN * player.max_pull_length) < 0.02
+	var arrow_transform := player.pull_indicator.get_global_transform_with_canvas()
+	var screen_offset := arrow_transform.origin - player.get_global_transform_with_canvas().origin
+	check(screen_offset.distance_to(Vector2.DOWN * player.max_pull_length) < 0.02
 		and player.camera.zoom.is_equal_approx(player.normal_zoom * player.pull_zoom), "Full charge caps the indicator and zoom")
-	check(player.pull_indicator.get_global_transform_with_canvas().get_scale().is_equal_approx(Vector2.ONE),
-		"Zoom keeps the authored indicator width in screen pixels")
+	check(arrow_transform.get_scale().is_equal_approx(Vector2.ONE * 2.0)
+		and arrow_transform.x.normalized().is_equal_approx(Vector2.DOWN)
+		and player.pull_indicator.texture.resource_path.ends_with("/prop_charge_chevron.png"),
+		"The textured chevrons point along the aim at a fixed screen scale")
+	check(player.extra_pull_chevrons[0].is_visible_in_tree() and player.extra_pull_chevrons[1].is_visible_in_tree(),
+		"Full charge displays four chevrons")
 	motion(screen(player.position))
 	check(player.launch_direction.distance_to(Vector2.DOWN) < 0.001, "A centered cursor keeps the last valid aim")
 	motion(screen(player.position) + aim)

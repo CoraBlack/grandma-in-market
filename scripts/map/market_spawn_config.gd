@@ -30,7 +30,7 @@ const DEFAULT_LAYOUT := preload("res://resources/map/default_market_layout.tres"
 ## 全场同时存在的子购物车总数上限（含已挂载与无主空车）。设为 0 关闭刷车。
 @export_range(0, 32, 1, "or_greater") var max_total_carts := 12
 ## 开局在场地公共区投放的初始无主空车数。
-@export_range(0, 32, 1, "or_greater") var initial_free_carts := 4
+@export_range(0, 32, 1, "or_greater") var initial_free_carts := 6
 ## 场上同时存在的无主空车上限；达到上限后暂停定时补刷，被挂走后自动恢复。
 @export_range(0, 32, 1, "or_greater") var max_free_carts := 12
 ## 抢购阶段定时补刷一辆无主空车的间隔秒数。
