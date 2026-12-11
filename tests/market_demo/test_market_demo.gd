@@ -149,8 +149,8 @@ func test_inventory_bar() -> void:
 	var same_cargo := cart.held_items.size() == survivors.size()
 	for kind in [apple, rice]:
 		same_cargo = same_cargo and cart.held_items.count(kind) == survivors.count(kind)
-	check(same_cargo and cart.press_started_ms < 0 and ("%d/4" % cart.used_slots()) in arena.player_status.text,
-		"A projectile scatters one carried product, cancels aiming and updates the remaining cargo")
+	check(same_cargo and cart.press_started_ms < 0,
+		"A projectile scatters one carried product and cancels aiming")
 	check_inventory(bar, cart.selected_index)
 	cart.spill_all()
 	check_inventory(bar, -1)
@@ -369,7 +369,7 @@ func run_tests() -> void:
 	# 货架和 AI 都开着时，地面上的货随时可能被 NPC 抢走；每次拾取前现放一件再点。
 	var pickup := player.cart.spawn_item(arena.products[0], player.position + Vector2.UP * 35)
 	tap(player.get_canvas_transform() * pickup.global_position)
-	check(player.cart.used_slots() == 1 and "1/4" in arena.player_status.text, "Pick up an item after launching and update the HUD")
+	check(player.cart.used_slots() == 1, "Pick up an item after launching")
 	mouse(MOUSE_BUTTON_RIGHT, true, center)
 	mouse(MOUSE_BUTTON_RIGHT, false, center)
 	var ground := arena.items.get_child(arena.items.get_child_count() - 1) as Node2D

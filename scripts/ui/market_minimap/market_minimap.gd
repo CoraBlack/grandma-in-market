@@ -3,7 +3,7 @@ extends Control
 
 const PADDING := 10.0
 const PORTRAIT_SIZE := 20.0
-const FRAME_COLOR := Color("#17273bef")
+const FRAME_COLOR := Color("#17273b")
 const BORDER_COLOR := Color("#819bad")
 const FLOOR_COLOR := Color("#2a4053")
 const ENTRANCE_COLOR := Color("#3e5969")
@@ -20,27 +20,51 @@ const ZONE_COLORS := {
 @export var map_space: Node2D
 @export var player: MarketCharacter
 @export var checkout_counters: Array[Node2D]
+## 底板、分区、主干道和入口的不透明度。0 为透明，1 为完全不透明。
+@export_range(0.0, 1.0, 0.01) var background_opacity := 239.0 / 255.0:
+	set(value):
+		background_opacity = value
+		if _background:
+			_background.self_modulate.a = value
 
+var _background: CanvasGroup
+var _background_fill: Node2D
 var _portrait_regions: Dictionary[Texture2D, Rect2] = {}
 
 
+func _ready() -> void:
+	_background = CanvasGroup.new()
+	_background.name = "Background"
+	_background.show_behind_parent = true
+	_background.self_modulate.a = background_opacity
+	add_child(_background)
+	_background_fill = Node2D.new()
+	_background.add_child(_background_fill)
+	_background_fill.draw.connect(_draw_background)
+
+
 func _process(_delta: float) -> void:
+	_background_fill.queue_redraw()
 	queue_redraw()
+
+
+func _draw_background() -> void:
+	if not layout or not layout.floor_rect.has_area() or not is_instance_valid(map_space):
+		return
+	var projection := _map_projection()
+	_background_fill.draw_rect(Rect2(Vector2.ZERO, size), FRAME_COLOR)
+	_background_fill.draw_rect(projection * layout.floor_rect, FLOOR_COLOR)
+	for zone in layout.zones:
+		if zone and zone.shelf_data:
+			_background_fill.draw_rect(projection * zone.rect, ZONE_COLORS.get(zone.shelf_data.category, FLOOR_COLOR))
+	_background_fill.draw_rect(projection * layout.entrance_rect, ENTRANCE_COLOR)
 
 
 func _draw() -> void:
 	if not layout or not layout.floor_rect.has_area() or not is_instance_valid(map_space):
 		return
 	var projection := _map_projection()
-	var frame := Rect2(Vector2.ZERO, size)
-	draw_rect(frame, FRAME_COLOR)
-	draw_rect(frame.grow(-1.0), BORDER_COLOR, false, 2.0)
-	draw_rect(projection * layout.floor_rect, FLOOR_COLOR)
-	for zone in layout.zones:
-		if zone and zone.shelf_data:
-			draw_rect(projection * zone.rect, ZONE_COLORS.get(zone.shelf_data.category, FLOOR_COLOR))
-	draw_rect(projection * layout.entrance_rect, ENTRANCE_COLOR)
-
+	draw_rect(Rect2(Vector2.ZERO, size).grow(-1.0), BORDER_COLOR, false, 2.0)
 	for counter in checkout_counters:
 		if is_instance_valid(counter):
 			_draw_checkout(_marker_position(counter, projection))

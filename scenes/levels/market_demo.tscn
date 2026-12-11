@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://df7f547ag4r5y" path="res://scripts/levels/market_round.gd" id="1_market"]
 [ext_resource type="PackedScene" uid="uid://hl86b12onv1u" path="res://scenes/characters/player.tscn" id="2_player"]
 [ext_resource type="Script" uid="uid://g3tj0pdhxfev" path="res://scripts/characters/npc_grandma/npc_preference.gd" id="2_profile"]
-[ext_resource type="PackedScene" path="res://scenes/map/market_map.tscn" id="7_map"]
+[ext_resource type="PackedScene" uid="uid://bbjkx11tkk1v8" path="res://scenes/map/market_map.tscn" id="7_map"]
 [ext_resource type="PackedScene" path="res://scenes/ui/result_success.tscn" id="8_result"]
 [ext_resource type="PackedScene" uid="uid://dso6s2uhrqq4p" path="res://scenes/ui/result_failure.tscn" id="9_result_failure"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="10_hud"]
@@ -30,7 +30,7 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[node name="MarketDemo" type="Node2D" unique_id=296664273 node_paths=PackedStringArray("spawner", "walls", "navigation_sources", "clock_label", "hud", "results", "camera", "round_music", "player", "player_status", "player_marker", "checkout_note")]
+[node name="MarketDemo" type="Node2D" unique_id=296664273 node_paths=PackedStringArray("spawner", "walls", "navigation_sources", "clock_label", "hud", "results", "camera", "round_music", "player", "player_marker", "checkout_note")]
 y_sort_enabled = true
 script = ExtResource("1_market")
 profiles = Array[ExtResource("2_profile")]([ExtResource("p1"), ExtResource("p2"), ExtResource("p3"), ExtResource("p4"), ExtResource("p5"), ExtResource("p6"), ExtResource("p7")])
@@ -43,7 +43,6 @@ results = NodePath("Hud/Results")
 camera = NodePath("Player/Camera")
 round_music = NodePath("RoundMusic")
 player = NodePath("Player")
-player_status = NodePath("Hud/PlayerStatus")
 player_marker = NodePath("Player/Marker")
 checkout_note = NodePath("Hud/CheckoutNote")
 result_scene = ExtResource("8_result")
@@ -119,12 +118,6 @@ theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 
-[node name="PlayerStatus" type="Label" parent="Hud" unique_id=1306664721]
-offset_left = 40.0
-offset_top = 900.0
-theme_override_colors/font_color = Color(0.7, 1, 0.84, 1)
-theme_override_font_sizes/font_size = 20
-
 [node name="GameHud" parent="Hud" unique_id=277479134 instance=ExtResource("10_hud")]
 
 [node name="RoundMusic" type="AudioStreamPlayer" parent="." unique_id=949634696]
@@ -137,14 +130,18 @@ layer = 6
 [node name="MarketMinimap" type="Control" parent="MinimapLayer" unique_id=1100352897 node_paths=PackedStringArray("map_space", "player", "checkout_counters")]
 texture_filter = 1
 layout_mode = 3
-anchors_preset = 0
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
 offset_left = 40.0
-offset_top = 168.0
+offset_top = -236.0
 offset_right = 356.0
-offset_bottom = 364.0
+offset_bottom = -40.0
+grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("minimap_script")
 layout = ExtResource("minimap_layout")
 map_space = NodePath("../..")
 player = NodePath("../../Player")
 checkout_counters = [NodePath("../../Map/Fixtures/CounterLeft"), NodePath("../../Map/Fixtures/CounterRight")]
+background_opacity = 0.8

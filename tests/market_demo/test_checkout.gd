@@ -77,7 +77,7 @@ func run_tests() -> void:
 		"Settle the base value with a single cart")
 	check(player.settled_base_cents == base and player.settled_item_count == 1,
 		"Record base value and settled item count")
-	check(("累计" in arena.player_status.text) and ("¥%.2f" % (float(player.settled_score_cents) / 100.0) in arena.player_status.text),
+	check(arena.hud.income_label.text == "¥ %s" % arena.hud.format_cents(player.settled_score_cents),
 		"HUD shows the cumulative settled income")
 
 	# 2) 停在收银区不重复触发；离开再进入才再次结算。

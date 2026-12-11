@@ -52,8 +52,6 @@ enum Phase { READY, SHOPPING, FINISHED }
 @export var round_music: AudioStreamPlayer
 ## 同场参赛的本地玩家。留空时运行七名 NPC 的模拟。
 @export var player: Player
-## 试玩时显示玩家的格数、重量、促销价值和眩晕状态。
-@export var player_status: Label
 ## 跟随玩家头顶的“你”字标记。镜头变焦时保持屏幕字号。
 @export var player_marker: Label
 ## 选手出生矩形。默认在底边大门前横排。
@@ -119,12 +117,7 @@ func _ready() -> void:
 		spawner.configure(random_seed, self)
 		spawner.generate_shelves(random_seed, rng)
 	var zone_list: Array[Dictionary] = spawner.zone_summaries() if spawner else []
-	if player:
-		player.cart.inventory_changed.connect(update_player_status)
-		player.stun_started.connect(update_player_status)
-		player.stun_ended.connect(update_player_status)
-		player.recovery_ended.connect(update_player_status)
-	else:
+	if not player:
 		get_viewport().size_changed.connect(fit_camera)
 		fit_camera()
 	var seats := SHOPPERS + int(player != null)
@@ -177,7 +170,6 @@ func _ready() -> void:
 		spawner.scatter_products(rng, contestants[0].cart, floor_rect, obstacle_bounds)
 		spawner.scatter_free_carts(rng, floor_rect, obstacle_bounds, shoppers)
 	_warm_up_navigation()
-	update_player_status()
 	update_clock()
 	_sync_hud()
 	arrange_captions()
@@ -335,7 +327,7 @@ func _check_player_zone() -> void:
 			return
 
 
-## 把对局状态同步到新版 HUD：剩余时间、累计收益、串联推车数量。
+## 把剩余时间和累计收益同步到对局 HUD。
 func _sync_hud() -> void:
 	if hud == null:
 		return
@@ -347,7 +339,6 @@ func _sync_hud() -> void:
 		hud.set_broadcast_text("%ds后准备开抢！手慢无！" % seconds)
 	if player:
 		hud.set_income(player.settled_score_cents)
-		hud.set_cart_chain(player.cart_train.sub_carts.size() if player.cart_train else 0)
 
 
 ## 收银判定：只看主车是否进入收银区，进入的上升沿触发一次结算。
@@ -390,7 +381,6 @@ func settle_cart(shopper: MarketCharacter) -> Dictionary:
 		if checkout_note:
 			checkout_note.text = "收银 +¥%.2f　×%.2f（%d 车）" % [score / 100.0, multiplier, cart_count]
 			checkout_note.show()
-		update_player_status()
 		if hud:
 			hud.show_income_delta(score, player.settled_score_cents)
 	return {"base_cents": base, "score_cents": score, "multiplier": multiplier, "cart_count": cart_count}
@@ -409,18 +399,6 @@ func update_clock() -> void:
 		Phase.READY: clock_label.text = "准备开抢　%d" % ceili(remaining)
 		Phase.SHOPPING: clock_label.text = "剩余　%02d 秒" % ceili(remaining)
 		Phase.FINISHED: clock_label.text = "已打烊　·　R / Start 再来一局" if player else "已打烊"
-
-
-func update_player_status() -> void:
-	if player and player_status:
-		var state := ""
-		if player.stun_left > 0:
-			state = "　眩晕"
-		elif player.recovery_left > 0:
-			state = "　保护中"
-		player_status.text = "你的购物车　%d/%d 格　%.2f kg　累计 ¥%.2f（%d 次）%s" % [
-			player.cart.used_slots(), player.cart.slot_limit, player.cart.cart_weight(),
-			player.settled_score_cents / 100.0, player.checkout_count, state]
 
 
 func _unhandled_input(event: InputEvent) -> void:

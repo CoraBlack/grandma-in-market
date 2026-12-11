@@ -114,7 +114,21 @@ offset_top = 900.0
 theme_override_colors/font_color = Color(0.7, 1, 0.84, 1)
 theme_override_font_sizes/font_size = 20
 
-[node name="GameHud" parent="Hud" unique_id=2095767092 instance=ExtResource("7_hud")]
+[node name="GameHud" parent="Hud" unique_id=2095767092 node_paths=PackedStringArray("chain_label") instance=ExtResource("7_hud")]
+chain_label = NodePath("ChainLabel")
+
+[node name="ChainLabel" type="Label" parent="Hud/GameHud"]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 980.0
+offset_right = 500.0
+offset_bottom = 1040.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.901961, 0.929412, 0.976471, 1)
+theme_override_colors/font_outline_color = Color(0.0431373, 0.0705882, 0.117647, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 30
+text = "串联推车 0 节"
 
 [node name="RoundMusic" type="AudioStreamPlayer" parent="." unique_id=345251449]
 stream = ExtResource("8_music")

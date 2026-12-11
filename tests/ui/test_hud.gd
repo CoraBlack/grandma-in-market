@@ -39,13 +39,11 @@ func run() -> void:
 	var floats := hud.get_children().filter(func(child: Node) -> bool:
 		return child is Label and (child as Label).text.begins_with("+"))
 	check(floats.size() == 1 and (floats[0] as Label).text == "+50", "Spawns the gold +N float")
-	hud.set_cart_chain(3)
-	check(hud.chain_label.text == "串联推车 3 节", "Shows the cart chain count")
 	check(hud.settings_button is TextureButton, "Settings is a texture button")
 	var consts: Dictionary = hud.get_script().get_script_constant_map()
 	check(str(consts.get("SETTINGS_SCENE", "")) == "res://scenes/ui/settings.tscn", "Gear opens the settings scene")
 	check(hud.format_cents(128000) == "1,280", "Amount formatting keeps the thousands separator")
 	hud.free()
 	if failures == 0:
-		print("hud: timer icons, income pop, glow and chain passed")
+		print("hud: timer icons, income pop and glow passed")
 	quit(1 if failures else 0)
