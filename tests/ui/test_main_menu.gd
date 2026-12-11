@@ -50,8 +50,10 @@ func run() -> void:
 	var settings_btn: BaseButton = menu.get_node_or_null("TopRight/SettingsButton")
 	check(settings_btn != null and settings_btn is TextureButton, "Settings icon button sits in top-right")
 	var credits_btn: BaseButton = menu.get_node_or_null("BottomRight/CreditsButton")
+	var asset_credits_btn: BaseButton = menu.get_node_or_null("BottomRight/AssetCreditsButton")
 	var group_btn: BaseButton = menu.get_node_or_null("BottomRight/GroupButton")
-	check(credits_btn != null and group_btn != null, "Credits and group buttons sit in bottom-right")
+	check(credits_btn != null and asset_credits_btn != null and group_btn != null,
+		"Team credits, asset credits and group buttons sit in bottom-right")
 	var card := menu.get_node("InfoPopup/Panel/Content/VBox/Details/CommunityCard") as NinePatchRect
 	var qr := card.get_node("ScanArea/QRCode") as TextureRect
 	var qr_region := qr.texture as AtlasTexture
@@ -71,6 +73,21 @@ func run() -> void:
 		check(not card.is_visible_in_tree(), "Credits do not display the group QR card")
 		menu.info_close_button.pressed.emit()
 		check(not popup.visible, "Close button hides popup")
+	if asset_credits_btn and popup:
+		asset_credits_btn.pressed.emit()
+		await process_frame
+		await process_frame
+		check(popup.visible and menu.info_title.text == "开源素材致谢（Credits）",
+			"Asset credits button opens the asset acknowledgements")
+		var body: Label = menu.info_body
+		for entry in ["CC0 1.0", "OpenGameArt.org", "Wikimedia Commons", "Kenney", "WhataboutGeek",
+			"gerardogc2378", "frances", "rockseller", "frosty ham", "kikchitov", "Source Han Sans SC", "SIL OFL 1.1"]:
+			check(entry in body.text, "Asset credits include %s" % entry)
+		check(body.get_line_count() <= body.get_visible_line_count() and
+			body.get_global_rect().end.y <= menu.info_close_button.get_global_rect().position.y,
+			"The full acknowledgement fits above the close button")
+		check(not card.is_visible_in_tree(), "Asset credits hide the group QR card")
+		menu.info_close_button.pressed.emit()
 	if group_btn and popup:
 		group_btn.pressed.emit()
 		await process_frame

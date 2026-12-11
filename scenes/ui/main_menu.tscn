@@ -20,15 +20,15 @@
 [ext_resource type="Texture2D" uid="uid://edq4yfp156ij" path="res://asserts/texture/ui/common/buttons/ui_btn_icon_disabled.png" id="18_icon_disabled"]
 [ext_resource type="Texture2D" uid="uid://cp31modobfsq3" path="res://asserts/texture/ui/common/icons/ui_icon_gear.png" id="19_gear"]
 [ext_resource type="Texture2D" uid="uid://bana8my7qwxyi" path="res://asserts/texture/ui/common/panels/ui_panel_settings.png" id="20_panel"]
-[ext_resource type="Texture2D" path="res://asserts/texture/ui/common/panels/ui_panel_card_9slice.png" id="21_group_card"]
-[ext_resource type="Texture2D" path="res://asserts/texture/ui/main_menu/community_group_qr.png" id="22_group_qr"]
+[ext_resource type="Texture2D" uid="uid://blxcsj3xikdnh" path="res://asserts/texture/ui/common/panels/ui_panel_card_9slice.png" id="21_group_card"]
+[ext_resource type="Texture2D" uid="uid://bmlxs02qc3ihj" path="res://asserts/texture/ui/main_menu/community_group_qr.png" id="22_group_qr"]
 
 [sub_resource type="AtlasTexture" id="GroupQRRegion"]
 atlas = ExtResource("22_group_qr")
 region = Rect2(160, 704, 964, 964)
 filter_clip = true
 
-[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "multiplayer_button", "settings_button", "quit_button", "credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_body", "group_card", "info_close_button", "menu_music")]
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "multiplayer_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_body", "group_card", "info_close_button", "menu_music")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -42,6 +42,7 @@ multiplayer_button = NodePath("Content/BoxContainer/MenuColumn/MultiplayerButton
 settings_button = NodePath("TopRight/SettingsButton")
 quit_button = NodePath("Content/BoxContainer/MenuColumn/QuitButton")
 credits_button = NodePath("BottomRight/CreditsButton")
+asset_credits_button = NodePath("BottomRight/AssetCreditsButton")
 group_button = NodePath("BottomRight/GroupButton")
 info_popup = NodePath("InfoPopup")
 info_panel = NodePath("InfoPopup/Panel")
@@ -325,7 +326,7 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -460.0
+offset_left = -680.0
 offset_top = -104.0
 offset_right = -44.0
 offset_bottom = -40.0
@@ -355,6 +356,30 @@ grow_vertical = 2
 theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
 theme_override_font_sizes/font_size = 28
 text = "制作成员"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AssetCreditsButton" type="TextureButton" parent="BottomRight" unique_id=1767390602]
+custom_minimum_size = Vector2(196, 64)
+layout_mode = 2
+focus_mode = 0
+texture_normal = ExtResource("9_secondary_normal")
+texture_pressed = ExtResource("11_secondary_pressed")
+texture_hover = ExtResource("10_secondary_hover")
+texture_disabled = ExtResource("12_secondary_disabled")
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="Text" type="Label" parent="BottomRight/AssetCreditsButton" unique_id=1672967214]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
+theme_override_font_sizes/font_size = 28
+text = "鸣谢"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -445,7 +470,7 @@ theme_override_constants/margin_bottom = 48
 layout_mode = 2
 theme_override_constants/separation = 24
 
-[node name="Details" type="HBoxContainer" parent="InfoPopup/Panel/Content/VBox"]
+[node name="Details" type="HBoxContainer" parent="InfoPopup/Panel/Content/VBox" unique_id=130954269]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 24
@@ -458,20 +483,19 @@ theme_override_font_sizes/font_size = 30
 text = "占位内容"
 autowrap_mode = 3
 
-[node name="CommunityCard" type="NinePatchRect" parent="InfoPopup/Panel/Content/VBox/Details"]
+[node name="CommunityCard" type="NinePatchRect" parent="InfoPopup/Panel/Content/VBox/Details" unique_id=1253168439]
 visible = false
 texture_filter = 1
 custom_minimum_size = Vector2(340, 350)
 layout_mode = 2
 size_flags_vertical = 4
-mouse_filter = 2
 texture = ExtResource("21_group_card")
 patch_margin_left = 8
 patch_margin_top = 8
 patch_margin_right = 8
 patch_margin_bottom = 8
 
-[node name="ScanArea" type="ColorRect" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard"]
+[node name="ScanArea" type="ColorRect" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard" unique_id=454082823]
 layout_mode = 0
 offset_left = 18.0
 offset_top = 14.0
@@ -480,7 +504,7 @@ offset_bottom = 318.0
 mouse_filter = 2
 color = Color(0.14902, 0.14902, 0.14902, 1)
 
-[node name="QRCode" type="TextureRect" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard/ScanArea"]
+[node name="QRCode" type="TextureRect" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard/ScanArea" unique_id=947725684]
 texture_filter = 2
 layout_mode = 0
 offset_left = 16.0
@@ -492,13 +516,12 @@ texture = SubResource("GroupQRRegion")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="GroupNumber" type="Label" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard"]
+[node name="GroupNumber" type="Label" parent="InfoPopup/Panel/Content/VBox/Details/CommunityCard" unique_id=133925684]
 layout_mode = 0
 offset_left = 16.0
 offset_top = 318.0
 offset_right = 324.0
 offset_bottom = 346.0
-mouse_filter = 2
 theme_override_colors/font_color = Color(0.94902, 0.968627, 0.980392, 1)
 theme_override_font_sizes/font_size = 24
 text = "群号 1104658424"

@@ -11,6 +11,12 @@ const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 
 const CREDITS_TITLE := "制作成员"
 const CREDITS_BODY := "《老奶抢超市》制作团队\n\n策划：E3、呱呱呱\n程序：Cora、Signal^\n美术：Lux\n音效：E3"
+const ASSET_CREDITS_TITLE := "开源素材致谢（Credits）"
+const ASSET_CREDITS_BODY := (
+	"本作品的背景音乐与音效素材采用 CC0 1.0 / Public Domain（公有领域）公开素材，来源为 OpenGameArt.org 和 Wikimedia Commons。\n\n"
+	+ "感谢 Kenney、WhataboutGeek、gerardogc2378、frances、rockseller、frosty ham、kikchitov 及相关社区创作者的无偿分享。\n\n"
+	+ "游戏内嵌中文字体为思源黑体（Source Han Sans SC，SIL OFL 1.1）。"
+)
 const GROUP_TITLE := "游戏开发群"
 const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群！\n\n用 QQ 扫码加入群聊。"
 
@@ -24,6 +30,7 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 @export var settings_button: BaseButton
 @export var quit_button: BaseButton
 @export var credits_button: BaseButton
+@export var asset_credits_button: BaseButton
 @export var group_button: BaseButton
 @export var info_popup: Control
 @export var info_panel: Control
@@ -53,13 +60,15 @@ func _ready() -> void:
 		quit_button.pressed.connect(_on_quit_pressed)
 	if credits_button:
 		credits_button.pressed.connect(_on_credits_pressed)
+	if asset_credits_button:
+		asset_credits_button.pressed.connect(_on_asset_credits_pressed)
 	if group_button:
 		group_button.pressed.connect(_on_group_pressed)
 	if info_close_button:
 		info_close_button.pressed.connect(close_info_popup)
 	if info_popup:
 		info_popup.hide()
-	_menu_controls = [start_button, tutorial_button, settings_button, quit_button, credits_button, group_button]
+	_menu_controls = [start_button, tutorial_button, settings_button, quit_button, credits_button, asset_credits_button, group_button]
 	UiFocus.setup(_menu_controls, start_button)
 	UiFocus.setup([info_close_button])
 	UiFocus.link(start_button, SIDE_TOP, settings_button)
@@ -70,6 +79,10 @@ func _ready() -> void:
 	UiFocus.link(settings_button, SIDE_BOTTOM, group_button)
 	UiFocus.link(group_button, SIDE_TOP, settings_button)
 	UiFocus.link(credits_button, SIDE_LEFT, quit_button)
+	UiFocus.link(credits_button, SIDE_RIGHT, asset_credits_button)
+	UiFocus.link(asset_credits_button, SIDE_LEFT, credits_button)
+	UiFocus.link(asset_credits_button, SIDE_RIGHT, group_button)
+	UiFocus.link(group_button, SIDE_LEFT, asset_credits_button)
 	if menu_music and menu_music.stream and not menu_music.playing:
 		menu_music.play()
 
@@ -106,11 +119,15 @@ func _on_credits_pressed() -> void:
 	show_info_popup(CREDITS_TITLE, CREDITS_BODY)
 
 
+func _on_asset_credits_pressed() -> void:
+	show_info_popup(ASSET_CREDITS_TITLE, ASSET_CREDITS_BODY, false, 365.0)
+
+
 func _on_group_pressed() -> void:
-	show_info_popup(GROUP_TITLE, GROUP_BODY, true)
+	show_info_popup(GROUP_TITLE, GROUP_BODY, true, 310.0)
 
 
-func show_info_popup(title_text: String, body_text: String, show_group_card := false) -> void:
+func show_info_popup(title_text: String, body_text: String, show_group_card := false, half_height := 280.0) -> void:
 	if info_title:
 		info_title.text = title_text
 	if info_body:
@@ -118,7 +135,6 @@ func show_info_popup(title_text: String, body_text: String, show_group_card := f
 	if group_card:
 		group_card.visible = show_group_card
 	if info_panel:
-		var half_height := 310.0 if show_group_card else 280.0
 		info_panel.offset_top = -half_height
 		info_panel.offset_bottom = half_height
 	if info_popup:
