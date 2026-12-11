@@ -503,7 +503,10 @@ func finish_round() -> void:
 			rank = index + 1
 		var nickname: String = shopper.preference.nickname if shopper is Npc else "玩家（你）"
 		rows.append("%d　%s　¥%.2f" % [rank, nickname, cents / 100.0])
-		results_data.append(shopper.settlement_record(shopper.get_index()))
+		var record := shopper.settlement_record(shopper.get_index())
+		record["rank"] = rank
+		record["nickname"] = nickname
+		results_data.append(record)
 		previous = cents
 	results.text = "\n".join(rows)
 	results.show()
@@ -514,7 +517,9 @@ func finish_round() -> void:
 		if receipt_scene and has_next:
 			var receipt := receipt_scene.instantiate()
 			receipt.apply_summary_from_character(player)
+			receipt.set_rankings(results_data, player.get_index())
 			receipt.next_scene = result_scene if score > 0 else failure_scene
+			results.hide()
 			if score > 0:
 				var record: Dictionary = RecordStore.submit(score)
 				receipt.best_cents = int(record.get("best", score))

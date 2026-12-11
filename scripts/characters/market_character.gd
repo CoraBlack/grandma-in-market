@@ -182,6 +182,7 @@ func settled_item_summary() -> Array[Dictionary]:
 func settlement_record(player_id: int) -> Dictionary:
 	return {
 		"player_id": player_id,
+		"portrait_path": _normal_head_texture.resource_path if _normal_head_texture else "",
 		"total_value": settled_base_cents,
 		"bonus_value": settled_score_cents - settled_base_cents,
 		"final_score": settled_score_cents,

@@ -129,8 +129,8 @@ func run_tests() -> void:
 
 	# 6) 局末按累计结算收益排名，未收银的商品不计分。
 	var expected_score: int = player.settled_score_cents
-	check(arena.results.visible and arena.results.text.split("\n").size() == 9,
-		"The board keeps one row per shopper")
+	check(not arena.results.visible and arena.results.text.split("\n").size() == 9,
+		"The backing standings have one row per shopper and the receipt owns the presentation")
 	check(("%d　玩家（你）　¥%.2f" % [1, float(expected_score) / 100.0]) in arena.results.text,
 		"Rank the player by settled income")
 	check(arena.results_data.size() == arena.shoppers.size(), "Expose one settlement record per shopper")

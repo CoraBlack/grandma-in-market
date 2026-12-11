@@ -440,7 +440,7 @@ func run_tests() -> void:
 		check(shopper.freeze, "Every cart freezes at closing time")
 		if shopper.settled_score_cents > player.settled_score_cents:
 			rank += 1
-	check(arena.results.visible and arena.results.text.split("\n").size() == 9
+	check(not arena.results.visible and arena.results.text.split("\n").size() == 9
 		and ("%d　玩家（你）　¥%.2f" % [rank, player.settled_score_cents / 100.0]) in arena.results.text,
 		"The board ranks the player and all seven NPCs by settled income")
 	var restart := InputEventKey.new()

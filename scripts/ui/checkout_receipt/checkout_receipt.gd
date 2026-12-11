@@ -17,6 +17,11 @@ const BEEP_SFX := preload("res://asserts/audio/alts/sfx_checkout_scanner_beep.wa
 const COMPLETE_SFX := preload("res://asserts/audio/sfx/sfx_checkout.ogg")
 const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 const SCROLL_STEP := 96
+const RANK_FRAMES: Array[Texture2D] = [
+	preload("res://asserts/texture/ui/hud/ui_frame_rank_1.png"),
+	preload("res://asserts/texture/ui/hud/ui_frame_rank_2.png"),
+	preload("res://asserts/texture/ui/hud/ui_frame_rank_3.png"),
+]
 
 const ENTER_SECONDS := 0.38
 const BUTTON_POP_SECONDS := 0.34
@@ -58,6 +63,7 @@ var item_entries: Array[Dictionary] = []
 @export var scroll_container: ScrollContainer
 @export var items_box: VBoxContainer
 @export var summary_box: VBoxContainer
+@export var receipt_title: Label
 @export var checkout_count_label: Label
 @export var base_value_label: Label
 @export var bonus_value_label: Label
@@ -77,6 +83,9 @@ var _step_interval := 0.14
 var _scroll_to_bottom := false
 var _proceeded := false
 var _active_tween: Tween
+var _ranking_records: Array[Dictionary] = []
+var _local_player_id := -1
+var _showing_rankings := false
 
 var _backdrop_target_alpha := 0.86
 var _counter_rest_top := 32.0
@@ -147,14 +156,28 @@ func apply_summary_from_character(shopper: MarketCharacter) -> void:
 	item_entries = shopper.settled_item_summary()
 
 
+func set_rankings(records: Array[Dictionary], player_id: int) -> void:
+	_ranking_records = records.duplicate(true)
+	_local_player_id = player_id
+
+
 func rebuild_receipt() -> void:
-	if checkout_count_label:
-		checkout_count_label.text = "收银 %d 次" % checkout_count
 	if items_box:
 		for child in items_box.get_children():
 			items_box.remove_child(child)
 			child.queue_free()
 	_item_rows.clear()
+	if _showing_rankings:
+		receipt_title.text = "老奶超市 · 全场排名"
+		checkout_count_label.text = "最终金额"
+		for index in _ranking_records.size():
+			var row := _make_rank_row(_ranking_records[index])
+			row.name = "RankRow%d" % (index + 1)
+			items_box.add_child(row)
+			_item_rows.append(row)
+		return
+	if checkout_count_label:
+		checkout_count_label.text = "收银 %d 次" % checkout_count
 	if score_cents <= 0 or item_entries.is_empty():
 		var notice := _make_row("未在规定时间内完成结账", "", INK_ALERT)
 		items_box.add_child(notice)
@@ -237,21 +260,25 @@ func _show_continue_button(animate: bool) -> void:
 	if not continue_button:
 		return
 	if continue_label:
-		continue_label.text = "查看结算"
+		continue_label.text = _continue_text()
+	var btn_h := _button_rest_bottom - _button_rest_top
 	continue_button.disabled = false
-	continue_button.visible = true
+	continue_button.show()
+	continue_button.offset_top = 24.0 if animate else _button_rest_top
+	continue_button.offset_bottom = 24.0 + btn_h if animate else _button_rest_bottom
 	continue_button.grab_focus()
 	if not animate:
-		continue_button.offset_top = _button_rest_top
-		continue_button.offset_bottom = _button_rest_bottom
 		return
-	var btn_h := _button_rest_bottom - _button_rest_top
-	continue_button.offset_top = 24.0
-	continue_button.offset_bottom = 24.0 + btn_h
 	_kill_tween()
 	_active_tween = create_tween().set_parallel(true)
 	_active_tween.tween_property(continue_button, "offset_top", _button_rest_top, BUTTON_POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_active_tween.tween_property(continue_button, "offset_bottom", _button_rest_bottom, BUTTON_POP_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _continue_text() -> String:
+	if _showing_rankings:
+		return "查看最终结算"
+	return "查看结算" if _ranking_records.is_empty() else "查看排名"
 
 
 ## 第二阶段：打票机就位后开始逐行打印小票。
@@ -283,12 +310,12 @@ func skip_printing(play_complete_sfx := true, animate_button := true) -> void:
 	for row in _item_rows:
 		row.visible = true
 	if summary_box:
-		summary_box.visible = true
+		summary_box.visible = not _showing_rankings
 	if beep_player and beep_player.playing:
 		beep_player.stop()
 	if play_complete_sfx and complete_player:
 		complete_player.play()
-	_queue_scroll_to_bottom()
+	_scroll_after_printing()
 	_show_continue_button(animate_button)
 	_refresh_controls()
 	if was_active:
@@ -306,8 +333,6 @@ func proceed(animate := true) -> void:
 		return
 	_kill_tween()
 	phase = Phase.EXITING
-	if continue_button:
-		continue_button.disabled = true
 	if hint_label:
 		hint_label.visible = false
 	var viewport_h := maxf(get_viewport_rect().size.y, 1080.0)
@@ -322,12 +347,22 @@ func proceed(animate := true) -> void:
 		_active_tween.tween_property(counter, "offset_bottom", -24.0, EXIT_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	if continue_button and continue_button.visible:
 		var btn_h := _button_rest_bottom - _button_rest_top
+		continue_button.disabled = true
 		_active_tween.tween_property(continue_button, "offset_top", 24.0, EXIT_SECONDS * 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		_active_tween.tween_property(continue_button, "offset_bottom", 24.0 + btn_h, EXIT_SECONDS * 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_active_tween.chain().tween_callback(_finish_proceed)
 
 
 func _finish_proceed() -> void:
+	if not _showing_rankings and not _ranking_records.is_empty():
+		_showing_rankings = true
+		_proceeded = false
+		rebuild_receipt()
+		if animate_on_ready:
+			start_sequence()
+		else:
+			skip_printing(false, false)
+		return
 	var packed := _resolve_next_scene()
 	if not packed:
 		queue_free()
@@ -386,10 +421,10 @@ func _advance_print_step() -> void:
 		return
 	phase = Phase.READY
 	if summary_box:
-		summary_box.visible = true
+		summary_box.visible = not _showing_rankings
 	if complete_player:
 		complete_player.play()
-	_queue_scroll_to_bottom()
+	_scroll_after_printing()
 	_show_continue_button(true)
 	_refresh_controls()
 	print_finished.emit()
@@ -397,6 +432,14 @@ func _advance_print_step() -> void:
 
 func _queue_scroll_to_bottom() -> void:
 	_scroll_to_bottom = true
+
+
+func _scroll_after_printing() -> void:
+	if _showing_rankings and scroll_container:
+		_scroll_to_bottom = false
+		scroll_container.scroll_vertical = 0
+	else:
+		_queue_scroll_to_bottom()
 
 
 func _kill_tween() -> void:
@@ -416,7 +459,8 @@ func _refresh_controls() -> void:
 			hint_label.text = "正在打印小票… 鼠标左键或按空格 / A 展开"
 			hint_label.visible = true
 		Phase.READY:
-			hint_label.text = "滚轮 / 方向键查看明细 · 点击按钮或按空格 / A 查看结算"
+			hint_label.text = "滚轮 / 方向键查看排名" if _showing_rankings else (
+				"滚轮 / 方向键查看明细 · 点击按钮或按空格 / A %s" % _continue_text())
 			hint_label.visible = true
 		Phase.EXITING:
 			hint_label.visible = false
@@ -451,6 +495,67 @@ func _on_surface_gui_input(event: InputEvent) -> void:
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			get_viewport().set_input_as_handled()
 			skip_printing()
+
+
+func _make_rank_row(record: Dictionary) -> PanelContainer:
+	var rank: int = record.rank
+	var is_player: bool = record.player_id == _local_player_id
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#e5ce91") if is_player else Color.TRANSPARENT
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	row.add_theme_stylebox_override("panel", style)
+
+	var content := _make_row(str(record.nickname), "¥ %.2f" % (int(record.final_score) / 100.0), INK_DARK)
+	content.get_child(0).name = "ShopperName"
+	content.get_child(1).name = "Amount"
+	for label: Label in content.get_children():
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(content)
+
+	var rank_label := Label.new()
+	rank_label.name = "Rank"
+	rank_label.custom_minimum_size.x = 42.0
+	rank_label.text = str(rank)
+	rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rank_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rank_label.add_theme_color_override("font_color", INK_DARK)
+	rank_label.add_theme_font_size_override("font_size", 28)
+	content.add_child(rank_label)
+	content.move_child(rank_label, 0)
+
+	var portrait := TextureRect.new()
+	portrait.name = "Portrait"
+	portrait.custom_minimum_size = Vector2(52.0, 52.0)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var portrait_path: String = record.get("portrait_path", "")
+	if not portrait_path.is_empty():
+		var head := load(portrait_path) as Texture2D
+		portrait.texture = head
+		var image := head.get_image() if head else null
+		if image and image.get_used_rect().has_area():
+			var cropped := AtlasTexture.new()
+			cropped.atlas = head
+			cropped.region = image.get_used_rect()
+			portrait.texture = cropped
+	content.add_child(portrait)
+	content.move_child(portrait, 1)
+	if rank >= 1 and rank <= RANK_FRAMES.size():
+		var frame := TextureRect.new()
+		frame.name = "RankFrame"
+		frame.texture = RANK_FRAMES[rank - 1]
+		frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		portrait.add_child(frame)
+		frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return row
 
 
 func _make_row(left_text: String, right_text: String, color: Color) -> HBoxContainer:
