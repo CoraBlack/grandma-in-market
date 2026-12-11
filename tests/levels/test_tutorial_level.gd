@@ -95,6 +95,18 @@ func _test_tutorial_flow() -> void:
 	check(level.spawner.total_cart_count() == 0, "开局无散落购物车")
 	check(not level.hud.time_box.visible and not level.hud.income_box.visible, "教学前期隐藏倒计时和已收银 HUD")
 	check(level.step == TutorialScript.Step.MOVE, "初始步骤为 MOVE")
+	var pad_event := InputEventJoypadButton.new()
+	pad_event.button_index = JOY_BUTTON_A
+	pad_event.pressed = true
+	level._input(pad_event)
+	check("左摇杆" in level.hud.broadcast_label.text and not "WASD" in level.hud.broadcast_label.text,
+		"手柄输入后教程提示切换为手柄专用文案")
+	var key_event := InputEventKey.new()
+	key_event.physical_keycode = KEY_W
+	key_event.pressed = true
+	level._input(key_event)
+	check("WASD" in level.hud.broadcast_label.text and not "左摇杆" in level.hud.broadcast_label.text,
+		"键盘输入后教程提示切回键鼠专用文案")
 
 	# 1. 移动教学（用真实速度推动刚体位移 >=120px）
 	player.linear_velocity = Vector2.LEFT * 450.0
@@ -265,7 +277,7 @@ func _test_tutorial_flow() -> void:
 	for sub_cart in level.tutorial_carts:
 		_teleport(player, sub_cart.global_position)
 		check(player.cart_train.try_attach_cart(sub_cart), "连接第二轮教学购物车")
-	check("短按 Q / 十字键下" in level.hud.broadcast_label.text, "尾断教学直接提示短按切车键")
+	check("短按 Q" in level.hud.broadcast_label.text, "尾断教学直接提示短按切车键")
 	Keyboard.send_key(KEY_Q, true)
 	await _step_frames(ceili(player.cut_all_hold_seconds * Engine.physics_ticks_per_second) + 2)
 	Keyboard.send_key(KEY_Q, false)
