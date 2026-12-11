@@ -129,13 +129,21 @@ func run() -> void:
 	var receipt := market.find_child("CheckoutReceipt", true, false) as Control
 	press_tab()
 	check(not market.director_mode and not market.view_hint.visible, "Results close director mode and ignore Tab")
+	check(receipt.is_entering() and receipt.counter.offset_top < 0.0
+		and not receipt.receipt_clip.visible and not receipt.continue_button.visible,
+		"The spectator ranking starts with the printer sliding in from above")
 	var row := receipt.items_box.get_child(0) as PanelContainer
+	await create_timer(0.70).timeout
+	check(receipt.is_printing() and receipt.receipt_clip.visible and row.visible
+		and not receipt.items_box.get_child(6).visible and not receipt.continue_button.visible,
+		"The spectator ranking prints one row at a time after the printer enters")
+	await create_timer(1.8).timeout
 	check(not market.results.visible and receipt.is_ready_to_continue() and receipt.items_box.get_child_count() == 7
 		and "你赢了" in receipt.checkout_count_label.text and "商品价值榜" in receipt.receipt_title.text
 		and row.find_child("ShopperName", true, false).text == market.selected_npc.display_nickname()
 		and row.find_child("Amount", true, false).text == "¥ 30.00"
 		and row.get_theme_stylebox("panel").bg_color.a > 0.0,
-		"The ranking receipt immediately shows the winner, their value and the highlighted row")
+		"The finished ranking receipt shows the winner, their value and the highlighted row")
 	check(market.results_data.size() == 7 and market.results_data[0].final_score == 3000
 		and market.results_data[1].final_score == 2000 and receipt.continue_button.has_focus()
 		and receipt.continue_label.text == "返回主菜单",
@@ -164,7 +172,10 @@ func run() -> void:
 	check(market.results_data[0].final_score > 0, "At least one NPC checks out in the unattended round")
 	var tutorial_was_completed := RecordStore.is_tutorial_completed()
 	RecordStore.mark_tutorial_completed()
-	receipt.continue_button.pressed.emit()
+	tap(JOY_BUTTON_A)
+	check(receipt.is_ready_to_continue() and current_scene == market, "A skips the animation and reveals the ranking")
+	tap(JOY_BUTTON_A)
+	check(receipt.is_exiting(), "A on the finished ranking starts the exit animation")
 	await scene_changed
 	check(current_scene.scene_file_path == "res://scenes/ui/main_menu.tscn", "The ranking receipt returns to the main menu")
 	RecordStore.mark_tutorial_completed(tutorial_was_completed)
@@ -173,7 +184,7 @@ func run() -> void:
 	menu.free()
 
 	if failures == 0:
-		print("spectator_mode: roster, autonomous NPC play and direct win/loss ranking passed")
+		print("spectator_mode: roster, autonomous play and animated win/loss ranking passed")
 	await finish_suite(1 if failures else 0)
 
 

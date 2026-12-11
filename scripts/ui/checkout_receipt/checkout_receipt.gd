@@ -170,7 +170,6 @@ func configure_final_rankings(records: Array[Dictionary], highlighted_id: int, o
 	_showing_rankings = true
 	_ranking_outcome = outcome
 	_ranking_return_scene = return_scene
-	animate_on_ready = false
 
 
 func rebuild_receipt() -> void:
