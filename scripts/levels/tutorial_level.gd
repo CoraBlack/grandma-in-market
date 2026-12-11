@@ -110,6 +110,9 @@ var _checkout_inside: Dictionary = {}
 var _checkout_note_left := 0.0
 var _lettuce_data: ItemData
 
+## 最近一次输入来自手柄时提示手柄键位，否则提示键鼠键位。
+var _gamepad := false
+
 var items: Node2D:
 	get: return spawner.items_parent if spawner else null
 var carts: Node2D:
@@ -256,59 +259,86 @@ func _complete_lesson(lesson: Lesson, next_step: Step) -> void:
 		hud.set_broadcast_text("恭喜你学会了%s！" % feedback[0])
 
 
+func _input(event: InputEvent) -> void:
+	var gamepad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	var keyboard := event is InputEventKey or event is InputEventMouseButton
+	if gamepad == _gamepad or (not gamepad and not keyboard):
+		return
+	_gamepad = gamepad
+	_refresh_prompt()
+
+
+func _hint(keyboard_text: String, gamepad_text: String) -> String:
+	return gamepad_text if _gamepad else keyboard_text
+
+
 func _refresh_prompt() -> void:
 	if not hud or _lesson_pending:
 		return
 	var text := ""
 	match step:
 		Step.MOVE:
-			text = "欢迎来到超市！用 WASD / 左摇杆移动购物车，按 ESC / Start 暂停"
+			text = _hint("欢迎来到超市！用 WASD 移动购物车，按 ESC 暂停",
+				"欢迎来到超市！用左摇杆移动购物车，按 Start 暂停")
 		Step.DASH:
 			if _dash_warning:
-				text = "蓄力不足！长按空格 / LT 蓄力，用鼠标 / 右摇杆瞄准，松手冲刺"
+				text = _hint("蓄力不足！长按空格蓄力，用鼠标瞄准，松手冲刺",
+					"蓄力不足！长按 LT 蓄力，用右摇杆瞄准，松手冲刺")
 			else:
-				text = "长按空格 / LT 蓄力，用鼠标 / 右摇杆瞄准，松手冲刺！"
+				text = _hint("长按空格蓄力，用鼠标瞄准，松手冲刺！",
+					"长按 LT 蓄力，用右摇杆瞄准，松手冲刺！")
 		Step.PICK_LETTUCE:
-			text = "地上出现了一颗生菜！鼠标左键点击（手柄：A / X）将它拾取"
+			text = _hint("地上出现了一颗生菜！用鼠标左键点击将它拾取",
+				"地上出现了一颗生菜！按 A / X 将它拾取")
 		Step.DROP_LETTUCE:
 			if _drop_warning:
 				if player.cart.held_items.is_empty():
-					text = "刚才扔出了生菜！重新捡起它，再短按鼠标右键 / RT 放下"
+					text = _hint("刚才扔出了生菜！重新捡起它，再短按鼠标右键放下",
+						"刚才扔出了生菜！按 A / X 重新捡起它，再短按 RT 放下")
 				else:
-					text = "请短按鼠标右键 / RT 放下生菜"
+					text = _hint("请短按鼠标右键放下生菜", "请短按 RT 放下生菜")
 			else:
-				text = "短按鼠标右键 / RT，把生菜放到地上"
+				text = _hint("短按鼠标右键，把生菜放到地上", "短按 RT，把生菜放到地上")
 		Step.THROW_HIT_NPC:
 			if player.cart.held_items.is_empty():
 				if _throw_missed:
-					text = "没砸中！捡起生菜，长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷"
+					text = _hint("没砸中！捡起生菜，长按鼠标右键蓄力，瞄准老奶后松手投掷",
+						"没砸中！按 A / X 捡起生菜，长按 RT 蓄力，瞄准老奶后松手投掷")
 				else:
-					text = "重新捡起生菜，长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷"
+					text = _hint("重新捡起生菜，长按鼠标右键蓄力，瞄准老奶后松手投掷",
+						"按 A / X 重新捡起生菜，长按 RT 蓄力，瞄准老奶后松手投掷")
 			else:
-				text = "长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷。Tab / RB 可切换投掷模式"
+				text = _hint("长按鼠标右键蓄力，瞄准老奶后松手投掷。按 Tab 可切换投掷模式",
+					"长按 RT 蓄力，瞄准老奶后松手投掷。按 RB 可切换投掷模式")
 		Step.WAIT_NPC_RECOVER:
 			text = "等老奶从眩晕中恢复"
 		Step.RAM_NPC:
 			if _ram_warning:
-				text = "请用购物车高速冲撞老奶（可用空格 / LT 冲刺），不要向她投掷商品"
+				text = _hint("请用购物车高速冲撞老奶（可用空格冲刺），不要向她投掷商品",
+					"请用购物车高速冲撞老奶（可用 LT 冲刺），不要向她投掷商品")
 			else:
 				text = "趁现在！用冲刺或高速驾驶撞向老奶，再次撞晕她！"
 		Step.LINK_BOTH_FOR_CUT_ALL:
 			var count := player.cart_train.sub_carts.size() if player.cart_train else 0
 			if _cut_all_warning:
-				text = "短按只会断开尾车。请重新挂满两辆空车，再长按 Q / 十字键下断开全部副车"
+				text = _hint("短按只会断开尾车。请重新挂满两辆空车，再长按 Q 断开全部副车",
+					"短按只会断开尾车。请重新挂满两辆空车，再长按十字键下断开全部副车")
 			elif count < 2:
-				text = "鼠标左键点击空车（手柄：A / X），挂上两辆副车（%d/2）" % count
+				text = _hint("鼠标左键点击空车，挂上两辆副车（%d/2）" % count,
+					"按 A / X 挂上两辆副车（%d/2）" % count)
 			else:
-				text = "已挂上两辆副车！长按 Q / 十字键下，断开全部副车"
+				text = _hint("已挂上两辆副车！长按 Q，断开全部副车",
+					"已挂上两辆副车！长按十字键下，断开全部副车")
 		Step.LINK_BOTH_FOR_CUT_PART:
 			var count := player.cart_train.sub_carts.size() if player.cart_train else 0
 			if _cut_part_warning and count < 2:
-				text = "重新挂满两辆空车（%d/2），再短按 Q / 十字键下，只断开最后一节尾车" % count
+				text = _hint("重新挂满两辆空车（%d/2），再短按 Q，只断开最后一节尾车" % count,
+					"重新挂满两辆空车（%d/2），再短按十字键下，只断开最后一节尾车" % count)
 			elif count < 2:
-				text = "鼠标左键点击空车（手柄：A / X），重新挂满两辆副车（%d/2）" % count
+				text = _hint("鼠标左键点击空车，重新挂满两辆副车（%d/2）" % count,
+					"按 A / X 重新挂满两辆副车（%d/2）" % count)
 			else:
-				text = "短按 Q / 十字键下，只断开最后一节尾车"
+				text = _hint("短按 Q，只断开最后一节尾车", "短按十字键下，只断开最后一节尾车")
 		Step.PREPARE_CHECKOUT:
 			text = "模拟抢购 %d 秒后开始！拿到商品后去右侧收银处结账" % ceili(_checkout_ready_left)
 		Step.CHECKOUT_ROUND:

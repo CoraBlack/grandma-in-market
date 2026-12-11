@@ -68,6 +68,8 @@ static func apply(data: Dictionary) -> void:
 	var size := size_for(data)
 	DisplayServer.window_set_size(size)
 	var screen := DisplayServer.screen_get_size()
+	# 窗口居中：像素坐标为整数，半像素直接舍去。
+	@warning_ignore("integer_division")
 	DisplayServer.window_set_position((screen - size) / 2)
 
 
