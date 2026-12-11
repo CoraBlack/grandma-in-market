@@ -1,7 +1,11 @@
 extends RefCounted
 ## 每辆车按自己的视野计时。公开交锋只在实际冲刺或开始投掷蓄力时登记。
 
+const CLOSE_PACK_RADIUS := 80.0
+const PACK_DELAY := 0.6
+
 var stalled: Array[MarketCharacter] = []
+var boxed: Array[MarketCharacter] = []
 var leaving: Array[MarketCharacter] = []
 var opponent: MarketCharacter
 var _commit_until := -1
@@ -9,6 +13,7 @@ var _recent_opponent: MarketCharacter
 var _recent_until := -1
 var _since: Dictionary[int, float] = {}
 var _values: Dictionary[int, int] = {}
+var _close_since: Dictionary[int, float] = {}
 var _next_sample := 0.0
 
 
@@ -42,8 +47,12 @@ func sample(npc: MarketGrandma) -> void:
 	_next_sample = npc.drive_time + minf(0.2, npc.decision_interval) - 0.000001
 	var nearby: Dictionary[int, float] = {}
 	var values: Dictionary[int, int] = {}
+	var close_since: Dictionary[int, float] = {}
 	var close_rivals: Array[MarketCharacter] = []
+	var cramped: Array[MarketCharacter] = []
+	var close_pack_size := 0
 	stalled.clear()
+	boxed.clear()
 	for rival in npc.rivals:
 		if rival == npc or not is_instance_valid(rival) or rival.freeze or npc.recently_fighting(rival):
 			continue
@@ -55,6 +64,12 @@ func sample(npc: MarketGrandma) -> void:
 			continue
 		close_rivals.append(rival)
 		var id := rival.get_instance_id()
+		var offset := rival.global_position - npc.global_position
+		var separating_speed := (rival.linear_velocity - npc.linear_velocity).dot(offset.normalized())
+		if separating_speed < 30.0:
+			cramped.append(rival)
+			if offset.length_squared() <= CLOSE_PACK_RADIUS * CLOSE_PACK_RADIUS:
+				close_pack_size += 1
 		var value := rival.cart.savings_cents()
 		values[id] = value
 		nearby[id] = _since.get(id, npc.drive_time) if _values.get(id, -1) == value else npc.drive_time
@@ -67,6 +82,19 @@ func sample(npc: MarketGrandma) -> void:
 			stalled.append(rival)
 	_since = nearby
 	_values = values
+	# 多辆车短时间挤在同一处会阻塞通道，库存变动不重置实际的贴车时间。
+	for rival in cramped:
+		var distance := npc.global_position.distance_to(rival.global_position)
+		var tight_gap := npc.cart_radius() + rival.cart_radius() + 22.0
+		var tightly_packed := distance <= tight_gap or cramped.size() >= 3 or (
+			close_pack_size >= 2 and distance <= CLOSE_PACK_RADIUS)
+		if not tightly_packed:
+			continue
+		var id := rival.get_instance_id()
+		close_since[id] = _close_since.get(id, npc.drive_time)
+		if npc.drive_time - close_since[id] >= PACK_DELAY - 0.000001:
+			boxed.append(rival)
+	_close_since = close_since
 
 
 ## 旁观者只对已经公开的近距交锋让行，同一场景的玩家也可以是其中一方。

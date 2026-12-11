@@ -24,7 +24,7 @@ extends Resource
 @export_range(0.0, 0.3, 0.01) var switch_margin := 0.1
 
 @export_group("攻击偏好")
-## 持续近距离僵持时，压低同分或领先对手的 1 元促销价值，相当于自己赚多少元。
+## 近距离僵持或争夺领先位置时，压低对手的 1 元促销价值，相当于自己赚多少元。
 ## 设为 0 只考虑自己的净收益。
 @export_range(0.0, 2.0, 0.05) var pressure_weight := 0.5
 ## 有可获利地货时，抢夺预计每秒净收益至少要达到最佳地货的多少倍。
@@ -35,7 +35,7 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var aggression := 0.5
 ## 地面售罄时，缺货会增加多少进攻意愿。1 为默认强度；0 只做原有范围内的机会攻击。主动攻击性为 0 时仍然避战。
 @export_range(0.0, 2.0, 0.05) var scarcity_pressure := 1.0
-## 为对手打分时，0 优先距离近的车，1 优先车内促销价值高的车。中间值兼顾两者。
+## 为对手打分时，0 优先距离近的车，1 优先考虑货物价值及对手的预计排名。中间值兼顾两者。
 @export_range(0.0, 1.0, 0.01) var target_value_bias := 1.0
 
 @export_group("对撞")

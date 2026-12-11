@@ -367,6 +367,7 @@ func _physics_process(delta: float) -> void:
 				hud.set_broadcast_text("今日特价，手慢无！")
 			_sync_contestants_market_state()
 			round_music.play()
+			_assign_opening_zones()
 			for npc in contestants:
 				npc.active = true
 			if player:
@@ -378,6 +379,43 @@ func _physics_process(delta: float) -> void:
 			finish_round()
 	update_clock()
 	_sync_hud()
+
+
+func _assign_opening_zones() -> void:
+	if contestants.is_empty() or not spawn_rect.has_area():
+		return
+	var zones: Array[Dictionary] = contestants[0].market_zones
+	if zones.size() < 3:
+		return
+	var entrance := to_global(spawn_rect.get_center())
+	var order := range(zones.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var distance_a := entrance.distance_squared_to((zones[a].rect as Rect2).get_center())
+		var distance_b := entrance.distance_squared_to((zones[b].rect as Rect2).get_center())
+		if not is_equal_approx(distance_a, distance_b):
+			return distance_a > distance_b
+		return float(zones[a].avg_savings_cents) > float(zones[b].avg_savings_cents))
+	var scouts: Array[Npc] = contestants.duplicate()
+	scouts.sort_custom(func(a: Npc, b: Npc) -> bool:
+		if not is_equal_approx(a.preference.value_bias, b.preference.value_bias):
+			return a.preference.value_bias > b.preference.value_bias
+		return a.get_index() < b.get_index())
+	var count := mini(scouts.size(), maxi(2, ceili(scouts.size() * 0.5)))
+	var capacity := [ceili(count * 0.5), floori(count * 0.5)]
+	for index in count:
+		var npc := scouts[index]
+		var side := -1
+		var shortest := INF
+		for candidate in 2:
+			if capacity[candidate] <= 0:
+				continue
+			var center := (zones[order[candidate]].rect as Rect2).get_center()
+			var distance := npc.global_position.distance_squared_to(center)
+			if distance < shortest:
+				shortest = distance
+				side = candidate
+		npc.opening_zone_index = order[side]
+		capacity[side] -= 1
 
 
 func _activate_round_event(event: RoundEvent) -> void:
