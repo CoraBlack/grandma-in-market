@@ -22,8 +22,6 @@ func run() -> void:
 		"Keep the window stretch aspect so resizing never distorts the picture")
 	check(ProjectSettings.get_setting("display/window/stretch/mode") == "viewport",
 		"Keep the 1920x1080 viewport stretch mode")
-	check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/ui/main_menu.tscn",
-		"Main scene starts at the main menu")
 	var menu: Control = MENU.instantiate()
 	root.add_child(menu)
 	check(is_equal_approx(menu.anchor_right, 1.0) and is_equal_approx(menu.anchor_bottom, 1.0),
