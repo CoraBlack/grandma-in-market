@@ -1,5 +1,5 @@
 extends Node2D
-## 新手教学关卡：在右半边超市地图上分步引导移动、冲刺、拾取丢弃、投掷与冲撞 NPC、连车与断车，最后无竞争倒计时收银。
+## 新手教学关卡，最后安排一场限时模拟抢购。
 
 const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const Player := preload("res://scripts/characters/player.gd")
@@ -22,17 +22,32 @@ enum Step {
 	RAM_NPC,
 	LINK_BOTH_FOR_CUT_ALL,
 	LINK_BOTH_FOR_CUT_PART,
+	PREPARE_CHECKOUT,
 	CHECKOUT_ROUND,
 	DONE,
 }
+enum Lesson { MOVE, DASH, PICKUP, DROP, THROW, RAM, LINK, CUT_ALL, CUT_TAIL, CHECKOUT }
 
 const MOVE_DISTANCE := 120.0
 const MIN_DASH_CHARGE := 0.3
-const NPC_STUN_PREVIEW_SECONDS := 0.8
+const LESSON_GAP_SECONDS := 0.3
+const CHECKOUT_READY_SECONDS := 3.0
 const CHECKOUT_SECONDS := 40.0
 const TUTORIAL_GOODS_COUNT := 24
 const DEFAULT_SPAWN := Vector2(1740.0, 1024.0)
 const TUTORIAL_SCENE_PATH := "res://scenes/levels/tutorial_level.tscn"
+const LESSON_FEEDBACK := {
+	Lesson.MOVE: ["移动购物车", preload("res://asserts/audio/tutorial/move.wav")],
+	Lesson.DASH: ["蓄力冲刺", preload("res://asserts/audio/tutorial/dash.wav")],
+	Lesson.PICKUP: ["拾取商品", preload("res://asserts/audio/tutorial/pickup.wav")],
+	Lesson.DROP: ["放下商品", preload("res://asserts/audio/tutorial/drop.wav")],
+	Lesson.THROW: ["投掷商品", preload("res://asserts/audio/tutorial/throw.wav")],
+	Lesson.RAM: ["冲撞对手", preload("res://asserts/audio/tutorial/ram.wav")],
+	Lesson.LINK: ["挂接购物车", preload("res://asserts/audio/tutorial/link.wav")],
+	Lesson.CUT_ALL: ["断开全部副车", preload("res://asserts/audio/tutorial/cut_all.wav")],
+	Lesson.CUT_TAIL: ["断开尾车", preload("res://asserts/audio/tutorial/cut_tail.wav")],
+	Lesson.CHECKOUT: ["结账", preload("res://asserts/audio/tutorial/checkout.wav")],
+}
 
 @export_group("场地与生成")
 @export var arena_size := Vector2i(1920, 2048)
@@ -56,6 +71,10 @@ const TUTORIAL_SCENE_PATH := "res://scenes/levels/tutorial_level.tscn"
 @export var player_status: Label
 @export var player_marker: Label
 @export var checkout_note: Label
+@export var lesson_voice: AudioStreamPlayer
+@export var objective_indicator: Node2D
+@export var objective_arrow: Sprite2D
+@export var objective_label: Label
 
 @export_group("结算界面")
 @export var receipt_scene: PackedScene = preload("res://scenes/ui/checkout_receipt.tscn")
@@ -82,7 +101,11 @@ var _throw_missed := false
 var _ram_warning := false
 var _cut_all_warning := false
 var _cut_part_warning := false
-var _npc_stun_wait_left := 0.0
+var _lesson_pending := false
+var _lesson_left := 0.0
+var _next_step := Step.MOVE
+var _has_learned_link := false
+var _checkout_ready_left := 0.0
 var _checkout_inside: Dictionary = {}
 var _checkout_note_left := 0.0
 var _lettuce_data: ItemData
@@ -179,6 +202,7 @@ func _load_lettuce_data() -> ItemData:
 
 func _enter_step(next_step: Step) -> void:
 	step = next_step
+	player.action_input_locked = step in [Step.WAIT_NPC_RECOVER, Step.PREPARE_CHECKOUT]
 	_dash_warning = false
 	_drop_warning = false
 	_throw_missed = false
@@ -197,8 +221,6 @@ func _enter_step(next_step: Step) -> void:
 		Step.THROW_HIT_NPC:
 			_spawn_tutorial_npc()
 			_ensure_lettuce_available()
-		Step.WAIT_NPC_RECOVER:
-			_npc_stun_wait_left = NPC_STUN_PREVIEW_SECONDS
 		Step.RAM_NPC:
 			if is_instance_valid(tutorial_npc):
 				tutorial_npc.recovery_left = 0.0
@@ -210,13 +232,32 @@ func _enter_step(next_step: Step) -> void:
 			_spawn_two_carts()
 		Step.LINK_BOTH_FOR_CUT_PART:
 			_clear_cart_cooldowns()
+		Step.PREPARE_CHECKOUT:
+			_checkout_ready_left = CHECKOUT_READY_SECONDS
 		Step.CHECKOUT_ROUND:
 			_start_checkout_round()
 	_refresh_prompt()
 
 
+func _complete_lesson(lesson: Lesson, next_step: Step) -> void:
+	if _lesson_pending:
+		return
+	var feedback: Array = LESSON_FEEDBACK[lesson]
+	var stream: AudioStream = feedback[1]
+	_lesson_left = stream.get_length() + LESSON_GAP_SECONDS
+	_lesson_pending = true
+	_next_step = next_step
+	if phase == Phase.TUTORIAL:
+		player.action_input_locked = true
+	if lesson_voice:
+		lesson_voice.stream = stream
+		lesson_voice.play()
+	if hud:
+		hud.set_broadcast_text("恭喜你学会了%s！" % feedback[0])
+
+
 func _refresh_prompt() -> void:
-	if not hud:
+	if not hud or _lesson_pending:
 		return
 	var text := ""
 	match step:
@@ -246,7 +287,7 @@ func _refresh_prompt() -> void:
 			else:
 				text = "长按鼠标右键 / RT 蓄力，瞄准老奶后松手投掷。Tab / RB 可切换投掷模式"
 		Step.WAIT_NPC_RECOVER:
-			text = "干得好，成功砸晕老奶！准备用购物车冲撞她…"
+			text = "等老奶从眩晕中恢复"
 		Step.RAM_NPC:
 			if _ram_warning:
 				text = "请用购物车高速冲撞老奶（可用空格 / LT 冲刺），不要向她投掷商品"
@@ -268,6 +309,8 @@ func _refresh_prompt() -> void:
 				text = "鼠标左键点击空车（手柄：A / X），重新挂满两辆副车（%d/2）" % count
 			else:
 				text = "短按 Q / 十字键下，只断开最后一节尾车"
+		Step.PREPARE_CHECKOUT:
+			text = "模拟抢购 %d 秒后开始！拿到商品后去右侧收银处结账" % ceili(_checkout_ready_left)
 		Step.CHECKOUT_ROUND:
 			if player.checkout_count > 0:
 				text = "结账成功！倒计时结束前可继续与竞争老奶抢购并前往收银处"
@@ -439,7 +482,7 @@ func _on_player_launched(_direction: Vector2, strength: float) -> void:
 	if step != Step.DASH:
 		return
 	if strength >= MIN_DASH_CHARGE:
-		_enter_step(Step.PICK_LETTUCE)
+		_complete_lesson(Lesson.DASH, Step.PICK_LETTUCE)
 	else:
 		_dash_warning = true
 		_refresh_prompt()
@@ -447,7 +490,7 @@ func _on_player_launched(_direction: Vector2, strength: float) -> void:
 
 func _on_player_picked_up(_data: ItemData) -> void:
 	if step == Step.PICK_LETTUCE:
-		_enter_step(Step.DROP_LETTUCE)
+		_complete_lesson(Lesson.PICKUP, Step.DROP_LETTUCE)
 	elif step == Step.DROP_LETTUCE:
 		_refresh_prompt()
 	elif step == Step.THROW_HIT_NPC:
@@ -459,7 +502,7 @@ func _on_player_dropped(_data: ItemData, spawned: Item) -> void:
 	if is_instance_valid(spawned):
 		lettuce_item = spawned
 	if step == Step.DROP_LETTUCE:
-		_enter_step(Step.THROW_HIT_NPC)
+		_complete_lesson(Lesson.DROP, Step.THROW_HIT_NPC)
 	elif step == Step.THROW_HIT_NPC:
 		_refresh_prompt()
 
@@ -481,17 +524,22 @@ func _on_player_thrown(thrown: Item) -> void:
 func _on_npc_hit_stunned(_data: ItemData) -> void:
 	if step == Step.THROW_HIT_NPC:
 		_enter_step(Step.WAIT_NPC_RECOVER)
+		_complete_lesson(Lesson.THROW, Step.RAM_NPC)
 
 
 func _on_npc_ram_stunned(rammer: MarketCharacter) -> void:
 	if step == Step.RAM_NPC and rammer == player:
-		_enter_step(Step.LINK_BOTH_FOR_CUT_ALL)
+		_enter_step(Step.WAIT_NPC_RECOVER)
+		_complete_lesson(Lesson.RAM, Step.LINK_BOTH_FOR_CUT_ALL)
 
 
 func _on_player_carts_changed() -> void:
 	if step == Step.LINK_BOTH_FOR_CUT_ALL:
 		if player.cart_train and player.cart_train.sub_carts.size() >= 2:
 			_cut_all_warning = false
+			if not _has_learned_link:
+				_has_learned_link = true
+				_complete_lesson(Lesson.LINK, step)
 		_refresh_prompt()
 	elif step == Step.LINK_BOTH_FOR_CUT_PART:
 		if player.cart_train and player.cart_train.sub_carts.size() >= 2:
@@ -502,7 +550,10 @@ func _on_player_carts_changed() -> void:
 
 func _on_player_cut_all() -> void:
 	if step == Step.LINK_BOTH_FOR_CUT_ALL:
-		_enter_step(Step.LINK_BOTH_FOR_CUT_PART)
+		if _has_learned_link:
+			_complete_lesson(Lesson.CUT_ALL, Step.LINK_BOTH_FOR_CUT_PART)
+		else:
+			_clear_cart_cooldowns()
 	elif step == Step.LINK_BOTH_FOR_CUT_PART:
 		_clear_cart_cooldowns()
 		_cut_part_warning = true
@@ -516,7 +567,7 @@ func _on_player_cut_trailing(kept_count: int) -> void:
 		_refresh_prompt()
 	elif step == Step.LINK_BOTH_FOR_CUT_PART:
 		if kept_count == 1:
-			_enter_step(Step.CHECKOUT_ROUND)
+			_complete_lesson(Lesson.CUT_TAIL, Step.PREPARE_CHECKOUT)
 		else:
 			_clear_cart_cooldowns()
 			_cut_part_warning = true
@@ -524,16 +575,22 @@ func _on_player_cut_trailing(kept_count: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _lesson_pending:
+		_step_lesson(delta)
+		if phase == Phase.TUTORIAL:
+			return
 	match step:
 		Step.MOVE:
 			if player and player.global_position.distance_to(_move_origin) >= MOVE_DISTANCE:
-				_enter_step(Step.DASH)
-		Step.DROP_LETTUCE, Step.THROW_HIT_NPC:
+				_complete_lesson(Lesson.MOVE, Step.DASH)
+		Step.PICK_LETTUCE, Step.DROP_LETTUCE, Step.THROW_HIT_NPC:
 			_ensure_lettuce_available()
-		Step.WAIT_NPC_RECOVER:
-			_npc_stun_wait_left -= delta
-			if _npc_stun_wait_left <= 0.0 and (not is_instance_valid(tutorial_npc) or tutorial_npc.stun_left <= 0.0):
-				_enter_step(Step.RAM_NPC)
+		Step.PREPARE_CHECKOUT:
+			_checkout_ready_left = maxf(0.0, _checkout_ready_left - delta)
+			if _checkout_ready_left <= 0.000001:
+				_enter_step(Step.CHECKOUT_ROUND)
+			else:
+				_refresh_prompt()
 		Step.CHECKOUT_ROUND:
 			if phase == Phase.SHOPPING and remaining > 0.000001:
 				remaining -= delta
@@ -546,6 +603,20 @@ func _physics_process(delta: float) -> void:
 				if remaining <= 0.000001:
 					finish_round()
 	_sync_hud()
+
+
+func _step_lesson(delta: float) -> void:
+	_lesson_left = maxf(0.0, _lesson_left - delta)
+	if _lesson_left > 0.0:
+		return
+	if step == Step.WAIT_NPC_RECOVER and is_instance_valid(tutorial_npc) and tutorial_npc.stun_left > 0.0:
+		return
+	_lesson_pending = false
+	if step == _next_step:
+		player.action_input_locked = false
+		_refresh_prompt()
+	else:
+		_enter_step(_next_step)
 
 
 func _step_checkout() -> void:
@@ -590,7 +661,10 @@ func settle_cart(shopper: MarketCharacter) -> Dictionary:
 		update_player_status()
 		if hud:
 			hud.show_income_delta(score, player.settled_score_cents)
-		_refresh_prompt()
+		if player.checkout_count == 1 and phase == Phase.SHOPPING:
+			_complete_lesson(Lesson.CHECKOUT, step)
+		else:
+			_refresh_prompt()
 	return {"base_cents": base, "score_cents": score, "multiplier": multiplier, "cart_count": cart_count}
 
 
@@ -631,6 +705,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func finish_round() -> void:
+	_lesson_pending = false
 	phase = Phase.FINISHED
 	step = Step.DONE
 	remaining = 0.0
@@ -692,6 +767,53 @@ func _show_result_overlay(overlay: Control) -> void:
 
 func _process(_delta: float) -> void:
 	arrange_captions()
+	_update_objective_indicator()
+
+
+func _objective_target() -> Node2D:
+	if _lesson_pending:
+		return null
+	match step:
+		Step.PICK_LETTUCE, Step.DROP_LETTUCE, Step.THROW_HIT_NPC:
+			if player.cart.held_items.is_empty() and is_instance_valid(lettuce_item):
+				if not lettuce_item.in_flight and not lettuce_item.is_queued_for_deletion():
+					return lettuce_item
+		Step.LINK_BOTH_FOR_CUT_ALL, Step.LINK_BOTH_FOR_CUT_PART:
+			var nearest: MarketCart
+			var nearest_distance := INF
+			for cart in tutorial_carts:
+				if not is_instance_valid(cart) or cart.is_attached():
+					continue
+				var distance := player.global_position.distance_squared_to(cart.global_position)
+				if distance < nearest_distance:
+					nearest_distance = distance
+					nearest = cart
+			return nearest
+	return null
+
+
+func _update_objective_indicator() -> void:
+	if not objective_indicator:
+		return
+	var target := _objective_target()
+	var view := get_viewport_rect()
+	if not target:
+		objective_indicator.hide()
+		return
+	var screen_point := target.get_global_transform_with_canvas().origin
+	if view.has_point(screen_point):
+		objective_indicator.hide()
+		return
+	var safe := view.grow_individual(-80.0, -132.0, -80.0, -72.0)
+	var center := safe.get_center()
+	var direction := center.direction_to(screen_point)
+	var half_size := safe.size * 0.5
+	var distance := minf(half_size.x / maxf(absf(direction.x), 0.001),
+		half_size.y / maxf(absf(direction.y), 0.001))
+	objective_indicator.position = center + direction * distance
+	objective_arrow.rotation = direction.angle()
+	objective_label.text = "生菜" if target is Item else "空车"
+	objective_indicator.show()
 
 
 func arrange_captions() -> void:

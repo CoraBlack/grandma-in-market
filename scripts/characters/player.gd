@@ -32,6 +32,14 @@ const CHARGE_PER_EXTRA_CHEVRON := 0.4
 @export var pickup_hint: Label
 
 var allow_ready_charge := false
+var action_input_locked := false:
+	set(value):
+		action_input_locked = value
+		if value:
+			cancel_charge()
+			cancel_cut()
+			cart.cancel_use()
+			_item_input = null
 var charging := false
 var charge_progress := 0.0
 var launch_direction := Vector2.UP
@@ -131,7 +139,7 @@ func _use_device_aim(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if stun_left > 0.0 or (freeze and not allow_ready_charge) or event.is_canceled():
+	if action_input_locked or stun_left > 0.0 or (freeze and not allow_ready_charge) or event.is_canceled():
 		return
 	if event.is_action_pressed(&"charge_launch"):
 		if not charging:
