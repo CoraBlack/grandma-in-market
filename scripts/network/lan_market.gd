@@ -7,6 +7,7 @@ const Npc := preload("res://scripts/characters/npc_grandma/npc_grandma.gd")
 const Item := preload("res://scripts/items/shop_item/shop_item.gd")
 const ItemScene := preload("res://scenes/items/shop_item.tscn")
 const CartScene := preload("res://scenes/items/market_cart.tscn")
+const PoseBuffer := preload("res://scripts/network/lan_pose_buffer.gd")
 const SNAPSHOT_INTERVAL := 0.05
 const POSES_PER_PACKET := 12
 const ITEMS_PER_MESSAGE := 20
@@ -26,16 +27,15 @@ var _ranking_ids: Dictionary[MarketCharacter, int] = {}
 var _entity_ids: Dictionary[int, int] = {}
 var _entities: Dictionary[int, RigidBody2D] = {}
 var _next_id := 1
-var _targets: Dictionary[int, Vector2] = {}
-var _pose_ticks: Dictionary[int, int] = {}
+var _poses := PoseBuffer.new()
 var _inventories: Dictionary[int, Dictionary] = {}
 var _product_definitions: Dictionary[ShopItemData, Array] = {}
 var _products: Dictionary[Array, ShopItemData] = {}
 var _links: Array = []
 var _event: Array = []
-var _tick := 0
-var _remote_clock_tick := -1
+var _remote_clock_stamp := -1
 var _update_left := 0.0
+var _ping_left := 0.0
 var _menu: CanvasLayer
 var _resume: Button
 
@@ -46,6 +46,8 @@ func configure(session: Node, arena: Node2D, id: int, slots: Array) -> void:
 	_round_id = id
 	_slots = slots
 	authoritative = session.hosting
+	if not authoritative:
+		process_priority = -10
 
 
 func spawn_shoppers(zones: Array[Dictionary]) -> void:
@@ -85,6 +87,7 @@ func _spawn_human(peer_id: int, username: String) -> Player:
 		_arena.player_marker.text = username + "（你）"
 		if not authoritative:
 			player.network_input = _session
+			player.camera.process_callback = Camera2D.CAMERA2D_PROCESS_IDLE
 	else:
 		player.remote_controlled = true
 		player.cart.remote_controlled = true
@@ -104,6 +107,7 @@ func name_tag(shopper: MarketCharacter) -> Label:
 
 func arena_built() -> void:
 	_arena.hud.settings_override = _toggle_menu
+	_arena.hud.set_ping_ms(_session.ping_ms())
 	_make_menu()
 	_session.arena_loaded(self, _round_id)
 
@@ -185,13 +189,17 @@ func display_name(peer_id: int) -> String:
 func _process(delta: float) -> void:
 	if _session.state != _session.State.PLAYING:
 		return
+	_ping_left -= delta
+	if _ping_left <= 0.0:
+		_arena.hud.set_ping_ms(_session.ping_ms())
+		_ping_left = 0.5
 	if not authoritative:
-		_render_poses(delta)
+		_render_poses(_poses.playback_time(Time.get_ticks_usec(), delta))
 		_arena._check_player_zone()
 	_update_left -= delta
 	if _update_left > 0.0:
 		return
-	_update_left = SNAPSHOT_INTERVAL
+	_update_left = SNAPSHOT_INTERVAL - fposmod(-_update_left, SNAPSHOT_INTERVAL)
 	if authoritative:
 		sync_world()
 		_send_poses()
@@ -270,8 +278,7 @@ func _unregister(id: int) -> void:
 	var instance: Variant = _entity_ids.find_key(id)
 	if instance != null:
 		_entity_ids.erase(instance)
-	_targets.erase(id)
-	_pose_ticks.erase(id)
+	_poses.erase(id)
 
 
 func _definition(product: ShopItemData) -> Array:
@@ -370,30 +377,30 @@ func _appearance(body: RigidBody2D) -> Array:
 	return [item.icon.position, item.icon.rotation, item.in_flight]
 
 
-func _apply_appearance(body: RigidBody2D, appearance: Array) -> void:
+func _apply_appearance(body: RigidBody2D, appearance: Array, next: Array = [], weight := 0.0) -> void:
+	var later := appearance if next.is_empty() else next
 	var shopper := body as MarketCharacter
 	if shopper:
 		_apply_facing(shopper.visual_root, appearance[0])
-		shopper.travel_heading = appearance[1]
+		shopper.travel_heading = _lerp_heading(appearance[1], later[1], weight)
 		var frame: int = appearance[2]
 		shopper.head_sprite.texture = shopper.STUNNED_HEAD_FRAMES[frame] if frame >= 0 else shopper._normal_head_texture
-		shopper.cart.sfx.set_motion(appearance[3])
-		if shopper == _arena.player:
-			var player := shopper as Player
-			player.network_can_charge = frame < 0
-			player.network_shopping = _arena.phase == SHOPPING and frame < 0
-			if frame >= 0 and (player.charging or player._cutting or player.cart.press_started_ms >= 0):
-				player._cancel_network_action()
+		shopper.cart.sfx.set_motion(lerpf(appearance[3], later[3], weight))
 		return
 	var cart := body as MarketCart
 	if cart:
 		_apply_facing(cart.visual_root, appearance[0])
-		cart.travel_heading = appearance[1]
+		cart.travel_heading = _lerp_heading(appearance[1], later[1], weight)
 		return
 	var item := body as Item
-	item.icon.position = appearance[0]
-	item.icon.rotation = appearance[1]
+	var icon_position: Vector2 = appearance[0]
+	item.icon.position = icon_position.lerp(later[0], weight)
+	item.icon.rotation = lerp_angle(appearance[1], later[1], weight)
 	item.in_flight = appearance[2]
+
+
+func _lerp_heading(from: Vector2, to: Vector2, weight: float) -> Vector2:
+	return Vector2.from_angle(lerp_angle(from.angle(), to.angle(), weight))
 
 
 func _apply_facing(visual: Node2D, flipped: bool) -> void:
@@ -402,7 +409,7 @@ func _apply_facing(visual: Node2D, flipped: bool) -> void:
 
 
 func _send_poses() -> void:
-	_tick += 1
+	var stamp := Time.get_ticks_usec()
 	var batch: Array = []
 	for id in _entities:
 		var body := _entities[id]
@@ -410,15 +417,16 @@ func _send_poses() -> void:
 			continue
 		batch.append([id, body.position, _appearance(body)])
 		if batch.size() >= POSES_PER_PACKET:
-			_session.publish_motion(_tick, _arena.phase, _arena.remaining, batch)
+			_session.publish_motion(stamp, _arena.phase, _arena.remaining, batch)
 			batch = []
 	if not batch.is_empty():
-		_session.publish_motion(_tick, _arena.phase, _arena.remaining, batch)
+		_session.publish_motion(stamp, _arena.phase, _arena.remaining, batch)
 
 
-func apply_motion(tick: int, phase: int, remaining: float, poses: Array) -> void:
-	if tick > _remote_clock_tick:
-		_remote_clock_tick = tick
+func apply_motion(stamp: int, phase: int, remaining: float, poses: Array) -> void:
+	_poses.observe_clock(stamp, Time.get_ticks_usec())
+	if stamp > _remote_clock_stamp:
+		_remote_clock_stamp = stamp
 		if _arena.phase != phase and phase == SHOPPING:
 			_arena.hud.set_broadcast_text("今日特价，手慢无！")
 			_arena.round_music.play()
@@ -430,18 +438,25 @@ func apply_motion(tick: int, phase: int, remaining: float, poses: Array) -> void
 	for entry: Array in poses:
 		var id: int = entry[0]
 		var body := _entities.get(id) as RigidBody2D
-		if body and tick > _pose_ticks.get(id, -1):
-			_pose_ticks[id] = tick
-			_targets[id] = entry[1]
-			_apply_appearance(body, entry[2])
+		if body and _poses.push(id, stamp, entry[1], entry[2]) and body == _arena.player:
+			var player := body as Player
+			var stunned: bool = entry[2][2] >= 0
+			player.network_can_charge = not stunned
+			player.network_shopping = _arena.phase == SHOPPING and not stunned
+			if stunned and (player.charging or player._cutting or player.cart.press_started_ms >= 0):
+				player._cancel_network_action()
 
 
-func _render_poses(delta: float) -> void:
-	var weight := 1.0 - exp(-delta * 26.0)
-	for id in _targets:
+func _render_poses(stamp: int) -> void:
+	for id in _poses.entity_ids():
 		var body := _entities[id]
-		var target := _targets[id]
-		body.position = body.position.lerp(target, weight) if body.position.distance_squared_to(target) < 65536.0 else target
+		var samples := _poses.bracket(id, stamp)
+		var earlier := samples[0]
+		var later := samples[1]
+		var weight := 0.0 if earlier == later else clampf(
+			float(stamp - earlier.stamp) / float(later.stamp - earlier.stamp), 0.0, 1.0)
+		body.position = earlier.position.lerp(later.position, weight)
+		_apply_appearance(body, earlier.appearance, later.appearance, weight)
 	for body in _entities.values():
 		if body is MarketCart:
 			body.update_link_visual()
@@ -511,7 +526,7 @@ func finish_game(rankings: Array[Dictionary]) -> void:
 func show_results(rankings: Array, summary: Dictionary) -> void:
 	_menu.hide()
 	if not authoritative:
-		_render_poses(1.0)
+		_render_poses(_remote_clock_stamp)
 		_arena.freeze_round()
 	_arena.results_data.assign(rankings)
 	_arena.results.hide()

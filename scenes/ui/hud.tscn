@@ -21,7 +21,7 @@ corner_radius_top_right = 32
 corner_radius_bottom_right = 32
 corner_radius_bottom_left = 32
 
-[node name="Hud" type="Control" node_paths=PackedStringArray("time_box", "income_box", "broadcast_box", "time_icon", "time_label", "income_label", "broadcast_label", "zone_label", "settings_button", "edge_glow")]
+[node name="Hud" type="Control" node_paths=PackedStringArray("time_box", "income_box", "broadcast_box", "time_icon", "time_label", "income_label", "broadcast_label", "zone_label", "settings_button", "ping_label", "edge_glow")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -39,6 +39,7 @@ income_label = NodePath("IncomeBox/Income")
 broadcast_label = NodePath("Broadcast/Text")
 zone_label = NodePath("ZoneName")
 settings_button = NodePath("Settings/SettingsButton")
+ping_label = NodePath("Settings/Ping")
 edge_glow = NodePath("EdgeGlow")
 
 [node name="ZoneName" type="Label" parent="."]
@@ -176,6 +177,18 @@ offset_right = 64.0
 offset_bottom = 64.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("CircleStyle")
+
+[node name="Ping" type="Label" parent="Settings"]
+visible = false
+offset_left = -160.0
+offset_right = -12.0
+offset_bottom = 64.0
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0.06, 0.09, 0.14, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 23
+horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="SettingsButton" type="TextureButton" parent="Settings"]
 layout_mode = 0

@@ -87,6 +87,7 @@ func _host() -> void:
 		return
 	await _check_worker(loader_pid, "Loading guest confirms leaving")
 	var arena := current_scene as Market
+	_check(arena.hud.ping_label.visible and arena.hud.ping_label.text == "Ping 0 ms", "The host HUD shows its local Ping")
 	var profiles := {}
 	for npc in arena.contestants:
 		profiles[npc.preference] = true
@@ -175,6 +176,7 @@ func _guest(role: String, port_text: String) -> void:
 		if not await _wait(func() -> bool: return lan.state == Session.State.PLAYING, "Guest loads the two-human market", 25.0):
 			return
 		var arena := current_scene as Market
+		_check(arena.hud.ping_label.visible and arena.hud.ping_label.text.ends_with(" ms"), "The guest HUD shows round-trip Ping")
 		_check(arena.shoppers.size() == 8 and arena.items.get_child_count() > 0, "Guest sees eight characters and host-generated goods")
 		if not await _wait(_is_shopping, "Guest sees the authoritative countdown expire"):
 			return

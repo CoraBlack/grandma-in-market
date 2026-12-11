@@ -21,6 +21,7 @@ const COLOR_URGENT := Color(0.95, 0.30, 0.25)
 @export var broadcast_label: Label
 @export var zone_label: Label
 @export var settings_button: BaseButton
+@export var ping_label: Label
 @export var chain_label: Label
 @export var edge_glow: TextureRect
 ## 是否允许通过 ESC / Start 打开局内暂停设置界面；局末结算阶段关闭。
@@ -46,6 +47,12 @@ func _ready() -> void:
 
 func set_pause_enabled(enabled: bool) -> void:
 	pause_enabled = enabled
+
+
+func set_ping_ms(milliseconds: int) -> void:
+	if ping_label:
+		ping_label.text = "Ping %d ms" % milliseconds if milliseconds >= 0 else "Ping —"
+		ping_label.show()
 
 
 func _unhandled_input(event: InputEvent) -> void:

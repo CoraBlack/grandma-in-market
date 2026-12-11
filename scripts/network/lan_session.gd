@@ -13,7 +13,7 @@ const HOST_ID := 1
 const MAX_PLAYERS := 8
 const NPC_PROFILES := 7
 const DEFAULT_PORT := 7777
-const PROTOCOL := 2
+const PROTOCOL := 3
 const TIMEOUT := 12.0
 const LOAD_TIMEOUT := 30.0
 
@@ -174,10 +174,19 @@ func publish_world(additions: Array, removals: PackedInt32Array, carts: Array, e
 			_world.rpc_id(peer_id, round_id, additions, removals, carts, event)
 
 
-func publish_motion(tick: int, phase: int, remaining: float, poses: Array) -> void:
+func publish_motion(stamp: int, phase: int, remaining: float, poses: Array) -> void:
 	for peer_id in members:
 		if peer_id != HOST_ID:
-			_motion.rpc_id(peer_id, round_id, tick, phase, remaining, poses)
+			_motion.rpc_id(peer_id, round_id, stamp, phase, remaining, poses)
+
+
+func ping_ms() -> int:
+	if hosting:
+		return 0
+	if not _peer or _peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return -1
+	var host := _peer.get_peer(HOST_ID)
+	return roundi(host.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)) if host else -1
 
 
 func publish_inventory(peer_id: int, data: Dictionary) -> void:
@@ -456,9 +465,9 @@ func _world(id: int, additions: Array, removals: PackedInt32Array, carts: Array,
 
 
 @rpc("authority", "call_remote", "unreliable")
-func _motion(id: int, tick: int, phase: int, remaining: float, poses: Array) -> void:
+func _motion(id: int, stamp: int, phase: int, remaining: float, poses: Array) -> void:
 	if id == round_id and state == State.PLAYING and is_instance_valid(round_driver):
-		round_driver.apply_motion(tick, phase, remaining, poses)
+		round_driver.apply_motion(stamp, phase, remaining, poses)
 
 
 @rpc("authority", "call_remote", "reliable")
