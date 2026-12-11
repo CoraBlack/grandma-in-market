@@ -3,7 +3,7 @@ extends Resource
 
 ## 用于查找与调试记录的内部标签。
 @export var tag := ""
-## 头顶标签和结算榜使用的名字。
+## 角色的默认名字，也是市场对局的随机名字来源。
 @export var nickname := "老奶"
 ## 用于头顶标签和指引线的识别色。
 @export var color := Color.WHITE

@@ -13,7 +13,7 @@ const HOST_ID := 1
 const MAX_PLAYERS := 8
 const NPC_PROFILES := 7
 const DEFAULT_PORT := 7777
-const PROTOCOL := 3
+const PROTOCOL := 4
 const TIMEOUT := 12.0
 const LOAD_TIMEOUT := 30.0
 

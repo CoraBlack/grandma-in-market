@@ -53,10 +53,11 @@ func run_tests() -> void:
 	var seen_tags := {}
 	for npc in arena.contestants:
 		var tag: String = npc.preference.tag
-		var nickname: String = npc.preference.nickname
-		check(NPC_NAMES.get(tag) == nickname and not seen_tags.has(tag),
-			"Each NPC has the matching display name and a unique internal tag")
-		seen_tags[tag] = true
+		var nickname: String = npc.display_nickname()
+		check(NPC_NAMES.has(tag) and nickname in NPC_NAMES.values() and not seen_tags.has(tag)
+			and nickname not in seen_tags.values(),
+			"Each NPC draws a unique display name and keeps its internal tag")
+		seen_tags[tag] = nickname
 		check(npc.caption.text == "%s\n空车\n总重 %.2f kg" % [nickname, npc.cart.cart_weight()],
 			"NPC captions show only the display name, cargo and total weight")
 	check(seen_tags.size() == NPC_NAMES.size(), "All seven named NPCs play in the round")
@@ -82,7 +83,7 @@ func run_tests() -> void:
 		var amount := row.find_child("Amount", true, false) as Label
 		var style := row.get_theme_stylebox("panel") as StyleBoxFlat
 		if record.player_id != arena.player.get_index():
-			check(NPC_NAMES.get(record.tag) == record.nickname and record.tag not in name_label.text,
+			check(seen_tags.get(record.tag) == record.nickname and record.tag not in name_label.text,
 				"NPC settlement records keep the tag while the ranking shows the display name")
 		check(name_label.text == record.nickname and rank_label.text == str(record.rank)
 			and amount.text == "¥ %.2f" % (int(record.final_score) / 100.0) and portrait.texture != null,

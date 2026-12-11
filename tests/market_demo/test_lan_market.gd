@@ -90,7 +90,7 @@ func _host() -> void:
 	_check(arena.hud.ping_label.visible and arena.hud.ping_label.text == "Ping 0 ms", "The host HUD shows its local Ping")
 	var profiles := {}
 	for npc in arena.contestants:
-		profiles[npc.preference] = true
+		profiles[npc.preference.tag] = true
 	_check(arena.shoppers.size() == 8 and profiles.size() == 6, "Two humans play with six different NPCs")
 	for npc in arena.contestants:
 		npc.position = Vector2(100, 100)
@@ -178,6 +178,12 @@ func _guest(role: String, port_text: String) -> void:
 		var arena := current_scene as Market
 		_check(arena.hud.ping_label.visible and arena.hud.ping_label.text.ends_with(" ms"), "The guest HUD shows round-trip Ping")
 		_check(arena.shoppers.size() == 8 and arena.items.get_child_count() > 0, "Guest sees eight characters and host-generated goods")
+		var npc_names := {}
+		for npc in arena.contestants:
+			var nickname: String = npc.display_nickname()
+			_check(npc.caption.text.begins_with(nickname + "\n") and not npc_names.has(nickname),
+				"The host and guest agree on every randomly assigned NPC nickname")
+			npc_names[nickname] = true
 		if not await _wait(_is_shopping, "Guest sees the authoritative countdown expire"):
 			return
 		if not await _play_guest(arena):

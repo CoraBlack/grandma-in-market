@@ -31,7 +31,7 @@ enum RoundEvent { NONE, PROMO_EGGS, EMERGENCY_RESTOCK, EARLY_CLOSING }
 @export var arena_size := Vector2i(MARKET_LAYOUT.floor_rect.size)
 ## 0 表示随机开局。场地、生成配置相同的情况下，使用相同的非零种子可以复现商品和位置。
 @export var random_seed: int = 0
-## 七名老奶按列表顺序从入口出发，各自使用一份偏好资源。
+## 七名老奶各自使用一份偏好资源，名字和出生席位在每局开场抽签。
 @export var profiles: Array[Profile]
 @export_group("场景节点")
 ## 独立生成的货架、货物与购物车管理器（挂载 scenes/map/market_spawner.tscn）。
@@ -97,6 +97,8 @@ var _checkout_note_left := 0.0
 var _round_event := RoundEvent.NONE
 var event_announcement := ""
 var lan_market: Node
+var _spawn_seats: Array[int] = []
+var _npc_names := PackedStringArray()
 
 var items: Node2D:
 	get: return spawner.items_parent if spawner else null
@@ -126,6 +128,7 @@ func _ready() -> void:
 		rng.randomize()
 	else:
 		rng.seed = random_seed
+	_prepare_round_assignments()
 	if spawner:
 		spawner.configure(random_seed, self)
 		spawner.generate_shelves(random_seed, rng, not lan_market or lan_market.authoritative)
@@ -182,9 +185,31 @@ func _spawn_solo_shoppers(zone_list: Array[Dictionary]) -> void:
 		add_shopper(shopper, index, seats)
 
 
+func _prepare_round_assignments() -> void:
+	var draw := RandomNumberGenerator.new()
+	# 名字和席位使用独立的对局随机流，货架和地面商品的随机序列不受影响。
+	draw.seed = hash([rng.seed, "round_assignments"])
+	_spawn_seats = _shuffled_indices(SHOPPERS + int(player != null), draw)
+	_npc_names.clear()
+	for index in _shuffled_indices(profiles.size(), draw):
+		_npc_names.append(profiles[index].nickname)
+
+
+func _shuffled_indices(count: int, draw: RandomNumberGenerator) -> Array[int]:
+	var order: Array[int] = []
+	order.assign(range(count))
+	for index in range(count - 1, 0, -1):
+		var other := draw.randi_range(0, index)
+		var entry := order[index]
+		order[index] = order[other]
+		order[other] = entry
+	return order
+
+
 func make_npc(profile: int, seat: int, zones: Array[Dictionary]) -> Npc:
 	var npc: Npc = NPC_SCENE.instantiate()
 	npc.preference = profiles[profile]
+	npc.round_nickname = _npc_names[contestants.size()]
 	npc.ram_rng.seed = hash([rng.seed, seat])
 	npc.rivals = shoppers
 	npc.navigation = navigation
@@ -197,7 +222,7 @@ func make_npc(profile: int, seat: int, zones: Array[Dictionary]) -> Npc:
 
 
 func add_shopper(shopper: MarketCharacter, index: int, seats: int) -> void:
-	shopper.position = _spawn_position(index, seats)
+	shopper.position = _spawn_position(_spawn_seats[index], seats)
 	shopper.cart.items_parent = items
 	shopper.cart.spill_rng = rng
 	shopper.cart.ground_bounds = global_transform * floor_rect.grow(-16)

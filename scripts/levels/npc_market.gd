@@ -42,7 +42,7 @@ func _ready() -> void:
 		var portrait := card.get_node("Portrait") as TextureRect
 		portrait.texture = npc.outfit_sprite.texture
 		(portrait.get_node("Head") as TextureRect).texture = npc.head_sprite.texture
-		(card.get_node("Name") as Label).text = npc.preference.nickname
+		(card.get_node("Name") as Label).text = npc.display_nickname()
 		card.pressed.connect(_select_npc.bind(npc))
 		var row := top_row if index < TOP_ROW_SIZE else bottom_row
 		row.add_child(card)
@@ -81,7 +81,7 @@ func _sync_hud() -> void:
 	if selected_npc == null:
 		return
 	hud.set_income(selected_npc.settled_score_cents)
-	var name_text := "观战 · %s" % selected_npc.preference.nickname
+	var name_text := "观战 · %s" % selected_npc.display_nickname()
 	if phase == Phase.READY:
 		hud.set_broadcast_text("%s　%d 秒后开抢" % [name_text, ceili(remaining)])
 	elif phase == Phase.SHOPPING:
@@ -102,7 +102,7 @@ func finish_round() -> void:
 	var outcome := "你赢了！" if won else "你输了！"
 	var receipt := receipt_scene.instantiate()
 	receipt.configure_final_rankings(results_data, selected_npc.get_index(),
-		"%s %s" % [outcome, selected_npc.preference.nickname], MAIN_MENU)
+		"%s %s" % [outcome, selected_npc.display_nickname()], MAIN_MENU)
 	results.hide()
 	hud.hide()
 	minimap.hide()
@@ -194,7 +194,7 @@ func _choose_director_target() -> void:
 
 func _update_view_hint() -> void:
 	if director_mode and is_instance_valid(_director_target):
-		view_hint.text = "导播模式 · %s · Tab / RB 切换" % _director_target.preference.nickname
+		view_hint.text = "导播模式 · %s · Tab / RB 切换" % _director_target.display_nickname()
 	else:
 		view_hint.text = "上帝视角 · Tab / RB 切换"
 	view_hint.show()

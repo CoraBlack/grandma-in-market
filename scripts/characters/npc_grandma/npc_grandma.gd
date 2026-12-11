@@ -110,6 +110,7 @@ var active := false:
 			if action == Action.AIM_THROW:
 				set_action(Action.WAIT)
 var action := Action.WAIT
+var round_nickname := ""
 var target: Node2D
 var decision_left := 0.0
 var lock_left := 0.0
@@ -205,8 +206,12 @@ func _ready() -> void:
 func settlement_record(player_id: int) -> Dictionary:
 	var record := super(player_id)
 	record["tag"] = preference.tag
-	record["nickname"] = preference.nickname
+	record["nickname"] = display_nickname()
 	return record
+
+
+func display_nickname() -> String:
+	return preference.nickname if round_nickname.is_empty() else round_nickname
 
 
 func _on_inventory_changed() -> void:
@@ -259,7 +264,7 @@ func refresh_caption() -> void:
 	if not row.is_empty():
 		rows.append(" ".join(row))
 	caption.text = "%s\n%s\n总重 %.2f kg" % [
-		preference.nickname, "空车" if rows.is_empty() else "\n".join(rows), cart.cart_weight()]
+		display_nickname(), "空车" if rows.is_empty() else "\n".join(rows), cart.cart_weight()]
 	caption.reset_size()
 
 

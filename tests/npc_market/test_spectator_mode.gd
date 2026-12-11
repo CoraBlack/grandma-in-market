@@ -56,7 +56,7 @@ func open_round(seat: int) -> NpcMarket:
 	for index in cards.size():
 		var card := cards[index]
 		check(card.get_node("Portrait/Head").texture != null and card.get_node("Portrait").texture != null
-			and card.get_node("Name").text == market.contestants[index].preference.nickname,
+			and card.get_node("Name").text == market.contestants[index].display_nickname(),
 			"Each portrait uses the NPC's appearance and nickname")
 	var ready_time := market.remaining
 	for _frame in 5:
@@ -76,7 +76,7 @@ func open_round(seat: int) -> NpcMarket:
 	button.grab_focus()
 	tap(JOY_BUTTON_A)
 	check(market.player == null and market.contestants.size() == 7
-		and market.selected_npc.preference.nickname == chosen_name,
+		and market.selected_npc.display_nickname() == chosen_name,
 		"The selected character is one of seven AI drivers")
 	check(not market.selection_panel.visible and market.spectator_hud.visible and market.is_physics_processing()
 		and market.spectator_hud.scene_file_path == "res://scenes/ui/hud.tscn"
@@ -121,7 +121,7 @@ func run() -> void:
 	market._update_director(0.25)
 	check(market._director_target == market.selected_npc, "The director holds each shot before switching")
 	market._update_director(NpcMarket.DIRECTOR_SHOT_SECONDS)
-	check(market._director_target == action_target and action_target.preference.nickname in market.view_hint.text,
+	check(market._director_target == action_target and action_target.display_nickname() in market.view_hint.text,
 		"The director switches to an NPC taking action")
 	check(market.minimap.player == market.selected_npc, "Changing cameras preserves the selected NPC")
 	market.selected_npc.add_settlement(3000, 3000, 2)
@@ -139,7 +139,7 @@ func run() -> void:
 	var row := receipt.items_box.get_child(0) as PanelContainer
 	check(not market.results.visible and receipt.is_ready_to_continue() and receipt.items_box.get_child_count() == 7
 		and "你赢了" in receipt.checkout_count_label.text and "商品价值榜" in receipt.receipt_title.text
-		and row.find_child("ShopperName", true, false).text == "老王"
+		and row.find_child("ShopperName", true, false).text == market.selected_npc.display_nickname()
 		and row.find_child("Amount", true, false).text == "¥ 30.00"
 		and row.get_theme_stylebox("panel").bg_color.a > 0.0,
 		"The ranking receipt immediately shows the winner, their value and the highlighted row")
@@ -154,7 +154,7 @@ func run() -> void:
 	market.contestants[0].add_settlement(1000, 1000, 1)
 	market.finish_round()
 	receipt = market.find_child("CheckoutReceipt", true, false) as Control
-	check("你输了" in receipt.checkout_count_label.text and "老梅" in receipt.checkout_count_label.text,
+	check("你输了" in receipt.checkout_count_label.text and market.selected_npc.display_nickname() in receipt.checkout_count_label.text,
 		"A chosen NPC below first place shows a loss")
 	current_scene = null
 	market.free()
@@ -166,7 +166,7 @@ func run() -> void:
 		await physics_frame
 	receipt = market.find_child("CheckoutReceipt", true, false) as Control
 	check(market.phase == NpcMarket.Phase.FINISHED and is_instance_valid(receipt)
-		and market.results_data.size() == 7 and "老海" in receipt.checkout_count_label.text,
+		and market.results_data.size() == 7 and market.selected_npc.display_nickname() in receipt.checkout_count_label.text,
 		"A complete unattended round automatically shows the chosen character in the final ranking")
 	check(market.results_data[0].final_score > 0, "At least one NPC checks out in the unattended round")
 	var tutorial_was_completed := RecordStore.is_tutorial_completed()
