@@ -60,6 +60,7 @@ func _host() -> void:
 	current_scene.host_button.pressed.emit()
 	if not _check(lan.state == Session.State.LOBBY and current_scene.start_button.disabled, "A single host cannot begin"):
 		return
+	_check(current_scene.endpoint.text == "在 %d 端口上已开放" % port, "The host lobby shows only the selected port")
 	var player_pid := _spawn("play")
 	var loader_pid := _spawn("leave_loading")
 	if not await _wait(func() -> bool: return lan.members.size() == 3, "Three peers connect", 15.0):
@@ -111,6 +112,10 @@ func _host() -> void:
 		others.append(_spawn("stay"))
 	if not await _wait(func() -> bool: return lan.members.size() == 8, "The room admits eight humans"):
 		return
+	var roster: ItemList = current_scene.roster
+	_check(roster.item_count == 8, "The lobby lists all eight players")
+	for row in roster.item_count:
+		_check(roster.get_item_icon(row) != null, "Each player has a lobby avatar")
 	_check_names()
 	await _check_worker(_spawn("full"), "The ninth player sees that the room is full")
 	_check(lan.members.size() == 8, "The ninth player does not enter the roster")

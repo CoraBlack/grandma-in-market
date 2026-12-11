@@ -13,12 +13,12 @@ const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 @export var back_button: Button
 @export var start_button: Button
 @export var roster: ItemList
+@export var player_avatar: Texture2D
 @export var endpoint: Label
 @export var room_title: Label
 @export var status: Label
 
 var _last_state := -1
-var _addresses := ""
 
 
 func _ready() -> void:
@@ -73,10 +73,7 @@ func _refresh() -> void:
 	start_button.disabled = not LanSession.can_start()
 	status.text = LanSession.status
 	if in_room:
-		if LanSession.hosting and _addresses.is_empty():
-			_addresses = " / ".join(LanSession.local_addresses())
-		var address := _addresses if LanSession.hosting else LanSession.target_ip
-		endpoint.text = "IP  %s\nUDP 端口  %d" % [address if not address.is_empty() else "请查看本机网络设置", LanSession.room_port]
+		endpoint.text = "在 %d 端口上已开放" % LanSession.room_port
 		room_title.text = "房间玩家  %d / %d" % [LanSession.members.size(), LanSession.MAX_PLAYERS]
 		roster.clear()
 		for id in LanSession.members:
@@ -85,7 +82,7 @@ func _refresh() -> void:
 				name_text += "（房主）"
 			if id == LanSession.local_id():
 				name_text += "（你）"
-			roster.add_item(name_text, null, false)
+			roster.add_item(name_text, player_avatar, false)
 		if status.text.is_empty():
 			status.text = "至少 2 位玩家即可开始。" if LanSession.hosting else "等待房主开始。"
 	if _last_state != state or (start_button.disabled and start_button.has_focus()):

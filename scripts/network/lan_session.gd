@@ -80,15 +80,6 @@ func join_room(username: String, address: String, port: String) -> void:
 	_report("正在连接房主…")
 
 
-func local_addresses() -> PackedStringArray:
-	var addresses := PackedStringArray()
-	for address in IP.get_local_addresses():
-		var ip := address.to_lower()
-		if not ip.begins_with("127.") and ip != "::1" and not ip.begins_with("fe80:"):
-			addresses.append(address)
-	return addresses
-
-
 func local_id() -> int:
 	return multiplayer.get_unique_id() if _peer else 0
 
