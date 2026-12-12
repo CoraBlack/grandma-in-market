@@ -1,10 +1,11 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/lan_lobby/lan_lobby.gd" id="1"]
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/main_menu/main_menu_bg.png" id="2"]
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/common/characters/char_grandma_angry.png" id="4_angry"]
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/common/characters/char_grandma_proud.png" id="5_proud"]
 [ext_resource type="Texture2D" path="res://asserts/texture/ui/common/characters/char_grandma_upset.png" id="6_upset"]
+[ext_resource type="Script" path="res://scripts/ui/lan_lobby/gamepad_keyboard.gd" id="7_keyboard"]
 
 [sub_resource type="StyleBoxFlat" id="Panel"]
 content_margin_left = 48.0
@@ -22,7 +23,7 @@ corner_radius_top_right = 18
 corner_radius_bottom_left = 18
 corner_radius_bottom_right = 18
 
-[node name="LanLobby" type="Control" node_paths=PackedStringArray("username", "ip", "port", "form", "room", "host_button", "join_button", "back_button", "start_button", "roster", "avatar_picker", "endpoint", "room_title", "status")]
+[node name="LanLobby" type="Control" node_paths=PackedStringArray("username", "ip", "port", "form", "room", "host_button", "join_button", "back_button", "start_button", "roster", "avatar_picker", "endpoint", "room_title", "status", "gamepad_keyboard")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -49,6 +50,7 @@ avatar_art = Dictionary[int, Texture2D]({
 endpoint = NodePath("Center/Panel/Content/Room/Endpoint")
 room_title = NodePath("Center/Panel/Content/Room/RoomTitle")
 status = NodePath("Center/Panel/Content/Status")
+gamepad_keyboard = NodePath("GamepadKeyboard")
 
 [node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
@@ -128,6 +130,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 28
 max_length = 5
 
+[node name="GamepadHint" type="Label" parent="Center/Panel/Content/Form"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.79, 0.88, 1)
+theme_override_font_sizes/font_size = 22
+text = "手柄：选中输入框后按 A 输入"
+
 [node name="Actions" type="HBoxContainer" parent="Center/Panel/Content/Form"]
 layout_mode = 2
 theme_override_constants/separation = 16
@@ -199,3 +207,62 @@ theme_override_constants/icon_max_width = 40
 theme_override_constants/item_start_padding = 12
 theme_override_constants/item_end_padding = 12
 theme_override_constants/v_separation = 8
+
+[node name="GamepadKeyboard" type="Control" parent="." node_paths=PackedStringArray("title", "preview", "keys", "shortcuts")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("7_keyboard")
+title = NodePath("Center/Panel/Layout/Title")
+preview = NodePath("Center/Panel/Layout/Preview")
+keys = NodePath("Center/Panel/Layout/Keys")
+shortcuts = NodePath("Center/Panel/Layout/Shortcuts")
+
+[node name="Shade" type="ColorRect" parent="GamepadKeyboard"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.035, 0.07, 0.76)
+
+[node name="Center" type="CenterContainer" parent="GamepadKeyboard"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="GamepadKeyboard/Center"]
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("Panel")
+
+[node name="Layout" type="VBoxContainer" parent="GamepadKeyboard/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="GamepadKeyboard/Center/Panel/Layout"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.57, 1)
+theme_override_font_sizes/font_size = 38
+
+[node name="Preview" type="Label" parent="GamepadKeyboard/Center/Panel/Layout"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.91, 0.98, 1)
+theme_override_font_sizes/font_size = 30
+text_overrun_behavior = 3
+
+[node name="Keys" type="GridContainer" parent="GamepadKeyboard/Center/Panel/Layout"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="Shortcuts" type="Label" parent="GamepadKeyboard/Center/Panel/Layout"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.79, 0.88, 1)
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 1

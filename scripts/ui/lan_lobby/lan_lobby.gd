@@ -2,6 +2,7 @@ extends Control
 
 const MAIN_MENU := "res://scenes/ui/main_menu.tscn"
 const UiFocus := preload("res://scripts/ui/ui_focus.gd")
+const GamepadKeyboard := preload("res://scripts/ui/lan_lobby/gamepad_keyboard.gd")
 @export var username: LineEdit
 @export var ip: LineEdit
 @export var port: LineEdit
@@ -17,6 +18,7 @@ const UiFocus := preload("res://scripts/ui/ui_focus.gd")
 @export var endpoint: Label
 @export var room_title: Label
 @export var status: Label
+@export var gamepad_keyboard: GamepadKeyboard
 
 var _last_state := -1
 var avatar_textures: Dictionary[int, Texture2D] = {}
@@ -80,6 +82,26 @@ func _back() -> void:
 		LanSession.leave_room()
 
 
+func _input(event: InputEvent) -> void:
+	if gamepad_keyboard.visible:
+		if gamepad_keyboard.handle_shortcut(event):
+			get_viewport().set_input_as_handled()
+		return
+	if LanSession.state != LanSession.State.IDLE or not form.is_visible_in_tree() or (
+		not event is InputEventJoypadButton or not event.is_action_pressed(&"ui_accept")):
+		return
+	var field := get_viewport().gui_get_focus_owner()
+	if field == username:
+		gamepad_keyboard.open(username, "用户名", GamepadKeyboard.Layout.NAME)
+	elif field == ip:
+		gamepad_keyboard.open(ip, "房主 IP", GamepadKeyboard.Layout.ADDRESS)
+	elif field == port:
+		gamepad_keyboard.open(port, "UDP 端口", GamepadKeyboard.Layout.PORT)
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
@@ -121,6 +143,8 @@ func _refresh() -> void:
 	var in_room := state >= LanSession.State.LOBBY
 	var available := state == LanSession.State.IDLE
 	form.visible = not in_room
+	if not available and gamepad_keyboard.visible:
+		gamepad_keyboard.close(false)
 	room.visible = in_room
 	username.editable = available
 	ip.editable = available

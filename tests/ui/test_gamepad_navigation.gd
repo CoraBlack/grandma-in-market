@@ -183,6 +183,51 @@ func test_lan_lobby() -> void:
 	move_stick(JOY_AXIS_LEFT_X, 1.0)
 	move_stick(JOY_AXIS_LEFT_X, 0.0)
 	focus_is(lobby.join_button, "Left stick Right moves from Create Room to Join Room")
+	var keyboard: Control = lobby.gamepad_keyboard
+	lobby.port.text = "7777"
+	lobby.port.grab_focus()
+	tap(JOY_BUTTON_A)
+	check(keyboard.visible, "A opens the virtual keyboard for the focused port field")
+	if keyboard.visible:
+		tap(JOY_BUTTON_DPAD_RIGHT)
+		tap(JOY_BUTTON_A)
+		tap(JOY_BUTTON_A)
+		check(keyboard.preview.text == "77772▏" and lobby.port.text == "7777",
+			"Virtual digits respect the field length and are committed only on confirmation")
+		keyboard.keys.get_node("Confirm").grab_focus()
+		tap(JOY_BUTTON_A)
+		check(not keyboard.visible and lobby.port.text == "77772", "Confirm applies the edited port")
+		focus_is(lobby.port, "Closing the keyboard returns focus to the edited field")
+	lobby.ip.text = "2001"
+	lobby.ip.grab_focus()
+	tap(JOY_BUTTON_A)
+	check(keyboard.visible, "The address field opens its virtual keyboard")
+	if keyboard.visible:
+		var colon: Button = keyboard.keys.get_child(17)
+		check(colon.text == ":", "The address keyboard supports IPv6 colons")
+		colon.grab_focus()
+		tap(JOY_BUTTON_A)
+		tap(JOY_BUTTON_B)
+		check(not keyboard.visible and lobby.ip.text == "2001", "B discards virtual input without leaving the lobby")
+	lobby.username.text = ""
+	lobby.username.grab_focus()
+	tap(JOY_BUTTON_A)
+	check(keyboard.visible, "The username field opens its virtual keyboard")
+	if keyboard.visible:
+		keyboard.keys.get_child(10).grab_focus()
+		tap(JOY_BUTTON_LEFT_SHOULDER)
+		tap(JOY_BUTTON_A)
+		tap(JOY_BUTTON_A)
+		check(keyboard.preview.text == "QQ▏", "LB locks uppercase for subsequent keys")
+		tap(JOY_BUTTON_X)
+		check(keyboard.preview.text == "Q▏", "X deletes one character")
+		tap(JOY_BUTTON_Y)
+		check(keyboard.preview.text == "▏", "Y clears the current text")
+		tap(JOY_BUTTON_LEFT_SHOULDER)
+		tap(JOY_BUTTON_A)
+		keyboard.keys.get_node("Confirm").grab_focus()
+		tap(JOY_BUTTON_A)
+		check(lobby.username.text == "q", "The username keyboard enters letters")
 	lobby.free()
 
 
