@@ -45,6 +45,8 @@ func _ready() -> void:
 	roster.gui_input.connect(_on_roster_input)
 	LanSession.changed.connect(_refresh)
 	UiFocus.setup([username, ip, port, host_button, join_button, start_button, back_button])
+	UiFocus.link(host_button, SIDE_RIGHT, join_button)
+	UiFocus.link(join_button, SIDE_LEFT, host_button)
 	_refresh()
 
 

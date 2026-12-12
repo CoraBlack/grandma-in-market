@@ -164,6 +164,28 @@ func test_menu_and_settings() -> void:
 			"B returns from Controls Help")
 
 
+func test_lan_lobby() -> void:
+	if OS.has_feature("web"):
+		return
+	var packed := load("res://scenes/ui/lan_lobby.tscn") as PackedScene
+	var lobby := packed.instantiate()
+	root.add_child(lobby)
+	await process_frame
+	if lobby.get_script() == null:
+		check(false, "The LAN lobby script is available")
+		lobby.free()
+		return
+	lobby.host_button.grab_focus()
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	focus_is(lobby.join_button, "D-pad Right moves from Create Room to Join Room")
+	tap(JOY_BUTTON_DPAD_LEFT)
+	focus_is(lobby.host_button, "D-pad Left moves from Join Room to Create Room")
+	move_stick(JOY_AXIS_LEFT_X, 1.0)
+	move_stick(JOY_AXIS_LEFT_X, 0.0)
+	focus_is(lobby.join_button, "Left stick Right moves from Create Room to Join Room")
+	lobby.free()
+
+
 func test_pause() -> void:
 	var hud := HUD.instantiate()
 	root.add_child(hud)
@@ -219,6 +241,7 @@ func run() -> void:
 		var screen := current_scene
 		current_scene = null
 		screen.free()
+	await test_lan_lobby()
 	await test_pause()
 	await test_results()
 	if failures == 0:
