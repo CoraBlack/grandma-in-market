@@ -27,7 +27,7 @@ atlas = ExtResource("22_group_qr")
 region = Rect2(160, 704, 964, 964)
 filter_clip = true
 
-[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "info_popup", "info_panel", "info_title", "info_details", "info_body", "group_card", "mode_options", "solo_button", "spectator_button", "multiplayer_button", "multiplayer_label", "info_close_button", "info_close_label")]
+[node name="MainMenu" type="Control" unique_id=1165401749 node_paths=PackedStringArray("start_button", "tutorial_button", "settings_button", "quit_button", "credits_button", "asset_credits_button", "group_button", "version_label", "info_popup", "info_panel", "info_title", "info_details", "info_body", "group_card", "mode_options", "solo_button", "spectator_button", "multiplayer_button", "multiplayer_label", "info_close_button", "info_close_label")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -42,6 +42,7 @@ quit_button = NodePath("Content/BoxContainer/MenuColumn/QuitButton")
 credits_button = NodePath("BottomRight/CreditsButton")
 asset_credits_button = NodePath("BottomRight/AssetCreditsButton")
 group_button = NodePath("BottomRight/GroupButton")
+version_label = NodePath("Content/BoxContainer/MenuColumn/Version")
 info_popup = NodePath("InfoPopup")
 info_panel = NodePath("InfoPopup/Panel")
 info_title = NodePath("InfoPopup/Panel/Title")
@@ -239,7 +240,7 @@ mouse_filter = 2
 layout_mode = 2
 theme_override_colors/font_color = Color(0.545098, 0.611765, 0.694118, 1)
 theme_override_font_sizes/font_size = 22
-text = "v3.0 · 60 秒一局 · 8 位老奶"
+text = "60 秒一局 · 8 位老奶"
 
 [node name="ArtSpace" type="Control" parent="Content/BoxContainer" unique_id=693005101]
 layout_mode = 2

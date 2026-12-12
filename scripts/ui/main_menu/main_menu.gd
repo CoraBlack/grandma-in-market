@@ -36,6 +36,7 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 @export var credits_button: BaseButton
 @export var asset_credits_button: BaseButton
 @export var group_button: BaseButton
+@export var version_label: Label
 @export var info_popup: Control
 @export var info_panel: Control
 @export var info_title: Label
@@ -61,6 +62,9 @@ func _ready() -> void:
 	if _should_auto_start_tutorial():
 		_enter_via_loading.call_deferred(TUTORIAL_SCENE)
 		return
+	var version := str(ProjectSettings.get_setting("application/config/version", "")).strip_edges()
+	if version_label and not version.is_empty():
+		version_label.text = "v%s · %s" % [version, version_label.text]
 	if start_button:
 		start_button.pressed.connect(_on_start_pressed)
 	if tutorial_button:

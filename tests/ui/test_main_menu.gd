@@ -125,8 +125,10 @@ func run() -> void:
 			"The QR card fits above the close button")
 		menu.close_info_popup()
 		check(not popup.visible and not card.is_visible_in_tree(), "Closing the popup hides the QR card")
-	check(menu.get_node_or_null("Content/BoxContainer/MenuColumn/Version") != null,
-		"Version sits in the menu column")
+	var version := str(ProjectSettings.get_setting("application/config/version", "")).strip_edges()
+	var version_label := menu.get_node_or_null("Content/BoxContainer/MenuColumn/Version") as Label
+	check(not version.is_empty() and version_label != null and version_label.text.begins_with("v%s · " % version),
+		"The menu displays the version from Project Settings")
 	check(menu.get_node_or_null("Shadows") != null, "Shadows ship with the menu")
 	var grandma := menu.get_node("Grandma") as TextureRect
 	check(grandma.offset_top == 356.0 and grandma.offset_bottom == 749.0, "Grandma uses the original main-menu placement")
