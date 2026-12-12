@@ -13,8 +13,8 @@ config_version=5
 config/name="grandma-in-market"
 run/main_scene="res://scenes/ui/startup.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
-boot_splash/show_image=false
 boot_splash/bg_color=Color(0.055, 0.075, 0.115, 1)
+boot_splash/show_image=false
 config/icon="uid://dokda2lodwgl8"
 
 [audio]

@@ -42,6 +42,7 @@ func _run() -> void:
 	_check(is_zero_approx(startup.game_icon.modulate.a) and is_equal_approx(startup.controller_hint.modulate.a, 1.0)
 		and is_zero_approx(startup.controller_art.modulate.a),
 		"The controller hint appears after the icon leaves")
+	_check(is_zero_approx(startup.continue_hint.modulate.a), "The continue hint stays hidden while only the text is shown")
 	var hint_y := startup.controller_hint.position.y
 	var art_y := startup.controller_art.position.y
 	await create_timer(0.25).timeout
@@ -50,17 +51,31 @@ func _run() -> void:
 	await create_timer(0.23).timeout
 	_check(startup.controller_hint.position.y > hint_y and startup.controller_art.position.y < art_y
 		and is_equal_approx(startup.controller_hint.modulate.a, 1.0)
+		and is_zero_approx(startup.continue_hint.modulate.a)
 		and startup.controller_art.modulate.a > 0.0 and startup.controller_art.modulate.a < 1.0,
 		"The controller fades in while rising and the hint stays visible as it moves down")
 	await create_timer(0.61).timeout
 	_check(is_equal_approx(startup.controller_art.modulate.a, 1.0) and is_equal_approx(startup.controller_hint.modulate.a, 1.0)
 		and startup.controller_art.get_rect().end.y < startup.controller_hint.position.y,
 		"The controller and text hold in separate positions")
-	await create_timer(1.05).timeout
-	_check(startup.controller_art.modulate.a < 1.0 and startup.controller_art.modulate.a > 0.0
-		and is_equal_approx(startup.controller_art.modulate.a, startup.controller_hint.modulate.a),
-		"The settled elements fade out together")
-	await create_timer(0.37).timeout
+	_check(startup.continue_hint.modulate.a > 0.0 and "按任意键" in startup.continue_hint.text,
+		"The continue hint appears after the controller animation finishes")
+	await create_timer(3.0).timeout
+	_check(current_scene == startup and is_instance_valid(startup) and is_equal_approx(startup.continue_hint.modulate.a, 1.0),
+		"The controller slide remains visible until a valid press")
+	var keyboard := InputEventKey.new()
+	keyboard.keycode = KEY_K
+	var stick := InputEventJoypadMotion.new()
+	stick.axis_value = 1.0
+	root.push_input(stick, true)
+	root.push_input(InputEventMouseMotion.new(), true)
+	root.push_input(keyboard, true)
+	await process_frame
+	_check(current_scene == startup, "Stick and mouse motion and key release cannot continue")
+	keyboard.pressed = true
+	root.push_input(keyboard, true)
+	await process_frame
+	await process_frame
 	var loading := current_scene as LoadingScreen
 	_check(loading != null and loading.scene_file_path == LoadingScreen.LOADING_SCENE_PATH and loading.next_scene == target,
 		"The existing loading scene opens once and targets the stored destination")
@@ -68,6 +83,27 @@ func _run() -> void:
 	while (current_scene == null or current_scene.scene_file_path != target) and Time.get_ticks_msec() < deadline:
 		await process_frame
 	_check(current_scene != null and current_scene.scene_file_path == target, "Loading reaches the selected destination")
+	var controller := InputEventJoypadButton.new()
+	controller.button_index = JOY_BUTTON_Y
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	for event: InputEvent in [keyboard, controller, mouse]:
+		change_scene_to_file(STARTUP_PATH)
+		await scene_changed
+		await create_timer(2.0).timeout
+		var animating_scene := current_scene
+		event.pressed = true
+		root.push_input(event, true)
+		await process_frame
+		_check(current_scene == animating_scene, "A press during the controller entrance cannot skip the animation")
+		event.pressed = false
+		root.push_input(event, true)
+		await create_timer(0.58).timeout
+		event.pressed = true
+		root.push_input(event, true)
+		await process_frame
+		await process_frame
+		_check(current_scene is LoadingScreen, "A press advances immediately from the controller slide")
 	if current_scene:
 		var scene := current_scene
 		current_scene = null

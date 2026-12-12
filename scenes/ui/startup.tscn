@@ -4,7 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://dokda2lodwgl8" path="res://icon.png" id="2_icon"]
 [ext_resource type="Texture2D" uid="uid://cu6qlotlrqkqw" path="res://asserts/texture/ui/common/icons/ui_xbox_controller.png" id="3_controller"]
 
-[node name="Startup" type="Control" node_paths=PackedStringArray("game_icon", "controller_art", "controller_hint")]
+[node name="Startup" type="Control" node_paths=PackedStringArray("game_icon", "controller_art", "controller_hint", "continue_hint")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -15,6 +15,7 @@ script = ExtResource("1_startup")
 game_icon = NodePath("GameIcon")
 controller_art = NodePath("ControllerArt")
 controller_hint = NodePath("ControllerHint")
+continue_hint = NodePath("ContinueHint")
 
 [node name="Background" type="ColorRect" parent="."]
 layout_mode = 1
@@ -88,3 +89,18 @@ text = "本游戏支持控制器游玩，使用控制器会获得更佳的体验
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
+
+[node name="ContinueHint" type="Label" parent="."]
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -126.0
+offset_bottom = -66.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.82, 0.91, 1)
+theme_override_font_sizes/font_size = 30
+text = "按任意键或点击继续"
+horizontal_alignment = 1
+vertical_alignment = 1
