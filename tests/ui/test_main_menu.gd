@@ -168,6 +168,8 @@ func run() -> void:
 	else:
 		await scene_changed
 		check(current_scene.scene_file_path == lan.LOBBY_SCENE, "LAN multiplayer opens the room form")
+		check(music.playing, "Menu BGM continues on the LAN room form")
+	music.stop()
 	var final_scene := current_scene
 	current_scene = null
 	final_scene.free()
