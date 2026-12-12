@@ -48,8 +48,8 @@ func focus_is(control: Control, message: String) -> void:
 func test_menu_and_settings() -> void:
 	var menu: Control = MENU.instantiate()
 	menu.auto_redirect_tutorial = false
-	root.add_child(menu)
-	current_scene = menu
+	change_scene_to_node(menu)
+	await scene_changed
 	await process_frame
 	focus_is(menu.start_button, "Start has initial focus")
 	tap(JOY_BUTTON_A)
@@ -113,6 +113,8 @@ func test_menu_and_settings() -> void:
 	check(settings != null and settings.scene_file_path.ends_with("/settings.tscn"), "A opens Settings")
 	if not settings or not settings.scene_file_path.ends_with("/settings.tscn"):
 		return
+	var menu_music := root.get_node("AudioSettings/MenuMusic") as AudioStreamPlayer
+	check(menu_music.playing, "Menu BGM plays in Settings")
 	var mode: Control = settings.fullscreen_button if settings.resolution_button.disabled else settings.window_button
 	focus_is(mode, "Settings focuses the current display mode")
 	for step in range(2):
@@ -127,6 +129,7 @@ func test_menu_and_settings() -> void:
 	check(audio != null and audio.scene_file_path.ends_with("/audio_settings.tscn"), "A opens Audio Settings")
 	if not audio or not audio.scene_file_path.ends_with("/audio_settings.tscn"):
 		return
+	check(menu_music.playing, "Menu BGM continues in Audio Settings")
 	focus_is(audio.master_slider, "Audio Settings focuses Master Volume")
 	# Exercise Slider input without persisting a test value to the player's settings file.
 	audio.master_slider.set_block_signals(true)
@@ -152,6 +155,7 @@ func test_menu_and_settings() -> void:
 	var help := current_scene
 	check(help != null and help.scene_file_path.ends_with("/controls_help.tscn"), "A opens Controls Help")
 	if help and help.scene_file_path.ends_with("/controls_help.tscn"):
+		check(menu_music.playing, "Menu BGM continues in Controls Help")
 		focus_is(help.back_button, "Controls Help focuses Back")
 		tap(JOY_BUTTON_B)
 		await process_frame
@@ -210,6 +214,7 @@ func test_results() -> void:
 
 func run() -> void:
 	await test_menu_and_settings()
+	(root.get_node("AudioSettings/MenuMusic") as AudioStreamPlayer).stop()
 	if current_scene:
 		var screen := current_scene
 		current_scene = null

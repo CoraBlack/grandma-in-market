@@ -47,7 +47,6 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 @export var multiplayer_label: Label
 @export var info_close_button: BaseButton
 @export var info_close_label: Label
-@export var menu_music: AudioStreamPlayer
 
 var _menu_controls: Array[Control]
 var _focus_before_popup: Control
@@ -109,8 +108,6 @@ func _ready() -> void:
 	UiFocus.link(asset_credits_button, SIDE_LEFT, credits_button)
 	UiFocus.link(asset_credits_button, SIDE_RIGHT, group_button)
 	UiFocus.link(group_button, SIDE_LEFT, asset_credits_button)
-	if menu_music and menu_music.stream and not menu_music.playing:
-		menu_music.play()
 
 
 func _should_auto_start_tutorial() -> bool:

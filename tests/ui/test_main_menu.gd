@@ -23,7 +23,9 @@ func run() -> void:
 	check(ProjectSettings.get_setting("display/window/stretch/mode") == "viewport",
 		"Keep the 1920x1080 viewport stretch mode")
 	var menu: Control = MENU.instantiate()
-	root.add_child(menu)
+	menu.auto_redirect_tutorial = false
+	change_scene_to_node(menu)
+	await scene_changed
 	check(is_equal_approx(menu.anchor_right, 1.0) and is_equal_approx(menu.anchor_bottom, 1.0),
 		"Root fills the viewport")
 	var background: TextureRect = menu.get_node_or_null("Background")
@@ -128,18 +130,19 @@ func run() -> void:
 	check(menu.get_node_or_null("Shadows") != null, "Shadows ship with the menu")
 	var grandma := menu.get_node("Grandma") as TextureRect
 	check(grandma.offset_top == 356.0 and grandma.offset_bottom == 749.0, "Grandma uses the original main-menu placement")
-	var music: AudioStreamPlayer = menu.get("menu_music")
+	var music := root.get_node("AudioSettings/MenuMusic") as AudioStreamPlayer
 	var track := music.stream as AudioStreamMP3 if music else null
 	check(music != null and track != null
 		and track.resource_path == "res://asserts/audio/bgm/bgm_menu.mp3" and track.loop,
 		"Main menu uses the looping bgm_menu track")
-	check(music != null and music.bus == &"BGM" and music.autoplay and music.playing,
+	check(music != null and music.bus == &"BGM" and music.playing,
 		"Main menu BGM plays automatically on the BGM bus")
 	var consts: Dictionary = menu.get_script().get_script_constant_map()
 	current_scene = menu
 	menu.start_button.pressed.emit()
 	menu.solo_button.pressed.emit()
 	await scene_changed
+	check(not music.playing, "Menu BGM stops when leaving for a round")
 	check(current_scene.scene_file_path == consts.get("LOADING_SCENE")
 		and current_scene.next_scene == consts.get("MARKET_SCENE"),
 		"Solo goes straight to the existing game through the loading screen")
