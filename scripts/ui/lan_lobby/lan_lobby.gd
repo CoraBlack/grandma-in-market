@@ -87,6 +87,12 @@ func _input(event: InputEvent) -> void:
 		if gamepad_keyboard.handle_shortcut(event):
 			get_viewport().set_input_as_handled()
 		return
+	if LanSession.hosting and LanSession.state == LanSession.State.LOBBY and event.is_pressed() and not event.is_echo():
+		if (event is InputEventKey and event.keycode == KEY_TAB) or (
+			event is InputEventJoypadButton and event.button_index == JOY_BUTTON_RIGHT_SHOULDER):
+			get_viewport().set_input_as_handled()
+			LanSession.toggle_room_size()
+			return
 	if LanSession.state != LanSession.State.IDLE or not form.is_visible_in_tree() or (
 		not event is InputEventJoypadButton or not event.is_action_pressed(&"ui_accept")):
 		return
@@ -159,7 +165,10 @@ func _refresh() -> void:
 		avatar_picker.hide()
 	if in_room:
 		endpoint.text = "在 %d 端口上已开放" % LanSession.room_port
-		room_title.text = "房间玩家  %d / %d" % [LanSession.members.size(), LanSession.MAX_PLAYERS]
+		var mode := "四人模式" if LanSession.room_capacity == LanSession.SMALL_ROOM_PLAYERS else "八人模式"
+		room_title.text = "%s　%d / %d" % [mode, LanSession.members.size(), LanSession.room_capacity]
+		if LanSession.hosting:
+			room_title.text += "　Tab / RB 切换"
 		roster.clear()
 		for id in LanSession.members:
 			var name_text := LanSession.members[id]

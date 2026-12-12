@@ -57,6 +57,8 @@ func _draw_background() -> void:
 	for zone in layout.zones:
 		if zone and zone.shelf_data:
 			_background_fill.draw_rect(projection * zone.rect, ZONE_COLORS.get(zone.shelf_data.category, FLOOR_COLOR))
+	if layout.main_aisle_rect.has_area():
+		_background_fill.draw_rect(projection * layout.main_aisle_rect, FLOOR_COLOR)
 	_background_fill.draw_rect(projection * layout.entrance_rect, ENTRANCE_COLOR)
 
 

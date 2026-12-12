@@ -141,6 +141,26 @@ func run() -> void:
 	current_scene = menu
 	menu.start_button.pressed.emit()
 	menu.solo_button.pressed.emit()
+	await process_frame
+	await process_frame
+	check(menu.solo_sizes.visible and not menu.mode_options.visible, "Solo opens the four- and eight-player choices")
+	var four: Button = menu.solo_four_button
+	var eight: Button = menu.solo_eight_button
+	var four_heads := four.find_child("Portraits", true, false) as GridContainer
+	var eight_heads := eight.find_child("Portraits", true, false) as GridContainer
+	check(four_heads.get_child_count() == 4 and four_heads.columns == 4
+		and eight_heads.get_child_count() == 8 and eight_heads.columns == 4,
+		"Four-player has one row of four portraits and eight-player has two")
+	var first_head := eight_heads.get_child(0) as TextureRect
+	var second_row := eight_heads.get_child(4) as TextureRect
+	check(first_head.size == Vector2(75, 56) and first_head.texture.get_size() == Vector2(15, 11)
+		and second_row.position.y > first_head.position.y,
+		"The eight-player portraits are larger and wrap into a second row")
+	var button_center := four.get_global_rect().get_center().y
+	check(is_equal_approx(button_center, eight.get_global_rect().get_center().y)
+		and absf(button_center - menu.info_panel.get_global_rect().get_center().y) <= 12.0,
+		"Both choices are vertically centered in the panel")
+	menu.solo_eight_button.pressed.emit()
 	await scene_changed
 	check(not music.playing, "Menu BGM stops when leaving for a round")
 	check(current_scene.scene_file_path == consts.get("LOADING_SCENE")
@@ -149,6 +169,19 @@ func run() -> void:
 	await scene_changed
 	check(current_scene.scene_file_path == consts.get("MARKET_SCENE"),
 		"Solo enters the market demo without another selection")
+	var solo_menu := MENU.instantiate()
+	solo_menu.auto_redirect_tutorial = false
+	change_scene_to_node(solo_menu)
+	await scene_changed
+	solo_menu.start_button.pressed.emit()
+	solo_menu.solo_button.pressed.emit()
+	solo_menu.solo_four_button.pressed.emit()
+	await scene_changed
+	check(current_scene.scene_file_path == consts.get("LOADING_SCENE")
+		and current_scene.next_scene == consts.get("FOUR_PLAYER_SCENE"), "Four-player solo uses the loading screen")
+	await scene_changed
+	check(current_scene.scene_file_path == consts.get("FOUR_PLAYER_SCENE") and current_scene.shoppers.size() == 4,
+		"The four-player solo choice opens the compact market")
 	var new_menu := MENU.instantiate()
 	new_menu.auto_redirect_tutorial = false
 	change_scene_to_node(new_menu)

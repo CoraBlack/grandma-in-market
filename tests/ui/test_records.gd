@@ -42,12 +42,25 @@ func run() -> void:
 	else:
 		probe.close()
 		clear()
-		Records.submit(1000, TEST_PATH)
-		check(Records.load_best(TEST_PATH) == 1000, "The record round-trips through the save file")
+		var legacy := ConfigFile.new()
+		legacy.set_value("record", "best_cents", 1000)
+		check(legacy.save(TEST_PATH) == OK, "Write a legacy save file")
+		check(Records.load_best(TEST_PATH, Records.Mode.EIGHT_PLAYERS) == 1000,
+			"The legacy record remains the eight-player record")
+		check(Records.load_best(TEST_PATH, Records.Mode.FOUR_PLAYERS) == 0, "Four-player starts with its own empty record")
 		Records.submit(800, TEST_PATH)
-		check(Records.load_best(TEST_PATH) == 1000, "A lower submission keeps the saved record")
+		var four := Records.submit(800, TEST_PATH, Records.Mode.FOUR_PLAYERS)
+		check(four.new_record and four.previous == 0 and four.best == 800,
+			"An eight-player record does not block a four-player record")
+		check(Records.load_best(TEST_PATH) == 1000, "A four-player record does not replace the eight-player record")
 		check(not Records.is_tutorial_completed(TEST_PATH), "Tutorial starts uncompleted")
 		Records.mark_tutorial_completed(true, TEST_PATH)
+		Records.submit(1500, TEST_PATH, Records.Mode.FOUR_PLAYERS)
+		var eight := Records.submit(1200, TEST_PATH, Records.Mode.EIGHT_PLAYERS)
+		check(eight.new_record and eight.previous == 1000 and eight.best == 1200,
+			"A four-player record does not block an eight-player record")
+		check(Records.load_best(TEST_PATH, Records.Mode.FOUR_PLAYERS) == 1500
+			and Records.load_best(TEST_PATH) == 1200, "Both records round-trip independently")
 		check(Records.is_tutorial_completed(TEST_PATH), "Tutorial completion persists")
 		clear()
 	if failures == 0:

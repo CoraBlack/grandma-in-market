@@ -16,6 +16,9 @@ extends Resource
 ## 中心"特价鸡蛋"空地，四区十字过道的交汇处，只占过道、不压区域。
 @export var promo_rect := Rect2(1792, 928, 256, 256)
 
+## 单条主干道的范围，供货架避让和小地图使用。
+@export var main_aisle_rect := Rect2()
+
 ## 右侧入口区域，盖在日用区右下角上方。
 @export var entrance_rect := Rect2(3392, 768, 416, 352)
 

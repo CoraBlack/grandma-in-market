@@ -9,6 +9,8 @@ const NPC_SCENE := preload("res://scenes/characters/npc_grandma.tscn")
 const Navigation := preload("res://scripts/characters/npc_grandma/market_navigation.gd")
 const RecordStore := preload("res://scripts/data/records.gd")
 const MARKET_LAYOUT := preload("res://resources/map/new_market_layout.tres")
+const FourPlayerMarket := preload("res://scripts/map/four_player_market.gd")
+const RoundAssignments := preload("res://scripts/levels/round_assignments.gd")
 const ZONE_NAMES := {
 	ItemData.Category.FRESH: "生鲜区",
 	ItemData.Category.DAILY: "日用区",
@@ -16,7 +18,9 @@ const ZONE_NAMES := {
 	ItemData.Category.APPLIANCE: "家电区",
 }
 const SHOPPERS := 7
+const FOUR_PLAYER_ATTACK_DESIRE_SCALE := 1.12
 const ROUND_SECONDS := 60.0
+const FOUR_PLAYER_REFRESH_ELAPSED := 30.0
 const RANDOM_EVENT_LEFT := 20.0
 const EARLY_CLOSING_LEFT := 12.0
 const EARLY_CLOSING_FACTOR := 0.85
@@ -31,6 +35,7 @@ enum RoundEvent { NONE, PROMO_EGGS, EMERGENCY_RESTOCK, EARLY_CLOSING }
 @export var arena_size := Vector2i(MARKET_LAYOUT.floor_rect.size)
 ## 0 表示随机开局。场地、生成配置相同的情况下，使用相同的非零种子可以复现商品和位置。
 @export var random_seed: int = 0
+@export var four_player := false
 ## 七名老奶各自使用一份偏好资源，名字和出生席位在每局开场抽签。
 @export var profiles: Array[Profile]
 @export_group("场景节点")
@@ -88,6 +93,8 @@ var _last_announced_zone: ZonePlan
 var remaining := 3.0
 var rng := RandomNumberGenerator.new()
 var floor_rect: Rect2
+var round_layout: MarketLayout = MARKET_LAYOUT
+var _four_player_refreshed := false
 var obstacle_bounds: Array[Rect2] = []
 var navigation := Navigation.new()
 ## 局末统一输出的参赛角色结算记录（字段见 MarketCharacter.settlement_record）。
@@ -109,9 +116,15 @@ var products: Array[ItemData]:
 
 
 func _ready() -> void:
-	floor_rect = Rect2(Vector2.ZERO, Vector2(arena_size))
 	if not spawner:
 		spawner = get_node_or_null("MarketSpawner") as MarketSpawner
+	if random_seed == 0:
+		rng.randomize()
+	else:
+		rng.seed = random_seed
+	if four_player:
+		_configure_four_player()
+	floor_rect = Rect2(Vector2.ZERO, Vector2(arena_size))
 	configure_obstacles()
 	var issue := setup_error()
 	if not issue.is_empty():
@@ -124,10 +137,6 @@ func _ready() -> void:
 		return
 	if walls:
 		walls.fit_rect(floor_rect)
-	if random_seed == 0:
-		rng.randomize()
-	else:
-		rng.seed = random_seed
 	_prepare_round_assignments()
 	if spawner:
 		spawner.configure(random_seed, self)
@@ -172,8 +181,31 @@ func _ready() -> void:
 		lan_market.arena_built.call_deferred()
 
 
+func _configure_four_player() -> void:
+	round_layout = FourPlayerMarket.build($Map, MARKET_LAYOUT, rng.seed)
+	arena_size = Vector2i(round_layout.floor_rect.size)
+	spawn_rect = round_layout.spawn_rect
+	checkout_rect = round_layout.checkout_rect
+	var config := spawner.editable_config()
+	config.layout = round_layout
+	config.shelf_total_goods = ceili(config.shelf_total_goods * 0.5)
+	config.initial_free_carts = ceili(config.initial_free_carts * 0.5)
+	config.max_total_carts = ceili(config.max_total_carts * 0.5)
+	config.max_free_carts = ceili(config.max_free_carts * 0.5)
+	$MinimapLayer/MarketMinimap.layout = round_layout
+
+
+func _seat_count() -> int:
+	return 4 if four_player else SHOPPERS + int(player != null)
+
+
 func _spawn_solo_shoppers(zone_list: Array[Dictionary]) -> void:
-	var seats := SHOPPERS + int(player != null)
+	var seats := _seat_count()
+	var profile_order: Array[int] = []
+	if four_player:
+		profile_order = RoundAssignments.draw_profiles(profiles.size(), rng.seed)
+	else:
+		profile_order.assign(range(profiles.size()))
 	for index in seats:
 		var shopper: MarketCharacter
 		if player and index == floori(seats * 0.5):
@@ -181,7 +213,7 @@ func _spawn_solo_shoppers(zone_list: Array[Dictionary]) -> void:
 			player.freeze = true
 			player.allow_ready_charge = true
 		else:
-			shopper = make_npc(contestants.size(), index, zone_list)
+			shopper = make_npc(profile_order[contestants.size()], index, zone_list)
 		add_shopper(shopper, index, seats)
 
 
@@ -189,26 +221,17 @@ func _prepare_round_assignments() -> void:
 	var draw := RandomNumberGenerator.new()
 	# 名字和席位使用独立的对局随机流，货架和地面商品的随机序列不受影响。
 	draw.seed = hash([rng.seed, "round_assignments"])
-	_spawn_seats = _shuffled_indices(SHOPPERS + int(player != null), draw)
+	_spawn_seats = RoundAssignments.shuffled_indices(_seat_count(), draw)
 	_npc_names.clear()
-	for index in _shuffled_indices(profiles.size(), draw):
+	for index in RoundAssignments.shuffled_indices(profiles.size(), draw):
 		_npc_names.append(profiles[index].nickname)
-
-
-func _shuffled_indices(count: int, draw: RandomNumberGenerator) -> Array[int]:
-	var order: Array[int] = []
-	order.assign(range(count))
-	for index in range(count - 1, 0, -1):
-		var other := draw.randi_range(0, index)
-		var entry := order[index]
-		order[index] = order[other]
-		order[other] = entry
-	return order
 
 
 func make_npc(profile: int, seat: int, zones: Array[Dictionary]) -> Npc:
 	var npc: Npc = NPC_SCENE.instantiate()
 	npc.preference = profiles[profile]
+	if four_player:
+		npc.attack_desire_scale = FOUR_PLAYER_ATTACK_DESIRE_SCALE
 	npc.round_nickname = _npc_names[contestants.size()]
 	npc.ram_rng.seed = hash([rng.seed, seat])
 	npc.rivals = shoppers
@@ -318,7 +341,7 @@ func configure_obstacles() -> void:
 
 
 func setup_error() -> String:
-	var minimum_width := (SHOPPERS + int(player != null)) * 32
+	var minimum_width := _seat_count() * 32
 	if arena_size.x < minimum_width or arena_size.y < 128:
 		return "场地至少需要 %d × 128 像素" % minimum_width
 	if not spawner:
@@ -350,7 +373,15 @@ func _sync_contestants_market_state() -> void:
 func _physics_process(delta: float) -> void:
 	remaining -= delta
 	if phase == Phase.SHOPPING and remaining > 0.000001:
-		if enable_round_events and _round_event == RoundEvent.NONE and remaining <= RANDOM_EVENT_LEFT + 0.000001:
+		if four_player:
+			if not _four_player_refreshed and remaining <= ROUND_SECONDS - FOUR_PLAYER_REFRESH_ELAPSED + 0.000001:
+				_four_player_refreshed = true
+				if spawner and spawner.enable_shelves and spawner.shelf_generator:
+					var added := spawner.shelf_generator.refresh_goods()
+					show_round_event(RoundEvent.EMERGENCY_RESTOCK, "货架换货！已刷新 %d 件商品" % added)
+			if enable_round_events and _round_event != RoundEvent.PROMO_EGGS and remaining <= RANDOM_EVENT_LEFT + 0.000001:
+				_activate_round_event(RoundEvent.PROMO_EGGS)
+		elif enable_round_events and _round_event == RoundEvent.NONE and remaining <= RANDOM_EVENT_LEFT + 0.000001:
 			var event := rng.randi_range(RoundEvent.PROMO_EGGS, RoundEvent.EARLY_CLOSING) as RoundEvent
 			_activate_round_event(event)
 		_sync_contestants_market_state()
@@ -424,7 +455,7 @@ func _activate_round_event(event: RoundEvent) -> void:
 	match event:
 		RoundEvent.PROMO_EGGS:
 			_spawn_promo_eggs()
-			announcement = "特价 EDG 蛋！中央蛋台开抢"
+			announcement = "特价 EDG 蛋！主干道尽头开抢" if four_player else "特价 EDG 蛋！中央蛋台开抢"
 		RoundEvent.EMERGENCY_RESTOCK:
 			var added := 0
 			if spawner and spawner.enable_shelves and spawner.shelf_generator:
@@ -449,7 +480,7 @@ func show_round_event(event: RoundEvent, announcement: String) -> void:
 func _spawn_promo_eggs() -> void:
 	if not items:
 		return
-	var promo := MARKET_LAYOUT.promo_rect
+	var promo := round_layout.promo_rect
 	var table_front := promo.get_center() + Vector2(0, promo.size.y * 0.22)
 	for x in [-32.0, 0.0, 32.0]:
 		var egg := MarketCharacter.Interaction.spawn_in(items, PROMO_EGG, to_global(table_front + Vector2(x, 0)))
@@ -464,7 +495,7 @@ func _check_player_zone() -> void:
 	if not player or not hud:
 		return
 	var map_position := to_local(player.global_position)
-	for zone in MARKET_LAYOUT.zones:
+	for zone in round_layout.zones:
 		if zone.rect.has_point(map_position):
 			if zone != _last_announced_zone:
 				_last_announced_zone = zone
@@ -628,20 +659,23 @@ func collect_rankings() -> void:
 func show_solo_result() -> void:
 	if player:
 		var score := player.settled_score_cents
+		var record_mode := RecordStore.Mode.FOUR_PLAYERS if four_player else RecordStore.Mode.EIGHT_PLAYERS
 		var has_next := (score > 0 and result_scene != null) or (score <= 0 and failure_scene != null)
 		if receipt_scene and has_next:
 			var receipt := receipt_scene.instantiate()
 			receipt.apply_summary_from_character(player)
 			receipt.set_rankings(results_data, player.get_index())
 			receipt.next_scene = result_scene if score > 0 else failure_scene
+			if four_player:
+				receipt.replay_scene = scene_file_path
 			results.hide()
 			if score > 0:
-				var record: Dictionary = RecordStore.submit(score)
+				var record: Dictionary = RecordStore.submit(score, RecordStore.SAVE_PATH, record_mode)
 				receipt.best_cents = int(record.get("best", score))
 				receipt.new_record = bool(record.get("new_record", false))
 			_show_result_overlay(receipt)
 		elif score > 0 and result_scene:
-			var record: Dictionary = RecordStore.submit(score)
+			var record: Dictionary = RecordStore.submit(score, RecordStore.SAVE_PATH, record_mode)
 			var success := result_scene.instantiate()
 			success.score_cents = score
 			success.best_cents = int(record.get("best", score))

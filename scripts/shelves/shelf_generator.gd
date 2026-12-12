@@ -626,6 +626,20 @@ func populate_goods(amount: int) -> int:
 	return _stock_shelves()
 
 
+## 中场换货只替换货架上的商品，地上的掉落物与玩家库存继续保留。
+func refresh_goods() -> int:
+	for slot in slots:
+		if not slot.is_free() and slot.item.shelf_bound:
+			slot.item.queue_free()
+		slot.item = null
+		slot.data = null
+	for index in range(_spawned_items.size() - 1, -1, -1):
+		var item: Variant = _spawned_items[index]
+		if not is_instance_valid(item) or item.is_queued_for_deletion():
+			_spawned_items.remove_at(index)
+	return _stock_shelves()
+
+
 func _stock_shelves() -> int:
 	if total_goods <= 0:
 		return 0

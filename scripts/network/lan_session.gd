@@ -8,19 +8,23 @@ enum Avatar { DEFAULT, ANGRY, PROUD, UPSET }
 
 const LOBBY_SCENE := "res://scenes/ui/lan_lobby.tscn"
 const MARKET_SCENE := "res://scenes/levels/market_demo.tscn"
+const FOUR_PLAYER_SCENE := "res://scenes/levels/market_four.tscn"
 const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
+const RoundAssignments := preload("res://scripts/levels/round_assignments.gd")
 const LOADING_SCENE := preload("res://scenes/ui/loading.tscn")
 const ROUND_DRIVER := "res://scripts/network/lan_market.gd"
 const HOST_ID := 1
 const MAX_PLAYERS := 8
+const SMALL_ROOM_PLAYERS := 4
 const NPC_PROFILES := 7
 const DEFAULT_PORT := 7777
-const PROTOCOL := 4
+const PROTOCOL := 10
 const TIMEOUT := 12.0
 const LOAD_TIMEOUT := 30.0
 
 var state := State.IDLE
 var hosting := false
+var room_capacity := MAX_PLAYERS
 var room_port := DEFAULT_PORT
 var members: Dictionary[int, String] = {}
 var _member_avatars: Dictionary[int, int] = {}
@@ -66,6 +70,7 @@ func host_room(username: String, port: String) -> void:
 		return
 	_peer = peer
 	hosting = true
+	room_capacity = MAX_PLAYERS
 	room_port = port.to_int()
 	members[HOST_ID] = preferred_name
 	state = State.LOBBY
@@ -98,6 +103,17 @@ func local_id() -> int:
 
 func can_start() -> bool:
 	return hosting and state == State.LOBBY and members.size() >= 2
+
+
+func toggle_room_size() -> void:
+	if not hosting or state != State.LOBBY:
+		return
+	if room_capacity == MAX_PLAYERS and members.size() > SMALL_ROOM_PLAYERS:
+		_report("房间已有超过 4 位玩家，无法切换为四人模式。")
+		return
+	room_capacity = SMALL_ROOM_PLAYERS if room_capacity == MAX_PLAYERS else MAX_PLAYERS
+	status = ""
+	_broadcast_members()
 
 
 func avatar_for(peer_id: int) -> int:
@@ -164,6 +180,7 @@ func leave_room(message := "") -> void:
 	var was_in_round := state >= State.LOADING
 	state = State.IDLE
 	hosting = false
+	room_capacity = MAX_PLAYERS
 	members.clear()
 	_member_avatars.clear()
 	_pending.clear()
@@ -248,15 +265,8 @@ func _make_slots(seed_value: int) -> Array:
 	var slots: Array = []
 	for peer_id in members:
 		slots.append({"id": peer_id, "name": members[peer_id]})
-	var profiles := range(NPC_PROFILES)
-	var random := RandomNumberGenerator.new()
-	random.seed = seed_value
-	for index in range(profiles.size() - 1, 0, -1):
-		var other := random.randi_range(0, index)
-		var profile: int = profiles[index]
-		profiles[index] = profiles[other]
-		profiles[other] = profile
-	for index in MAX_PLAYERS - members.size():
+	var profiles := RoundAssignments.draw_profiles(NPC_PROFILES, seed_value)
+	for index in room_capacity - members.size():
 		slots.append({"id": -(index + 1), "profile": profiles[index]})
 	return slots
 
@@ -334,7 +344,7 @@ func _request_join(version: int, username: String) -> void:
 		error = "游戏版本不兼容。"
 	elif state != State.LOBBY:
 		error = "房主已经开局，请等下一局。"
-	elif members.size() >= MAX_PLAYERS:
+	elif members.size() >= room_capacity:
 		error = "房间已满。"
 	elif not _valid_name(clean_name):
 		error = "用户名无效。"
@@ -370,17 +380,18 @@ func _set_avatar(peer_id: int, avatar: int) -> void:
 func _broadcast_members() -> void:
 	for peer_id in members:
 		if peer_id != HOST_ID:
-			_lobby_members.rpc_id(peer_id, members, _member_avatars, status)
+			_lobby_members.rpc_id(peer_id, members, _member_avatars, status, room_capacity)
 	changed.emit()
 
 
 @rpc("authority", "call_remote", "reliable")
-func _lobby_members(roster: Dictionary, avatars: Dictionary, message: String) -> void:
+func _lobby_members(roster: Dictionary, avatars: Dictionary, message: String, capacity: int) -> void:
 	if state != State.IDLE and roster.has(local_id()):
 		var was_in_round := state >= State.LOADING
 		state = State.LOBBY
 		members.assign(roster)
 		_member_avatars.assign(avatars)
+		room_capacity = capacity
 		round_driver = null
 		_report(message)
 		if was_in_round:
@@ -418,7 +429,7 @@ func _load_round(id: int, seed_value: int, slots: Array) -> void:
 	if state != State.LOADING or id != round_id:
 		return
 	var loading := LOADING_SCENE.instantiate() as LoadingScreen
-	loading.next_scene = MARKET_SCENE
+	loading.next_scene = FOUR_PLAYER_SCENE if slots.size() == SMALL_ROOM_PLAYERS else MARKET_SCENE
 	loading.on_loaded = _enter_market.bind(id, seed_value, slots)
 	if get_tree().change_scene_to_node(loading) != OK:
 		loading.free()

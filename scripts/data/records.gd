@@ -1,25 +1,32 @@
 extends RefCounted
 ## 本地最高纪录的存取（user:// 下的 ConfigFile），供局末结算使用。
 
+enum Mode { EIGHT_PLAYERS, FOUR_PLAYERS }
+
 const SAVE_PATH := "user://grandma_record.cfg"
 const SECTION := "record"
 const KEY := "best_cents"
+const FOUR_PLAYER_KEY := "four_player_best_cents"
 const TUTORIAL_SECTION := "tutorial"
 const TUTORIAL_KEY := "completed"
 
 
-static func load_best(path := SAVE_PATH) -> int:
+static func load_best(path := SAVE_PATH, mode := Mode.EIGHT_PLAYERS) -> int:
 	var config := ConfigFile.new()
 	if config.load(path) != OK:
 		return 0
-	return int(config.get_value(SECTION, KEY, 0))
+	return int(config.get_value(SECTION, _best_key(mode), 0))
 
 
-static func save_best(cents: int, path := SAVE_PATH) -> void:
+static func save_best(cents: int, path := SAVE_PATH, mode := Mode.EIGHT_PLAYERS) -> void:
 	var config := ConfigFile.new()
 	config.load(path)
-	config.set_value(SECTION, KEY, cents)
+	config.set_value(SECTION, _best_key(mode), cents)
 	config.save(path)
+
+
+static func _best_key(mode: Mode) -> String:
+	return FOUR_PLAYER_KEY if mode == Mode.FOUR_PLAYERS else KEY
 
 
 ## 读取新手教程是否已完成（首次启动用于判断是否自动进入教学关）。
@@ -44,9 +51,9 @@ static func decision(cents: int, previous: int) -> Dictionary:
 
 
 ## 提交一局成绩：返回 {previous, best, new_record}；破纪录时自动写入存档。
-static func submit(cents: int, path := SAVE_PATH) -> Dictionary:
-	var previous := load_best(path)
+static func submit(cents: int, path := SAVE_PATH, mode := Mode.EIGHT_PLAYERS) -> Dictionary:
+	var previous := load_best(path, mode)
 	var result := decision(cents, previous)
 	if result.new_record:
-		save_best(cents, path)
+		save_best(cents, path, mode)
 	return result

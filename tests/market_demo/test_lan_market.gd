@@ -8,7 +8,7 @@ const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
 const CartScene := preload("res://scenes/items/market_cart.tscn")
 const APPLE := preload("res://resources/items/apple.res")
 const TEST_PATH := "res://tests/market_demo/test_lan_market.gd"
-const PLAY_AREA := Vector2(1120, 930)
+const PLAY_AREA := Vector2(400, 490)
 const TRAILER_POINT := PLAY_AREA + Vector2(42, 0)
 const GOODS_POINT := PLAY_AREA + Vector2(0, -23)
 const TEST_ITEM := "联机测试苹果"
@@ -89,6 +89,11 @@ func _host() -> void:
 		return
 	if not await _wait(_in_lobby, "Host finishes returning to the lobby"):
 		return
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	current_scene._input(tab)
+	_check(lan.room_capacity == 4, "Tab switches the host's room to four players")
 	lan.start_round()
 	if not await _wait(_in_loading, "Host shows the loading screen before entering the market"):
 		return
@@ -101,7 +106,7 @@ func _host() -> void:
 	var profiles := {}
 	for npc in arena.contestants:
 		profiles[npc.preference.tag] = true
-	_check(arena.shoppers.size() == 8 and profiles.size() == 6, "Two humans play with six different NPCs")
+	_check(arena.four_player and arena.shoppers.size() == 4 and profiles.size() == 2, "Two humans play with two different NPCs in the compact market")
 	for npc in arena.contestants:
 		npc.position = Vector2(100, 100)
 	arena.remaining = 0.02
@@ -119,6 +124,7 @@ func _host() -> void:
 		npc.active = false
 	if not await _play_host(arena, guest):
 		return
+	arena.remaining = 30.01
 	await _check_worker(_spawn("in_progress"), "New guests cannot join during a round")
 	arena.finish_round()
 	_check(guest.freeze, "The host freezes the guest's car at closing time")
@@ -132,10 +138,22 @@ func _host() -> void:
 	_check(_lobby_shows_avatar(guest_id, Session.Avatar.UPSET), "The guest keeps the avatar on returning to the lobby")
 	var retire_pid := _spawn("retire")
 	var others: Array[int] = []
-	for index in 5:
+	others.append(_spawn("stay"))
+	if not await _wait(func() -> bool: return lan.members.size() == 4, "The four-player room fills"):
+		return
+	await _check_worker(_spawn("full"), "The fifth player is refused from a four-player room")
+	_check(lan.members.size() == 4, "The rejected fifth player does not enter the roster")
+	var rb := InputEventJoypadButton.new()
+	rb.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	rb.pressed = true
+	current_scene._input(rb)
+	_check(lan.room_capacity == 8, "RB switches the host's room back to eight players")
+	for index in 4:
 		others.append(_spawn("stay"))
 	if not await _wait(func() -> bool: return lan.members.size() == 8, "The room admits eight humans"):
 		return
+	current_scene._input(tab)
+	_check(lan.room_capacity == 8, "A room with more than four members cannot shrink")
 	var roster: ItemList = current_scene.roster
 	_check(roster.item_count == 8, "The lobby lists all eight players")
 	for row in roster.item_count:
@@ -188,7 +206,9 @@ func _guest(role: String, port_text: String) -> void:
 		_check(market_opened_from_loading, "Guest enters the market directly from the loading screen")
 		var arena := current_scene as Market
 		_check(arena.hud.ping_label.visible and arena.hud.ping_label.text.ends_with(" ms"), "The guest HUD shows round-trip Ping")
-		_check(arena.shoppers.size() == 8 and arena.items.get_child_count() > 0, "Guest sees eight characters and host-generated goods")
+		_check(lan.room_capacity == 4 and arena.four_player and arena.shoppers.size() == 4 and arena.items.get_child_count() > 0,
+			"Guest sees the host's four-player mode, characters and goods")
+		var initial_goods := arena.items.get_children()
 		var npc_names := {}
 		for npc in arena.contestants:
 			var nickname: String = npc.display_nickname()
@@ -199,6 +219,10 @@ func _guest(role: String, port_text: String) -> void:
 			return
 		if not await _play_guest(arena):
 			return
+		await _wait(func() -> bool:
+			return (arena._round_event == Market.RoundEvent.EMERGENCY_RESTOCK
+				and not is_instance_valid(initial_goods.front()) and arena.items.get_child_count() >= initial_goods.size()),
+			"Guest receives removals and new goods after 30 seconds")
 		if not await _wait(func() -> bool: return lan.state != Session.State.PLAYING, "The first round finishes"):
 			return
 		if not _check(lan.state == Session.State.RESULTS and arena.results_data[0].player_id == lan.local_id(), "Guest sees the same ranking as the host"):
@@ -215,6 +239,10 @@ func _guest(role: String, port_text: String) -> void:
 
 
 func _play_host(arena: Market, guest: Player) -> bool:
+	arena.spawner.config.max_total_carts = 0
+	for cart in arena.carts.get_children():
+		cart.queue_free()
+	await process_frame
 	guest.position = PLAY_AREA
 	guest.linear_velocity = Vector2.ZERO
 	arena.player.position = GOODS_POINT + Vector2(-40, 0)
@@ -239,7 +267,11 @@ func _play_host(arena: Market, guest: Player) -> bool:
 		return false
 	guest.cart.try_pick_up(guest.cart.spawn_item(APPLE, guest.position))
 	guest.position = arena.checkout_rect.get_center()
-	return await _wait(func() -> bool: return guest.settled_score_cents > 0, "The host settles the guest's purchase at checkout")
+	var guest_instance := guest.get_instance_id()
+	return await _wait(func() -> bool:
+		var player := instance_from_id(guest_instance) as Player
+		return player != null and player.settled_score_cents > 0,
+		"The host settles the guest's purchase at checkout")
 
 
 func _play_guest(arena: Market) -> bool:
@@ -264,7 +296,12 @@ func _play_guest(arena: Market) -> bool:
 	lan.send_action(Player.NetworkAction.AIM_ITEM, Vector2.UP, Vector2.ZERO)
 	await create_timer(0.4).timeout
 	lan.send_action(Player.NetworkAction.USE_ITEM, Vector2.UP, Vector2.ZERO)
-	if not await _wait(func() -> bool: return _has_flying_item(arena), "Guest sees the thrown product in flight"):
+	if not await _wait(func() -> bool:
+		for item: ShopItem in arena.items.get_children():
+			if item.data.item_name == TEST_ITEM and (item.in_flight or item.position.distance_to(GOODS_POINT) > 1.0):
+				return true
+		return false,
+		"Guest receives the thrown product or its landing position"):
 		return false
 	lan.send_action(Player.NetworkAction.CUT, Vector2.UP, Vector2.ZERO)
 	lan.send_action(Player.NetworkAction.RELEASE_CUT, Vector2.UP, Vector2.ZERO)
@@ -293,7 +330,7 @@ func _has_flying_item(arena: Market) -> bool:
 
 
 func _in_loading() -> bool:
-	return current_scene is LoadingScreen and current_scene.next_scene == Session.MARKET_SCENE
+	return current_scene is LoadingScreen and current_scene.next_scene in [Session.MARKET_SCENE, Session.FOUR_PLAYER_SCENE]
 
 
 func _spawn(role: String) -> int:

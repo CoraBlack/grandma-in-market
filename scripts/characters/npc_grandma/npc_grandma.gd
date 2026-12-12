@@ -115,6 +115,8 @@ var active := false:
 				set_action(Action.WAIT)
 var action := Action.WAIT
 var round_nickname := ""
+## 由对局设置的主动交战权重，保留角色自身的攻击偏好。
+var attack_desire_scale := 1.0
 var target: Node2D
 var decision_left := 0.0
 var lock_left := 0.0
@@ -1459,7 +1461,7 @@ func attack_desire(rival: MarketCharacter, sold_out: bool, by_ram := false) -> f
 		var room := clampf(1.0 - float(cart.used_slots()) / cart.slot_limit, 0.0, 1.0)
 		var shortage := (room + 1.0 / (1.0 + 0.3 * mine)) * 0.5
 		incentive += preference.scarcity_pressure * shortage * (1.5 + 0.5 * stock_gap)
-	return 2.0 * preference.aggression * maxf(0.0, incentive)
+	return 2.0 * preference.aggression * maxf(0.0, incentive) * attack_desire_scale
 
 
 func estimated_ram_weight(rival: MarketCharacter) -> float:

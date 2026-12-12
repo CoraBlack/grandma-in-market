@@ -5,6 +5,8 @@ const LOADING_SCENE := "res://scenes/ui/loading.tscn"
 const SETTINGS_SCENE := "res://scenes/ui/settings.tscn"
 const TUTORIAL_SCENE := "res://scenes/levels/tutorial_level.tscn"
 const MARKET_SCENE := "res://scenes/levels/market_demo.tscn"
+const FOUR_PLAYER_SCENE := "res://scenes/levels/market_four.tscn"
+const GRANDMA_HEAD := preload("res://asserts/texture/charactor/parts/shared/head.png")
 const NPC_MARKET_SCENE := "res://scenes/levels/npc_market.tscn"
 const NpcMarket := preload("res://scripts/levels/npc_market.gd")
 const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
@@ -50,6 +52,9 @@ const GROUP_BODY := "欢迎加入《老奶抢超市》玩家与开发交流群�
 
 var _menu_controls: Array[Control]
 var _focus_before_popup: Control
+var solo_sizes: HBoxContainer
+var solo_four_button: Button
+var solo_eight_button: Button
 
 
 func _ready() -> void:
@@ -87,6 +92,7 @@ func _ready() -> void:
 	_menu_controls = [start_button, tutorial_button, settings_button, quit_button, credits_button, asset_credits_button, group_button]
 	UiFocus.setup(_menu_controls, start_button)
 	UiFocus.setup([solo_button, spectator_button, info_close_button])
+	_setup_solo_sizes()
 	UiFocus.link(solo_button, SIDE_BOTTOM, spectator_button)
 	UiFocus.link(spectator_button, SIDE_TOP, solo_button)
 	if multiplayer_button and not multiplayer_button.disabled:
@@ -124,6 +130,7 @@ func _enter_via_loading(target_scene: String) -> void:
 
 
 func _on_start_pressed() -> void:
+	solo_sizes.hide()
 	info_title.text = "选择模式"
 	info_details.hide()
 	mode_options.show()
@@ -134,7 +141,76 @@ func _on_start_pressed() -> void:
 
 
 func _on_solo_pressed() -> void:
-	_enter_via_loading(MARKET_SCENE)
+	info_title.text = "单人模式"
+	mode_options.hide()
+	solo_sizes.show()
+	UiFocus.link(info_close_button, SIDE_TOP, solo_four_button)
+	_open_info_popup(solo_four_button, 300.0)
+
+
+func _setup_solo_sizes() -> void:
+	solo_sizes = HBoxContainer.new()
+	solo_sizes.name = "SoloSizes"
+	solo_sizes.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	solo_sizes.add_theme_constant_override(&"separation", 24)
+	var parent := mode_options.get_parent()
+	parent.add_child(solo_sizes)
+	parent.move_child(solo_sizes, mode_options.get_index() + 1)
+	var head := AtlasTexture.new()
+	head.atlas = GRANDMA_HEAD
+	head.region = GRANDMA_HEAD.get_image().get_used_rect()
+	solo_four_button = _solo_size_button("四人模式", 4, FOUR_PLAYER_SCENE, head)
+	solo_eight_button = _solo_size_button("八人模式", 8, MARKET_SCENE, head)
+	UiFocus.setup([solo_four_button, solo_eight_button])
+	UiFocus.link(solo_four_button, SIDE_RIGHT, solo_eight_button)
+	UiFocus.link(solo_eight_button, SIDE_LEFT, solo_four_button)
+	for button in [solo_four_button, solo_eight_button]:
+		UiFocus.link(button, SIDE_BOTTOM, info_close_button)
+	solo_sizes.hide()
+
+
+func _solo_size_button(caption: String, count: int, path: String, head: Texture2D) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(344, 220)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.pressed.connect(_enter_via_loading.bind(path))
+	solo_sizes.add_child(button)
+	var center := CenterContainer.new()
+	button.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var content := VBoxContainer.new()
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_theme_constant_override(&"separation", 10)
+	center.add_child(content)
+	var portrait_area := CenterContainer.new()
+	portrait_area.custom_minimum_size.y = 120
+	portrait_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(portrait_area)
+	var heads := GridContainer.new()
+	heads.name = "Portraits"
+	heads.columns = 4
+	heads.add_theme_constant_override(&"h_separation", 12)
+	heads.add_theme_constant_override(&"v_separation", 8)
+	heads.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait_area.add_child(heads)
+	for index in count:
+		var portrait := TextureRect.new()
+		portrait.texture = head
+		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		portrait.custom_minimum_size = Vector2(75, 56)
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		heads.add_child(portrait)
+	var label := Label.new()
+	label.text = caption
+	label.add_theme_font_size_override(&"font_size", 37)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(label)
+	return button
 
 
 func _on_multiplayer_pressed() -> void:
@@ -174,6 +250,7 @@ func _on_group_pressed() -> void:
 
 
 func show_info_popup(title_text: String, body_text: String, show_group_card := false, half_height := 280.0) -> void:
+	solo_sizes.hide()
 	if info_title:
 		info_title.text = title_text
 	if info_body:
@@ -205,6 +282,9 @@ func _open_info_popup(initial_focus: BaseButton, half_height: float) -> void:
 
 func close_info_popup() -> void:
 	if not info_popup or not info_popup.visible:
+		return
+	if solo_sizes.visible:
+		_on_start_pressed()
 		return
 	info_popup.hide()
 	for control in _menu_controls:
