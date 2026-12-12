@@ -8,6 +8,8 @@ enum Avatar { DEFAULT, ANGRY, PROUD, UPSET }
 
 const LOBBY_SCENE := "res://scenes/ui/lan_lobby.tscn"
 const MARKET_SCENE := "res://scenes/levels/market_demo.tscn"
+const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
+const LOADING_SCENE := preload("res://scenes/ui/loading.tscn")
 const ROUND_DRIVER := "res://scripts/network/lan_market.gd"
 const HOST_ID := 1
 const MAX_PLAYERS := 8
@@ -415,7 +417,20 @@ func _prepare_round(id: int, seed_value: int, slots: Array) -> void:
 func _load_round(id: int, seed_value: int, slots: Array) -> void:
 	if state != State.LOADING or id != round_id:
 		return
-	var packed := load(MARKET_SCENE) as PackedScene
+	var loading := LOADING_SCENE.instantiate() as LoadingScreen
+	loading.next_scene = MARKET_SCENE
+	loading.on_loaded = _enter_market.bind(id, seed_value, slots)
+	if get_tree().change_scene_to_node(loading) != OK:
+		loading.free()
+		round_failed("无法打开加载界面。")
+
+
+func _enter_market(packed: PackedScene, id: int, seed_value: int, slots: Array) -> void:
+	if state != State.LOADING or id != round_id:
+		return
+	if not packed:
+		round_failed("无法加载市场场景。")
+		return
 	var arena := packed.instantiate()
 	var driver_script := load(ROUND_DRIVER) as GDScript
 	var driver: Node = driver_script.new()
@@ -425,10 +440,7 @@ func _load_round(id: int, seed_value: int, slots: Array) -> void:
 	arena.add_child(driver)
 	if get_tree().change_scene_to_node(arena) != OK:
 		arena.free()
-		if hosting:
-			_restore_lobby("无法加载市场场景。")
-		else:
-			leave_room("无法加载市场场景。")
+		round_failed("无法加载市场场景。")
 
 
 @rpc("any_peer", "call_remote", "reliable")

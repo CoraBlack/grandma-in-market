@@ -4,6 +4,7 @@ extends SceneTree
 const Session := preload("res://scripts/network/lan_session.gd")
 const Player := preload("res://scripts/characters/player.gd")
 const Market := preload("res://scripts/levels/market_round.gd")
+const LoadingScreen := preload("res://scripts/ui/loading/loading.gd")
 const CartScene := preload("res://scenes/items/market_cart.tscn")
 const APPLE := preload("res://resources/items/apple.res")
 const TEST_PATH := "res://tests/market_demo/test_lan_market.gd"
@@ -16,6 +17,8 @@ var lan: Session
 var failures := 0
 var workers: Array[int] = []
 var port := 0
+var previous_scene_was_loading := false
+var market_opened_from_loading := false
 
 
 func _initialize() -> void:
@@ -24,6 +27,10 @@ func _initialize() -> void:
 
 func _run() -> void:
 	lan = root.get_node("LanSession")
+	scene_changed.connect(func() -> void:
+		if current_scene is Market:
+			market_opened_from_loading = previous_scene_was_loading
+		previous_scene_was_loading = _in_loading())
 	change_scene_to_file(Session.LOBBY_SCENE)
 	await scene_changed
 	var args := OS.get_cmdline_user_args()
@@ -83,8 +90,11 @@ func _host() -> void:
 	if not await _wait(_in_lobby, "Host finishes returning to the lobby"):
 		return
 	lan.start_round()
+	if not await _wait(_in_loading, "Host shows the loading screen before entering the market"):
+		return
 	if not await _wait(func() -> bool: return lan.state == Session.State.PLAYING, "Two humans load a round", 25.0):
 		return
+	_check(market_opened_from_loading, "Host enters the market directly from the loading screen")
 	await _check_worker(loader_pid, "Loading guest confirms leaving")
 	var arena := current_scene as Market
 	_check(arena.hud.ping_label.visible and arena.hud.ping_label.text == "Ping 0 ms", "The host HUD shows its local Ping")
@@ -153,8 +163,6 @@ func _host() -> void:
 
 
 func _guest(role: String, port_text: String) -> void:
-	if role == "leave_loading":
-		lan.changed.connect(_leave_while_loading)
 	current_scene.username.text = "granny"
 	current_scene.ip.text = "127.0.0.1"
 	current_scene.port.text = port_text
@@ -164,7 +172,9 @@ func _guest(role: String, port_text: String) -> void:
 		_check(lan.status.contains("满" if role == "full" else "开局"), "The guest receives the correct rejection")
 		return
 	if role == "leave_loading":
-		await _wait(func() -> bool: return lan.state == Session.State.IDLE, "Guest leaves before loading the market")
+		if await _wait(_in_loading, "Guest can leave while the loading screen is visible"):
+			lan.leave_room()
+			await _wait(_in_lobby, "Guest returns to the lobby from the loading screen")
 		return
 	if not await _wait(func() -> bool: return lan.state == Session.State.LOBBY, "Guest enters the lobby"):
 		return
@@ -175,6 +185,7 @@ func _guest(role: String, port_text: String) -> void:
 		_choose_lobby_avatar(Session.Avatar.UPSET)
 		if not await _wait(func() -> bool: return lan.state == Session.State.PLAYING, "Guest loads the two-human market", 25.0):
 			return
+		_check(market_opened_from_loading, "Guest enters the market directly from the loading screen")
 		var arena := current_scene as Market
 		_check(arena.hud.ping_label.visible and arena.hud.ping_label.text.ends_with(" ms"), "The guest HUD shows round-trip Ping")
 		_check(arena.shoppers.size() == 8 and arena.items.get_child_count() > 0, "Guest sees eight characters and host-generated goods")
@@ -281,9 +292,8 @@ func _has_flying_item(arena: Market) -> bool:
 	return false
 
 
-func _leave_while_loading() -> void:
-	if lan.state == Session.State.LOADING:
-		lan.leave_room.call_deferred()
+func _in_loading() -> bool:
+	return current_scene is LoadingScreen and current_scene.next_scene == Session.MARKET_SCENE
 
 
 func _spawn(role: String) -> int:
