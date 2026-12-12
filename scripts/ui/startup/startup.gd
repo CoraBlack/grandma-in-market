@@ -11,10 +11,12 @@ const TUTORIAL_SCENE := "res://scenes/levels/tutorial_level.tscn"
 @export var continue_hint: Label
 
 var _can_continue := false
+var _intro: Tween
 
 
 func _ready() -> void:
-	var intro := create_tween()
+	_intro = create_tween()
+	var intro := _intro
 	intro.tween_property(game_icon, "modulate:a", 1.0, 0.26)
 	intro.parallel().tween_property(game_icon, "scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	intro.tween_interval(0.55)
@@ -39,7 +41,21 @@ func _input(event: InputEvent) -> void:
 		event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 		get_viewport().set_input_as_handled()
 		_can_continue = false
-		LoadingScreen.open_scene(get_tree(), destination_for(RecordStore.is_tutorial_completed()))
+		_play_exit()
+
+
+func _play_exit() -> void:
+	if _intro.is_running():
+		_intro.kill()
+	var outro := create_tween().set_parallel(true)
+	outro.tween_property(controller_art, "modulate:a", 0.0, 0.30)
+	outro.tween_property(controller_hint, "modulate:a", 0.0, 0.30)
+	outro.tween_property(continue_hint, "modulate:a", 0.0, 0.30)
+	outro.chain().tween_callback(_open_loading)
+
+
+func _open_loading() -> void:
+	LoadingScreen.open_scene(get_tree(), destination_for(RecordStore.is_tutorial_completed()))
 
 
 static func destination_for(tutorial_completed: bool) -> String:

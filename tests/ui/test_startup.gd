@@ -74,8 +74,13 @@ func _run() -> void:
 	_check(current_scene == startup, "Stick and mouse motion and key release cannot continue")
 	keyboard.pressed = true
 	root.push_input(keyboard, true)
-	await process_frame
-	await process_frame
+	await create_timer(0.14).timeout
+	_check(current_scene == startup and is_instance_valid(startup)
+		and startup.controller_art.modulate.a > 0.0 and startup.controller_art.modulate.a < 1.0
+		and is_equal_approx(startup.controller_art.modulate.a, startup.controller_hint.modulate.a)
+		and is_equal_approx(startup.controller_art.modulate.a, startup.continue_hint.modulate.a),
+		"A valid press fades the controller and both labels out together")
+	await create_timer(0.22).timeout
 	var loading := current_scene as LoadingScreen
 	_check(loading != null and loading.scene_file_path == LoadingScreen.LOADING_SCENE_PATH and loading.next_scene == target,
 		"The existing loading scene opens once and targets the stored destination")
@@ -102,8 +107,9 @@ func _run() -> void:
 		event.pressed = true
 		root.push_input(event, true)
 		await process_frame
-		await process_frame
-		_check(current_scene is LoadingScreen, "A press advances immediately from the controller slide")
+		_check(current_scene == animating_scene, "A valid press starts the exit before changing scenes")
+		await create_timer(0.36).timeout
+		_check(current_scene is LoadingScreen, "The exit animation leads to the loading screen")
 	if current_scene:
 		var scene := current_scene
 		current_scene = null
